@@ -1,0 +1,224 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    
+    // Helper function to check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Helper function to check if user has Admin privileges
+    function isAppAdmin() {
+      return isAuthenticated() && (
+        (request.auth.token.admin == true) ||
+        (request.auth.token.role in ['admin', 'super_admin'])
+      );
+    }
+
+    // Helper function to verify caller owns the resource by userId
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // 🔒 HIGHLY CONFIDENTIAL: Government Identity Documents & Verification Proofs
+    // Never allow public access. Only the document owner or an authorized Admin can read.
+    match /user_identity_documents/{userId}/{allPaths=**} {
+      allow read: if isOwner(userId) || isAppAdmin();
+      allow write: if (isOwner(userId) || isAppAdmin())
+                   && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf')
+                   && request.resource.size < 15 * 1024 * 1024;
+    }
+
+    match /users/{userId}/id_document.jpg {
+      allow read: if isOwner(userId) || isAppAdmin();
+      allow write: if (isOwner(userId) || isAppAdmin())
+                   && request.resource.contentType.matches('image/.*')
+                   && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    match /verification_documents/{userId}/{allPaths=**} {
+      allow read: if isOwner(userId) || isAppAdmin();
+      allow write: if (isOwner(userId) || isAppAdmin())
+                   && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf')
+                   && request.resource.size < 15 * 1024 * 1024;
+    }
+
+    match /verifications/{userId}/{allPaths=**} {
+      allow read: if isOwner(userId) || isAppAdmin();
+      allow write: if (isOwner(userId) || isAppAdmin())
+                   && (request.resource.contentType.matches('image/.*') || request.resource.contentType == 'application/pdf')
+                   && request.resource.size < 15 * 1024 * 1024;
+    }
+
+    // 🔒 Liveness Video Verification Recordings
+    match /liveness_videos/{userId}/{allPaths=**} {
+      allow read: if isOwner(userId) || isAppAdmin();
+      allow write: if (isOwner(userId) || isAppAdmin())
+                   && request.resource.contentType.matches('video/.*')
+                   && request.resource.size < 25 * 1024 * 1024;
+    }
+
+    // 🔒 Audio Call Recordings
+    match /call_recordings/{callId} {
+      allow read, write: if isAuthenticated() && isAppAdmin();
+    }
+
+    // 👤 Public & Member Profile Media (photos visible for matrimonial matchmaking)
+    match /profile_photos/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated()
+                   && request.resource.contentType.matches('image/.*')
+                   && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    match /users/{userId}/id_document.jpg {
+      allow read: if isOwner(userId) || isAppAdmin();
+      allow write: if (isOwner(userId) || isAppAdmin())
+                   && request.resource.contentType.matches('image/.*')
+                   && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    match /users/{userId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if (isOwner(userId) || isAppAdmin())
+                   && request.resource.contentType.matches('image/.*')
+                   && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    match /{userId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if (isOwner(userId) || isAppAdmin())
+                   && request.resource.contentType.matches('image/.*')
+                   && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    match /member_photos/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated()
+                   && request.resource.contentType.matches('image/.*')
+                   && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    match /user_photos/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated()
+                   && request.resource.contentType.matches('image/.*')
+                   && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    match /public/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated()
+                   && request.resource.contentType.matches('image/.*')
+                   && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    match /ft_profiles/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated()
+                   && request.resource.contentType.matches('image/.*')
+                   && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    match /clan_avatars/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated()
+                   && request.resource.contentType.matches('image/.*')
+                   && request.resource.size < 5 * 1024 * 1024;
+    }
+
+    match /agent-profiles/{allPaths=**} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated()
+                   && request.resource.contentType.matches('image/.*')
+                   && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    // 💬 Clan & Direct Chat Media (photos, voice notes, audio <= 30MB)
+    match /clan_chat_media/{allPaths=**} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() 
+                   && (request.resource.contentType.matches('image/.*')
+                       || request.resource.contentType.matches('video/.*')
+                       || request.resource.contentType.matches('audio/.*'))
+                   && request.resource.size < 30 * 1024 * 1024;
+    }
+
+    match /chat-media/{allPaths=**} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() 
+                   && (request.resource.contentType.matches('image/.*')
+                       || request.resource.contentType.matches('video/.*')
+                       || request.resource.contentType.matches('audio/.*'))
+                   && request.resource.size < 30 * 1024 * 1024;
+    }
+
+    // 📰 Tharavadu Feed & Stories Media (Public reading for guests, authenticated posting <= 50MB)
+    match /feed_media/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated() 
+                   && (request.resource.contentType.matches('image/.*')
+                       || request.resource.contentType.matches('video/.*'))
+                   && request.resource.size < 50 * 1024 * 1024;
+    }
+
+    match /tharavadu_stories/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated()
+                   && (request.resource.contentType.matches('image/.*')
+                       || request.resource.contentType.matches('video/.*'))
+                   && request.resource.size < 50 * 1024 * 1024;
+    }
+
+    match /stories/{userId}/{allPaths=**} {
+      allow read: if true;
+      allow write: if isOwner(userId)
+                   && (request.resource.contentType.matches('image/.*')
+                       || request.resource.contentType.matches('video/.*'))
+                   && request.resource.size < 50 * 1024 * 1024;
+    }
+
+    match /feed_photos/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated()
+                   && request.resource.contentType.matches('image/.*')
+                   && request.resource.size < 20 * 1024 * 1024;
+    }
+
+    match /tharavadu_posts/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated()
+                   && (request.resource.contentType.matches('image/.*')
+                       || request.resource.contentType.matches('video/.*'))
+                   && request.resource.size < 50 * 1024 * 1024;
+    }
+
+    match /posts/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated()
+                   && (request.resource.contentType.matches('image/.*')
+                       || request.resource.contentType.matches('video/.*'))
+                   && request.resource.size < 50 * 1024 * 1024;
+    }
+
+    match /status_media/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated()
+                   && (request.resource.contentType.matches('image/.*')
+                       || request.resource.contentType.matches('video/.*'))
+                   && request.resource.size < 50 * 1024 * 1024;
+    }
+
+    match /profiles/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAuthenticated()
+                   && request.resource.contentType.matches('image/.*')
+                   && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    // 🚫 DEFAULT DENY: All unhandled storage paths are blocked
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

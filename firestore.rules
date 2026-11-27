@@ -1,0 +1,498 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function to check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Helper function to check if a document has expired (7-day TTL)
+    function isNotExpired(data) {
+      return !('expires_at_timestamp' in data) || data.expires_at_timestamp > request.time;
+    }
+
+    // Helper function to check if user has admin privileges
+    function isAppAdmin() {
+      return isAuthenticated() && (
+        (request.auth.token.admin == true) ||
+        (request.auth.token.role in ['admin', 'super_admin']) ||
+        (exists(/databases/$(database)/documents/kurichiyar_profiles/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/kurichiyar_profiles/$(request.auth.uid)).data.role in ['admin', 'super_admin']) ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'super_admin'])
+      );
+    }
+
+    // Helper function to check resource ownership
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Helper function to verify if user is the valid Tharavadu Admin for this clan
+    function isTharavaduAdmin(clanId) {
+      return isAuthenticated() && (
+        isAppAdmin() ||
+        
+        // Active designated admin recorded on the kurichiyar_clans document
+        (exists(/databases/$(database)/documents/kurichiyar_clans/$(string(clanId))) &&
+         get(/databases/$(database)/documents/kurichiyar_clans/$(string(clanId))).data.admin_id == request.auth.uid) ||
+        
+        // Member profile designated as clan_admin or elder for this specific clan
+        (exists(/databases/$(database)/documents/kurichiyar_profiles/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/kurichiyar_profiles/$(request.auth.uid)).data.role in ['clan_admin', 'tharavad_admin', 'elder', 'mooppan'] &&
+         (get(/databases/$(database)/documents/kurichiyar_profiles/$(request.auth.uid)).data.tharavadu_id == clanId ||
+          get(/databases/$(database)/documents/kurichiyar_profiles/$(request.auth.uid)).data.mother_clan_id == clanId))
+      );
+    }
+
+    // ========================================================================
+    // 1. MEMBER PROFILES & USER ACCOUNTS (Anti-Tampering & Anti-Escalation)
+    // ========================================================================
+    
+    // 🔒 Member profiles - Protected against client privilege escalation & payment tampering
+    match /kurichiyar_profiles/{profileId} {
+      allow read: if true;
+
+      // Users can update their general profile info, but CANNOT self-grant premium, lifetime paid, or admin roles
+      allow update: if isAuthenticated() && (
+        isAppAdmin() ||
+        (request.auth.uid == profileId && (
+          // Disallow modifying privileged fields from client
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'is_lifetime_paid', 'is_premium', 'premium_tier', 'role',
+            'is_admin', 'isAdmin', 'approval_status', 'is_approved',
+            'is_verified', 'account_status', 'registration_status',
+            'agent_approval_status'
+          ]) ||
+          // Or ensure values remain identical to existing verified server values
+          (
+            (!('is_lifetime_paid' in request.resource.data) || request.resource.data.is_lifetime_paid == resource.data.is_lifetime_paid) &&
+            (!('is_premium' in request.resource.data) || request.resource.data.is_premium == resource.data.is_premium) &&
+            (!('role' in request.resource.data) || request.resource.data.role == resource.data.role) &&
+            (!('approval_status' in request.resource.data) || request.resource.data.approval_status == resource.data.approval_status)
+          )
+        ))
+      );
+
+      allow create: if isAuthenticated() && (
+        isAppAdmin() ||
+        (request.auth.uid == profileId &&
+         (!('role' in request.resource.data) || request.resource.data.role == 'member') &&
+         (!('is_lifetime_paid' in request.resource.data) || request.resource.data.is_lifetime_paid == false) &&
+         (!('is_premium' in request.resource.data) || request.resource.data.is_premium == false) &&
+         (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == false) &&
+         (!('is_approved' in request.resource.data) || request.resource.data.is_approved == false))
+      );
+
+      allow delete: if isAuthenticated() && (request.auth.uid == profileId || isAppAdmin());
+    }
+
+    // 🔒 Users Core Documents
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAppAdmin();
+
+      allow update: if isAuthenticated() && (
+        isAppAdmin() ||
+        (isOwner(userId) && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'role', 'isAdmin', 'is_admin', 'approval_status', 'is_approved',
+            'is_premium', 'is_lifetime_paid', 'account_status'
+          ]) ||
+          (
+            (!('role' in request.resource.data) || request.resource.data.role == resource.data.role) &&
+            (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == resource.data.isAdmin) &&
+            (!('is_approved' in request.resource.data) || request.resource.data.is_approved == resource.data.is_approved)
+          )
+        ))
+      );
+
+      allow create: if isAuthenticated() && (
+        isAppAdmin() ||
+        (isOwner(userId) &&
+         (!('role' in request.resource.data) || request.resource.data.role == 'member') &&
+         (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == false) &&
+         (!('is_lifetime_paid' in request.resource.data) || request.resource.data.is_lifetime_paid == false))
+      );
+
+      allow delete: if isOwner(userId) || isAppAdmin();
+    }
+
+    match /users_core/{userId} {
+      allow read: if isOwner(userId) || isAppAdmin();
+      allow write: if isOwner(userId) || isAppAdmin();
+    }
+
+    // ========================================================================
+    // 2. UNLOCKED CONTACTS & PAYMENTS (Strict Server-Side Enforcement)
+    // ========================================================================
+
+    // 🔒 Unlocked Contacts - Viewing limited to owner or admin; creation only via Cloud Functions/Admin SDK
+    match /unlocked_contacts/{docId} {
+      allow read: if isAuthenticated() && (
+        resource.data.user_id == request.auth.uid || isAppAdmin()
+      );
+      
+      // Client cannot write directly to unlocked_contacts; must be issued via Server Function
+      allow write: if isAppAdmin();
+    }
+
+    // 🔒 Payment Records
+    match /user_payments/{paymentId} {
+      allow read: if isAuthenticated() && (
+        resource.data.user_id == request.auth.uid || isAppAdmin()
+      );
+
+      allow create: if isAuthenticated() &&
+                    request.resource.data.user_id == request.auth.uid &&
+                    (!('webhook_verified' in request.resource.data) || request.resource.data.webhook_verified == false) &&
+                    (!('verified_by' in request.resource.data) || request.resource.data.verified_by != 'SERVER_WEBHOOK');
+
+      allow update, delete: if isAppAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAppAdmin());
+      allow create: if isAuthenticated() && request.resource.data.user_id == request.auth.uid;
+      allow update, delete: if isAppAdmin();
+    }
+
+    match /manual_payments/{paymentId} {
+      allow read: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAppAdmin());
+      allow create: if isAuthenticated() && request.resource.data.user_id == request.auth.uid;
+      allow update, delete: if isAppAdmin();
+    }
+
+    // ========================================================================
+    // 3. ADMIN MANAGEMENT & VERIFICATION QUEUES (Strictly Restricted to Admin)
+    // ========================================================================
+
+    match /admin_users/{docId} {
+      allow read, write: if isAppAdmin();
+    }
+    match /admin_app_settings/{docId} {
+      allow read, write: if isAppAdmin();
+    }
+    match /admin_approval_requests/{docId} {
+      allow read, write: if isAppAdmin();
+    }
+    match /admin_verifications/{docId} {
+      allow read, write: if isAppAdmin();
+    }
+    match /verifications/{docId} {
+      allow read: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAppAdmin());
+      allow create: if isAuthenticated() && request.resource.data.user_id == request.auth.uid;
+      allow update, delete: if isAppAdmin();
+    }
+
+    // ========================================================================
+    // 4. AGENTS & REWARDS
+    // ========================================================================
+
+    match /agents/{agentId} {
+      allow read: if isOwner(agentId) || isAppAdmin();
+      allow write: if isAppAdmin();
+    }
+
+    match /agent_cashout_requests/{requestId} {
+      allow read: if isAuthenticated() && (resource.data.agent_id == request.auth.uid || isAppAdmin());
+      allow create: if isAuthenticated() && request.resource.data.agent_id == request.auth.uid && request.resource.data.status == 'PENDING';
+      allow update, delete: if isAppAdmin();
+    }
+
+    match /agent_rewards/{docId} {
+      allow read: if isAuthenticated() && (resource.data.agent_id == request.auth.uid || isAppAdmin());
+      allow write: if isAppAdmin();
+    }
+
+    match /agent_reward_history/{docId} {
+      allow read: if isAuthenticated() && (resource.data.agent_id == request.auth.uid || isAppAdmin());
+      allow write: if isAppAdmin();
+    }
+
+    // ========================================================================
+    // 5. APPLICATION SETTINGS & CONFIGURATIONS
+    // ========================================================================
+
+    match /app_settings/{docId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+    match /app_config/{docId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+    match /app_configs/{docId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+    match /system_settings/{docId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+    match /system_config/{docId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+    match /feature_settings/{docId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+    match /feature_toggles/{docId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+    match /registration_fee_settings/{docId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+
+    // ========================================================================
+    // 6. THARAVADU CLAN & COMMUNITY INTERACTIONS
+    // ========================================================================
+
+    // Tharavadu internal chat messages
+    match /tharavad_chat_messages/{messageId} {
+      allow read: if isAuthenticated() && isNotExpired(resource.data);
+      
+      allow create: if isAuthenticated()
+                    && request.resource.data.sender_id == request.auth.uid
+                    && request.resource.data.audience_scope == 'THARAVAD_ONLY';
+
+      allow update: if isAuthenticated() && (
+        !('is_pinned' in request.resource.data) ||
+        request.resource.data.is_pinned == resource.data.is_pinned ||
+        isTharavaduAdmin(resource.data.clan_id)
+      );
+      
+      allow delete: if isAuthenticated() && (
+        resource.data.sender_id == request.auth.uid ||
+        isTharavaduAdmin(resource.data.clan_id) ||
+        !isNotExpired(resource.data)
+      );
+    }
+
+    match /tharavad_chat_presence/{presenceId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // Tharavadu feed posts (photos, 30-sec videos, text) - Public read access for guests & visitors
+    match /tharavadu_posts/{postId} {
+      allow read: if isNotExpired(resource.data);
+
+      allow create: if isAuthenticated()
+                    && (request.resource.data.author_id == request.auth.uid || request.resource.data.user_id == request.auth.uid);
+
+      allow update: if (isAuthenticated() && (
+        !('is_pinned' in request.resource.data) ||
+        request.resource.data.is_pinned == resource.data.is_pinned ||
+        isTharavaduAdmin(resource.data.clan_id) ||
+        isTharavaduAdmin(resource.data.tharavadu_id)
+      )) || (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes_count', 'likes'])
+      );
+
+      allow delete: if isAuthenticated() && (
+        resource.data.author_id == request.auth.uid ||
+        resource.data.user_id == request.auth.uid ||
+        isTharavaduAdmin(resource.data.clan_id) ||
+        isTharavaduAdmin(resource.data.tharavadu_id) ||
+        !isNotExpired(resource.data)
+      );
+    }
+
+    match /kurichiyar_clans/{clanId} {
+      allow read: if true;
+      allow update, write: if isTharavaduAdmin(clanId);
+    }
+
+    match /tharavadu_elections/{electionId} {
+      allow read, write: if isAuthenticated();
+
+      match /votes/{voterId} {
+        allow read, write: if isAuthenticated();
+      }
+    }
+
+    // Tharavadu stories & statuses
+    match /tharavadu_stories/{storyId} {
+      allow read: if isNotExpired(resource.data) && (isAuthenticated() || resource.data.is_public == true || resource.data.visibility == 'public');
+      allow create: if isAuthenticated() && request.resource.data.author_id == request.auth.uid;
+      allow update, delete: if isAuthenticated() && (resource.data.author_id == request.auth.uid || isAppAdmin());
+    }
+
+    match /stories/{storyId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && request.resource.data.user_id == request.auth.uid;
+      allow update, delete: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAppAdmin());
+    }
+
+    match /statuses/{statusId} {
+      allow read: if isAuthenticated() || resource.data.is_public == true || resource.data.visibility == 'public';
+      allow create: if isAuthenticated() && request.resource.data.user_id == request.auth.uid;
+      allow update, delete: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAppAdmin());
+    }
+
+    match /tharavadu_statuses/{statusId} {
+      allow read: if isAuthenticated() || resource.data.is_public == true || resource.data.visibility == 'public';
+      allow create: if isAuthenticated();
+      allow update, delete: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAppAdmin());
+    }
+
+    match /status_views/{viewId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /story_views/{viewId} {
+      allow read, write: if isAuthenticated();
+    }
+
+    match /post_likes/{likeId} {
+      allow read, write: if true;
+    }
+
+    match /post_interactions/{interactionId} {
+      allow read: if true;
+      allow write: if isAuthenticated();
+    }
+
+    match /post_comments/{commentId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && request.resource.data.user_id == request.auth.uid;
+      allow delete: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAppAdmin());
+    }
+
+    // ========================================================================
+    // 7. DIRECT & SUPPORT CHATS
+    // ========================================================================
+
+    match /chats/{chatId} {
+      allow read, write: if isAuthenticated() && (
+        resource.data.sender_id == request.auth.uid ||
+        resource.data.receiver_id == request.auth.uid ||
+        (resource.data.participants is list && request.auth.uid in resource.data.participants) ||
+        isAppAdmin()
+      );
+    }
+
+    match /chat_rooms/{chatId} {
+      allow read, write: if isAuthenticated() && (
+        (resource.data.participants is list && request.auth.uid in resource.data.participants) ||
+        isAppAdmin()
+      );
+    }
+
+    match /chat_messages/{messageId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.resource.data.sender_id == request.auth.uid;
+      allow delete: if isAuthenticated() && (resource.data.sender_id == request.auth.uid || isAppAdmin());
+    }
+
+    match /messages/{messageId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && request.resource.data.sender_id == request.auth.uid;
+      allow delete: if isAuthenticated() && (resource.data.sender_id == request.auth.uid || isAppAdmin());
+    }
+
+    match /support_chats/{chatId} {
+      allow read, write: if isAuthenticated() && (
+        resource.data.user_id == request.auth.uid || isAppAdmin()
+      );
+    }
+
+    match /support_messages/{messageId} {
+      allow read, write: if isAuthenticated() && (
+        resource.data.user_id == request.auth.uid || isAppAdmin()
+      );
+    }
+
+    // ========================================================================
+    // 8. FAMILY TREE & LINEAGE
+    // ========================================================================
+
+    match /family_tree/{docId} {
+      allow read: if true;
+      allow create, update: if isAuthenticated();
+      allow delete: if isAppAdmin();
+    }
+
+    match /family_members/{docId} {
+      allow read: if true;
+      allow create, update: if isAuthenticated();
+      allow delete: if isAuthenticated() && (resource.data.created_by == request.auth.uid || isAppAdmin());
+    }
+
+    match /ft_members/{docId} {
+      allow read: if true;
+      allow create, update: if isAuthenticated();
+      allow delete: if isAppAdmin();
+    }
+
+    match /family_tree_members/{docId} {
+      allow read: if true;
+      allow create, update: if isAuthenticated();
+      allow delete: if isAppAdmin();
+    }
+
+    match /family_tree_registrations/{docId} {
+      allow read: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAppAdmin());
+      allow create: if isAuthenticated() && request.resource.data.user_id == request.auth.uid;
+      allow update, delete: if isAppAdmin();
+    }
+
+    // ========================================================================
+    // 9. AUDIT LOGS, REPORTS & ERROR LOGS (Write only for user, read for Admin)
+    // ========================================================================
+
+    match /activity_logs/{logId} {
+      allow create: if isAuthenticated();
+      allow read, delete: if isAppAdmin();
+    }
+
+    match /app_error_logs/{logId} {
+      allow create: if true;
+      allow read, delete: if isAppAdmin();
+    }
+
+    match /post_reports/{reportId} {
+      allow create: if isAuthenticated() && request.resource.data.reporter_id == request.auth.uid;
+      allow read, delete: if isAppAdmin();
+    }
+
+    match /user_consent_logs/{logId} {
+      allow create: if isAuthenticated() && request.resource.data.user_id == request.auth.uid;
+      allow read, delete: if isAppAdmin();
+    }
+
+    // ========================================================================
+    // 10. MATCHMAKING METADATA & PUBLIC MATRIMONY CONTENT
+    // ========================================================================
+
+    match /match_audio_pool/{docId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+
+    match /match_deals/{docId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+
+    match /match_punchlines/{docId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+
+    match /matches/{docId} {
+      allow read: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAppAdmin());
+      allow write: if isAppAdmin();
+    }
+
+    // ========================================================================
+    // 11. DEFAULT DENY: All unhandled collections reject access
+    // ========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -10,8 +10,12 @@
     "**/META-INF/maven/**",
     "**/kurichar_admin_panel/**",
     "**/kurichiyar_admin_web/**",
-    "**/build/**"
+    "**/build/**",
+    "**/GeneratedPluginRegistrant.java"
   ],
+  "sonarlint.analyzerProperties": {
+    "sonar.exclusions": "**/GeneratedPluginRegistrant.java,**/build/**"
+  },
   "cmake.sourceDirectory": "E:/kurichiyar matrimony/linux",
   "files.associations": {
     "*.sql": "postgres"

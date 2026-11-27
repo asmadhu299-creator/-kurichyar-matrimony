@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:video_player/video_player.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -26,14 +26,17 @@ class _AutoRotatingVideoAdsWidgetState
 
   Future<void> _fetchAds() async {
     try {
-      final response = await Supabase.instance.client
-          .from('admin_custom_ads')
-          .select()
-          .eq('is_active', true);
+      final snap = await FirebaseFirestore.instance
+          .collection('admin_custom_ads')
+          .where('is_active', isEqualTo: true)
+          .get();
 
-      if (response.isNotEmpty) {
-        final List<Map<String, dynamic>> adsList =
-            List<Map<String, dynamic>>.from(response);
+      if (snap.docs.isNotEmpty) {
+        final List<Map<String, dynamic>> adsList = snap.docs.map((d) {
+          final m = d.data();
+          m['id'] = d.id;
+          return m;
+        }).toList();
         // Shuffle to start with random ads
         adsList.shuffle();
 
