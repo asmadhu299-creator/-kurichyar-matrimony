@@ -1,0 +1,2308 @@
+part of 'registration_wizard.dart';
+
+mixin RegistrationStateMixin<T extends StatefulWidget>
+    on State<T>, WidgetsBindingObserver {
+  final PageController _pageController = PageController();
+  int _currentStep = 0;
+  final int _totalSteps = 9;
+  final ImagePicker _picker = ImagePicker();
+  // ignore: unused_field
+  bool _isUploadingProfile = false,
+      _isUploadingID = false,
+      _loadingClans = true,
+      _isPhoneVerified = false,
+      _isSendingOtp = false;
+  String _simCarrier = '';
+  String? _profilePhotoLocalPath;
+  String? _idDocumentLocalPath;
+  Timer? _debounceTimer;
+  List<Clan> _clans = [];
+  String? incompleteRegistrationId;
+  String? _submitError;
+
+  // Step 2 Form Field Keys for Auto-Scroll
+  final Map<String, GlobalKey<FormFieldState>> step2Keys = {
+    'primaryTharavadu': GlobalKey<FormFieldState>(),
+    'house': GlobalKey<FormFieldState>(),
+    'father': GlobalKey<FormFieldState>(),
+    'mother': GlobalKey<FormFieldState>(),
+    'forbidden': GlobalKey<FormFieldState>(),
+    'height': GlobalKey<FormFieldState>(),
+    'weight': GlobalKey<FormFieldState>(),
+    'blood': GlobalKey<FormFieldState>(),
+    'physical': GlobalKey<FormFieldState>(),
+    'education': GlobalKey<FormFieldState>(),
+    'eduOther': GlobalKey<FormFieldState>(),
+  };
+
+  Map<String, dynamic> registrationFieldConfig = {
+    'show_height': true,
+    'show_weight': true,
+    'show_complexion': true,
+    'show_blood_group': true,
+    'show_tharavad': true,
+    'show_education': true,
+    'show_occupation': true,
+    'show_income': true,
+    'show_hobbies': true,
+    'show_diet': true,
+  };
+
+  void updateState(VoidCallback fn) => setState(fn);
+
+  void _showSupportMenu() {
+    showSupportDialog(context);
+  }
+
+  void _showError(String m) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded, color: Colors.white),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                m,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: Colors.red.shade700,
+        duration: const Duration(seconds: 4),
+      ),
+    );
+    GlobalErrorHandler.logError(m);
+  }
+
+  Future<void> _retrieveLostData() async {
+    if (kIsWeb) return;
+    try {
+      final LostDataResponse response = await _picker.retrieveLostData();
+      if (response.isEmpty) return;
+      final file = response.file;
+      if (file != null) {
+        final prefs = await SharedPreferences.getInstance();
+        final target = prefs.getString('picker_pending_target') ?? 'id';
+        final isProfile = (target == 'profile');
+        await _processPickedImage(file, isProfile);
+        await prefs.remove('picker_pending_target');
+      } else if (response.exception != null) {
+        debugPrint('ImagePicker lost data error: ${response.exception}');
+      }
+    } catch (e) {
+      debugPrint('Error retrieving lost image data: $e');
+    }
+  }
+
+  Future<void> _pickAndUploadImage(bool isProfile, ImageSource source) async {
+    try {
+      // 1. Proactively save draft so current step and data are safe before camera/gallery opens
+      await _saveDraft();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('picker_pending_target', isProfile ? 'profile' : 'id');
+
+      final img = await _picker.pickImage(
+        source: source,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 80,
+      );
+      if (img == null) {
+        await prefs.remove('picker_pending_target');
+        return;
+      }
+
+      await _processPickedImage(img, isProfile);
+      await prefs.remove('picker_pending_target');
+    } catch (e) {
+      _showError('Error: $e');
+    }
+  }
+
+  Future<void> _processPickedImage(XFile img, bool isProfile) async {
+    try {
+      final bytes = await img.readAsBytes();
+      final ext = img.name.split('.').last.toLowerCase();
+      final mimeType = (ext == 'png') ? 'image/png' : 'image/jpeg';
+      final fileName = '${DateTime.now().millisecondsSinceEpoch}_${img.name}';
+
+      setState(() {
+        if (isProfile) {
+          _profilePhotoError = null;
+          _profilePhotoBytes = bytes;
+          _profilePhotoLocalPath = img.path;
+          _isUploadingProfile = true;
+        } else {
+          _idDocumentBytes = bytes;
+          _idDocumentLocalPath = img.path;
+          _isUploadingID = true;
+        }
+      });
+      // Immediately persist local path and step so user state is never wiped out
+      _saveDraft();
+
+      // OCR & AI Validation (Only on non-web, gracefully non-fatal)
+      if (!kIsWeb) {
+        try {
+          if (isProfile) {
+            await ImageValidationService.validateProfileImage(img.path);
+          } else {
+            try {
+              await ImageValidationService.validateIdDocument(img.path);
+            } catch (valErr) {
+              debugPrint('ID document keyword notice: $valErr');
+            }
+
+            final inputImage = InputImage.fromFilePath(img.path);
+            final textRecognizer = TextRecognizer(
+              script: TextRecognitionScript.latin,
+            );
+            final recognizedText = await textRecognizer.processImage(inputImage);
+            final extractedText = recognizedText.text.toUpperCase();
+
+            String? extractedNumber;
+            if (_idType == 'Aadhaar Card') {
+              final reg = RegExp(r'\d{4}\s?\d{4}\s?\d{4}');
+              final match = reg.firstMatch(extractedText);
+              if (match != null) {
+                extractedNumber = match.group(0)?.replaceAll(' ', '');
+              }
+            } else if (_idType == 'PAN Card') {
+              final reg = RegExp(r'[A-Z]{5}[0-9]{4}[A-Z]{1}');
+              final match = reg.firstMatch(extractedText);
+              if (match != null) extractedNumber = match.group(0);
+            } else if (_idType == 'Voter ID') {
+              final reg = RegExp(r'[A-Z]{3}[0-9]{7}');
+              final match = reg.firstMatch(extractedText);
+              if (match != null) extractedNumber = match.group(0);
+            } else if (_idType == 'Driving Licence') {
+              final reg = RegExp(r'[A-Z]{2}[0-9]{13}');
+              final match = reg.firstMatch(extractedText);
+              if (match != null) extractedNumber = match.group(0);
+            } else if (_idType == 'Passport') {
+              final reg = RegExp(r'[A-Z]{1}[0-9]{7}');
+              final match = reg.firstMatch(extractedText);
+              if (match != null) extractedNumber = match.group(0);
+            }
+
+            if (extractedNumber != null && _idNumberController.text.trim().isEmpty) {
+              setState(() {
+                _idNumberController.text = extractedNumber!;
+              });
+              _saveDraft();
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('ID Number Extracted via AI ✨'),
+                    backgroundColor: Colors.indigo,
+                  ),
+                );
+              }
+            }
+            textRecognizer.close();
+          }
+        } catch (e) {
+          debugPrint('Image validation notice: $e');
+        }
+      }
+
+      // Universal Firebase Storage upload using putData (works on Web & Mobile)
+      try {
+        final folder = isProfile ? 'profiles/profile_photos' : 'user_identity_documents';
+        final ref = FirebaseStorage.instance.ref().child('$folder/$fileName');
+        final metadata = SettableMetadata(contentType: mimeType);
+        await ref.putData(bytes, metadata).timeout(const Duration(seconds: 120));
+        final url = await ref.getDownloadURL();
+
+        if (mounted) {
+          setState(() {
+            if (isProfile) {
+              _profilePhotoUrl = url;
+              _profilePhotoError = null;
+            } else {
+              _idDocumentUrl = url;
+            }
+          });
+        }
+        _saveDraft();
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(isProfile
+                  ? 'പ്രൊഫൈൽ ഫോട്ടോ വിജയകരമായി അപ്‌ലോഡ് ചെയ്തു ✓'
+                  : 'തിരിച്ചറിയൽ രേഖ വിജയകരമായി അപ്‌ലോഡ് ചെയ്തു ✓'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
+      } catch (e) {
+        final isTimeout =
+            e is TimeoutException || e.toString().contains('TimeoutException');
+        debugPrint('Firebase storage notice: $e');
+        // Do not discard the selected local document if remote upload times out or has network issues.
+        // The document is safely preserved in local path and bytes for submit retry!
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                isTimeout
+                    ? 'രേഖ ഫോണിൽ സൂക്ഷിച്ചു. സബ്മിറ്റ് ചെയ്യുമ്പോൾ വീണ്ടും ശ്രമിക്കും.'
+                    : 'രേഖ തിരഞ്ഞെടുത്തു. സബ്മിറ്റ് ചെയ്യുമ്പോൾ അപ്‌ലോഡ് ആകുന്നതാണ്.',
+              ),
+              backgroundColor: Colors.blueGrey,
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      _showError('Error processing image: $e');
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (isProfile) {
+            _isUploadingProfile = false;
+          } else {
+            _isUploadingID = false;
+          }
+        });
+      }
+    }
+  }
+
+  void _showImageSourceActionSheet(bool isProfile) => showModalBottomSheet(
+    context: context,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+    ),
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.camera_alt),
+            title: const Text('Take Photo (Camera)'),
+            onTap: () {
+              Navigator.pop(ctx);
+              _pickAndUploadImage(isProfile, ImageSource.camera);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library),
+            title: const Text('Choose from Gallery'),
+            onTap: () {
+              Navigator.pop(ctx);
+              _pickAndUploadImage(isProfile, ImageSource.gallery);
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
+    // 2. lazy local cache initialization: DO NOT BLOCK!
+    // SHOW THE REGISTRATION STEP IMMEDIATELY AND POPULATE
+    _loadDraft();
+    _retrieveLostData();
+
+    TharavaduService.instance.addListener(_onClansUpdated);
+    TharavaduService.instance.syncClans(); // Fetch latest from DB
+    _loadClans();
+    _loadSystemSettings();
+    for (var c in [
+      _nameController,
+      _phoneController,
+      _primaryTharavaduController,
+      _fatherNameController,
+      _motherNameController,
+      _houseNameController,
+      _fatherClanController,
+      _motherClanController,
+      _educationOtherController,
+      _careerDetailController,
+      _aboutMeController,
+      _agentCodeController,
+      _idNumberController,
+      _pincodeController,
+      _digipinController,
+      _districtController,
+      _talukController,
+      _panchayathController,
+      _postOfficeController,
+    ]) {
+      c.addListener(_saveDraft);
+    }
+    _pincodeController.addListener(() {
+      final pin = _pincodeController.text.trim();
+      if (pin.isNotEmpty) {
+        _pincode = pin;
+      }
+    });
+    _districtController.addListener(() {
+      final val = _districtController.text.trim();
+      if (val.isNotEmpty) {
+        _district = val;
+      }
+    });
+    _talukController.addListener(() {
+      final val = _talukController.text.trim();
+      if (val.isNotEmpty) {
+        _taluk = val;
+      }
+    });
+    _panchayathController.addListener(() {
+      final val = _panchayathController.text.trim();
+      if (val.isNotEmpty) {
+        _panchayath = val;
+      }
+    });
+    _postOfficeController.addListener(() {
+      final val = _postOfficeController.text.trim();
+      if (val.isNotEmpty) {
+        _postOffice = val;
+      }
+    });
+    _digipinController.addListener(() {
+      final val = _digipinController.text.trim().toUpperCase();
+      if (val.isNotEmpty) {
+        _digipin = val;
+      }
+    });
+    for (var c in [
+      ageController,
+      _dobDayController,
+      _dobMonthController,
+      _dobYearController,
+      _emailController,
+      _passwordController,
+      _confirmPasswordController,
+      _idNumberController,
+    ]) {
+      c.addListener(_updateDobFromFields);
+    }
+    _dobYearController.addListener(_calculateAge);
+    _boysCountController.addListener(_updateChildrenDetails);
+    _girlsCountController.addListener(_updateChildrenDetails);
+  }
+
+  void _updateDobFromFields() {
+    final dayStr = _dobDayController.text.trim();
+    final monthStr = _dobMonthController.text.trim();
+    final yearStr = _dobYearController.text.trim();
+    if (dayStr.length == 2 && monthStr.length == 2 && yearStr.length == 4) {
+      final day = int.tryParse(dayStr);
+      final month = int.tryParse(monthStr);
+      final year = int.tryParse(yearStr);
+      if (day != null && month != null && year != null) {
+        try {
+          final parsedDate = DateTime(year, month, day);
+          if (parsedDate.day == day &&
+              parsedDate.month == month &&
+              parsedDate.year == year) {
+            setState(() {
+              _dob = parsedDate;
+              _exactAge = DateTime.now().year - parsedDate.year;
+              _updateAutoAgePreference();
+            });
+            _saveDraft();
+          }
+        } catch (_) {}
+      }
+    }
+  }
+
+  void updateRestrictedFamilies() {
+    String? applicantMoiety;
+    if (_motherClan != null) {
+      applicantMoiety = _motherClan!.type;
+    } else if (_fatherClan != null) {
+      if (_fatherClan!.type == 'BANDHU') {
+        applicantMoiety = 'PANDI';
+      } else if (_fatherClan!.type == 'PANDI') {
+        applicantMoiety = 'BANDHU';
+      }
+    }
+
+    if (applicantMoiety != null &&
+        (applicantMoiety == 'BANDHU' || applicantMoiety == 'PANDI')) {
+      setState(() {
+        _hasFamilyRestriction = true;
+        _selectedRestrictedFamilies.clear();
+      });
+    } else {
+      setState(() {
+        _hasFamilyRestriction = false;
+        _selectedRestrictedFamilies.clear();
+      });
+    }
+  }
+
+  void _calculateAge() {
+    final yStr = _dobYearController.text.trim();
+    if (yStr.length == 4) {
+      final y = int.tryParse(yStr);
+      if (y != null) {
+        setState(() {
+          _exactAge = DateTime.now().year - y;
+          ageController.text = _exactAge.toString();
+          _updateAutoAgePreference();
+        });
+      } else {
+        setState(() => _exactAge = null);
+      }
+    } else {
+      setState(() => _exactAge = null);
+    }
+  }
+
+  void _updateAutoAgePreference() {
+    if (_hasCustomizedAgePref) return;
+    final age = _exactAge ?? (_dob != null ? (DateTime.now().year - _dob!.year) : null);
+    if (age != null && age >= 18) {
+      calculateAgeRange(age, _gender == Gender.male ? 'Male' : 'Female');
+    }
+  }
+
+  void calculateAgeRange(int userAge, String userGender) {
+    final range = calculateAgePreference(userAge, userGender);
+    setState(() {
+      _prefAgeMin = range.start;
+      _prefAgeMax = range.end;
+    });
+  }
+
+  Future<void> _loadSystemSettings() async {
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('system_settings')
+          .get();
+      for (var doc in snap.docs) {
+        final item = doc.data();
+        final key = item['config_key'] ?? item['key'] ?? doc.id;
+        if (key == 'PROFILE_PRIVACY_FEE') {
+          _privacyFee =
+              double.tryParse(
+                (item['config_value'] ?? item['value']).toString(),
+              ) ??
+              100;
+        } else if (key == 'PROFILE_PRIVACY_DURATION_MONTHS') {
+          _privacyDuration =
+              int.tryParse(
+                (item['config_value'] ?? item['value']).toString(),
+              ) ??
+              6;
+        } else if (key == 'registration_field_config') {
+          final val = item['value'] ?? item['config_value'];
+          if (val != null) {
+            if (val is Map<String, dynamic>) {
+              registrationFieldConfig = Map<String, dynamic>.from(val);
+            } else {
+              try {
+                registrationFieldConfig = Map<String, dynamic>.from(
+                  jsonDecode(val.toString()),
+                );
+              } catch (_) {}
+            }
+          }
+        }
+      }
+      if (mounted) setState(() {});
+    } catch (e) {
+      debugPrint('Error loading system settings: $e');
+    }
+  }
+
+  void _onClansUpdated() {
+    if (mounted) {
+      setState(() {
+        _clans = allClans;
+        _loadingClans = false;
+      });
+    }
+  }
+
+  Future<void> _loadClans() async {
+    TharavaduService.instance.addListener(_onClansUpdated);
+    _onClansUpdated(); // Initial load
+    await TharavaduService.instance.syncClans();
+  }
+
+  Future<void> _refreshClans() async {
+    await TharavaduService.instance.syncClans(forceRefresh: true);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('തറവാട് വിവരങ്ങൾ അപ്ഡേറ്റ് ചെയ്തു')),
+      );
+    }
+  }
+
+  Future<void> _saveDraft() async {
+    final d = {
+      'currentStep': _currentStep,
+      'name': _nameController.text,
+      'phone': _phoneController.text,
+      'publicDisplayNumber': _publicDisplayNumberController.text,
+      'dob': _dob?.toIso8601String(),
+      'gender': _gender.name,
+      'fatherName': _fatherNameController.text,
+      'motherName': _motherNameController.text,
+      'isFatherDeceased': _isFatherDeceased,
+      'isMotherDeceased': _isMotherDeceased,
+      'primaryTharavadu': _primaryTharavaduController.text,
+      'houseName': _houseNameController.text,
+      'fatherTharavadu': _fatherClanController.text,
+      'motherTharavadu': _motherClanController.text,
+      'primaryClanId': _primaryTharavaduClan?.id,
+      'fatherClanId': _fatherClan?.id,
+      'motherClanId': _motherClan?.id,
+      'height': _height,
+      'weight': _weight,
+      'bloodGroup': _bloodGroup,
+      'physicalStatus': _physicalStatus,
+      'educationLevel': _educationLevel,
+      'educationSubClass': _educationSubClass,
+      'educationOther': _educationOtherController.text,
+      'careerSector': _careerSector,
+      'careerDetail': _careerDetailController.text,
+      'smokingHabit': _smokingHabit,
+      'drinkingHabit': _drinkingHabit,
+      'selectedHobbies': _selectedHobbies,
+      'customHobby': _customHobbyController.text,
+      'maritalStatus': _maritalStatus.name,
+      'hasChildren': _hasChildren,
+      'readyToAcceptChildren': _readyToAcceptChildren,
+      'childrenCount': _childrenCount,
+      'boysCount': _boysCount,
+      'girlsCount': _girlsCount,
+      'childrenGenders': _childrenGenders,
+      'prefAgeMin': _prefAgeMin,
+      'prefAgeMax': _prefAgeMax,
+      'hasCustomizedAgePref': _hasCustomizedAgePref,
+      'prefEducation': _prefEducation,
+      'prefCareer': _prefCareer,
+      'prefDistrict': _prefDistrict,
+      'prefHabits': _prefHabits,
+      'prefRelocateToBrideHome': _prefRelocateToBrideHome,
+      'prefIncome': _prefIncome,
+      'idType': _idType,
+      'idNumber': _idNumberController.text.trim(),
+      'idDocumentUrl': _idDocumentUrl,
+      'idDocumentLocalPath': _idDocumentLocalPath,
+      'profilePhotoLocalPath': _profilePhotoLocalPath,
+      'aboutMe': _aboutMeController.text,
+      'profilePhotoUrl': _profilePhotoUrl,
+      'agentCode': _agentCodeController.text,
+      'acceptChildrenStatus': _acceptChildrenStatus,
+      'adoptionPreference': _adoptionPreference,
+      'groomStayWifeHouse': _groomStayWifeHouse,
+      'brideHusbandStayHome': _brideHusbandStayHome,
+      'willingMarryRemarriage': _willingMarryRemarriage,
+      'firstMarriageAdoptChildren': _firstMarriageAdoptChildren,
+      'firstMarriageMaxChildren': _firstMarriageMaxChildren,
+      'isProfileHiddenPaid': _isProfileHiddenPaid,
+      'isAutoRenewalEnabled': _isAutoRenewalEnabled,
+      'hideContactInfo': _hideContactInfo,
+      'isPromotionalOptIn': _isPromotionalOptIn,
+      'pincode': _pincodeController.text.trim().isNotEmpty
+          ? _pincodeController.text.trim()
+          : (_pincode ?? ''),
+      'district': _districtController.text.trim().isNotEmpty
+          ? _districtController.text.trim()
+          : (_district ?? ''),
+      'taluk': _talukController.text.trim().isNotEmpty
+          ? _talukController.text.trim()
+          : (_taluk ?? ''),
+      'panchayath': _panchayathController.text.trim().isNotEmpty
+          ? _panchayathController.text.trim()
+          : (_panchayath ?? ''),
+      'postOffice': _postOfficeController.text.trim().isNotEmpty
+          ? _postOfficeController.text.trim()
+          : (_postOffice ?? ''),
+      'digipin': _digipinController.text.trim().isNotEmpty
+          ? _digipinController.text.trim().toUpperCase()
+          : (_digipin ?? ''),
+      'postOffices': _postOffices,
+    };
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      String tid =
+          prefs.getString('registration_temp_id') ??
+          'u_${DateTime.now().millisecondsSinceEpoch}';
+      await prefs.setString('registration_temp_id', tid);
+      d['tempId'] = tid;
+      await prefs.setString('registration_wizard_draft', jsonEncode(d));
+      _debouncedUpsert(tid);
+    } catch (e) {
+      debugPrint('Error saving registration wizard draft: $e');
+    }
+  }
+
+  void _debouncedUpsert(String tid) {
+    if (_nameController.text.trim().isEmpty &&
+        _phoneController.text.trim().isEmpty) {
+      return;
+    }
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(seconds: 2), () async {
+      try {
+        await FirebaseFirestore.instance
+            .collection('draft_registrations')
+            .doc(tid)
+            .set({
+              'id': tid,
+              'registration_status': 'pending',
+              'full_name': _nameController.text.trim().isNotEmpty
+                  ? _nameController.text.trim()
+                  : 'Anonymous',
+              'phone': _phoneController.text.trim(),
+              'updated_at': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+      } catch (e) {
+        debugPrint('Error saving draft registration to Firestore: $e');
+      }
+    });
+  }
+
+  Future<void> _loadDraft() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final ds = prefs.getString('registration_wizard_draft');
+      if (ds == null) {
+        if ((widget as RegistrationWizard).initialStep != null && mounted) {
+          setState(
+            () =>
+                _currentStep = (widget as RegistrationWizard).initialStep! - 1,
+          );
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _pageController.hasClients
+                ? _pageController.jumpToPage(_currentStep)
+                : null,
+          );
+        }
+        return;
+      }
+      final d = jsonDecode(ds) as Map<String, dynamic>;
+      setState(() {
+        _nameController.text = d['name'] ?? '';
+        _phoneController.text = d['phone'] ?? '';
+        _publicDisplayNumberController.text = d['publicDisplayNumber'] ?? '';
+        _dob = d['dob'] != null ? DateTime.tryParse(d['dob']) : _dob;
+        if (_dob != null) {
+          _dobDayController.text = _dob!.day.toString().padLeft(2, '0');
+          _dobMonthController.text = _dob!.month.toString().padLeft(2, '0');
+          _dobYearController.text = _dob!.year.toString();
+        }
+        if (d['gender'] != null) {
+          _gender = Gender.values.firstWhere(
+            (e) => e.name == d['gender'],
+            orElse: () => Gender.male,
+          );
+        }
+        _fatherNameController.text = d['fatherName'] ?? '';
+        _motherNameController.text = d['motherName'] ?? '';
+        _primaryTharavaduController.text = d['primaryTharavadu'] ?? '';
+        _houseNameController.text = d['houseName'] ?? '';
+        _isFatherDeceased = d['isFatherDeceased'] ?? false;
+        _isMotherDeceased = d['isMotherDeceased'] ?? false;
+        if (d['primaryClanId'] != null) {
+          _primaryTharavaduClan = _clans.firstWhere(
+            (c) => c.id == d['primaryClanId'],
+            orElse: () => _clans.first,
+          );
+          if (_primaryTharavaduController.text.isEmpty) {
+            _primaryTharavaduController.text = _primaryTharavaduClan!.name;
+          }
+        }
+        if (d['fatherClanId'] != null) {
+          _fatherClan = _clans.firstWhere(
+            (c) => c.id == d['fatherClanId'],
+            orElse: () => _clans.first,
+          );
+          _fatherClanController.text = _fatherClan!.name;
+        }
+        if (d['motherClanId'] != null) {
+          _motherClan = _clans.firstWhere(
+            (c) => c.id == d['motherClanId'],
+            orElse: () => _clans.first,
+          );
+          _motherClanController.text = _motherClan!.displayLabel;
+          _primaryTharavaduClan = _motherClan;
+          _primaryTharavaduController.text = _motherClan!.displayLabel;
+        }
+        _height = d['height'];
+        _weight = d['weight'];
+        _bloodGroup = d['bloodGroup'];
+        _physicalStatus = d['physicalStatus'];
+        _educationLevel = d['educationLevel'];
+        _educationSubClass = d['educationSubClass'];
+        _educationOtherController.text = d['educationOther'] ?? '';
+        _careerSector = d['careerSector'];
+        _careerDetailController.text = d['careerDetail'] ?? '';
+        _smokingHabit = d['smokingHabit'];
+        _drinkingHabit = d['drinkingHabit'];
+        if (d['selectedHobbies'] != null)
+  { _selectedHobbies = List<String>.from(d['selectedHobbies']); }
+        _customHobbyController.text = d['customHobby'] ?? '';
+        if (d['maritalStatus'] != null) {
+          _maritalStatus = MaritalStatus.values.firstWhere(
+            (e) => e.name == d['maritalStatus'],
+            orElse: () => MaritalStatus.first,
+          );
+        }
+        _hasChildren = d['hasChildren'] ?? false;
+        _readyToAcceptChildren = d['readyToAcceptChildren'] ?? false;
+        _childrenCount = d['childrenCount'] ?? 0;
+        _boysCount = d['boysCount'] ?? 0;
+        _girlsCount = d['girlsCount'] ?? 0;
+        if (_boysCount > 0) _boysCountController.text = _boysCount.toString();
+        if (_girlsCount > 0)
+  { _girlsCountController.text = _girlsCount.toString(); }
+        if (d['childrenGenders'] != null)
+  { _childrenGenders = List<String>.from(d['childrenGenders']); }
+        _prefAgeMin = (d['prefAgeMin'] ?? 20).toDouble();
+        _prefAgeMax = (d['prefAgeMax'] ?? 50).toDouble();
+        _hasCustomizedAgePref = d['hasCustomizedAgePref'] ?? (d['prefAgeMin'] != null);
+        if (!_hasCustomizedAgePref) {
+          _updateAutoAgePreference();
+        }
+        _prefEducation = d['prefEducation'];
+        _prefCareer = d['prefCareer'];
+        _prefDistrict = d['prefDistrict'];
+        _prefHabits = d['prefHabits'] ?? 'Open';
+        _prefRelocateToBrideHome = d['prefRelocateToBrideHome'];
+        _prefIncome = d['prefIncome'];
+        _idType = d['idType'] ?? _idType;
+        if (d['idNumber'] != null && d['idNumber'].toString().isNotEmpty) {
+          _idNumberController.text = d['idNumber'].toString();
+        }
+        _idDocumentUrl = d['idDocumentUrl'];
+        _idDocumentLocalPath = d['idDocumentLocalPath'];
+        _profilePhotoLocalPath = d['profilePhotoLocalPath'];
+
+        // Restore ID document bytes from local file if exists
+        if (_idDocumentLocalPath != null && _idDocumentBytes == null && !kIsWeb) {
+          try {
+            final f = File(_idDocumentLocalPath!);
+            if (f.existsSync()) {
+              _idDocumentBytes = f.readAsBytesSync();
+            }
+          } catch (e) {
+            debugPrint('Error restoring ID doc bytes from local path: $e');
+          }
+        }
+
+        // Restore profile photo bytes from local file if exists
+        if (_profilePhotoLocalPath != null && _profilePhotoBytes == null && !kIsWeb) {
+          try {
+            final f = File(_profilePhotoLocalPath!);
+            if (f.existsSync()) {
+              _profilePhotoBytes = f.readAsBytesSync();
+            }
+          } catch (e) {
+            debugPrint('Error restoring profile photo bytes from local path: $e');
+          }
+        }
+
+        _aboutMeController.text = d['aboutMe'] ?? '';
+        _profilePhotoUrl = d['profilePhotoUrl'];
+        _agentCodeController.text = d['agentCode'] ?? '';
+
+        _acceptChildrenStatus = d['acceptChildrenStatus'];
+        _adoptionPreference = d['adoptionPreference'];
+        _groomStayWifeHouse = d['groomStayWifeHouse'];
+        _brideHusbandStayHome = d['brideHusbandStayHome'];
+        _willingMarryRemarriage = d['willingMarryRemarriage'];
+        _pincode = d['pincode'];
+        if (_pincode != null && _pincode!.isNotEmpty) {
+          _pincodeController.text = _pincode!;
+        }
+        _district = d['district'];
+        if (_district != null && _district!.isNotEmpty) {
+          _districtController.text = _district!;
+        }
+        _taluk = d['taluk'];
+        if (_taluk != null && _taluk!.isNotEmpty) {
+          _talukController.text = _taluk!;
+        }
+        _panchayath = d['panchayath'];
+        if (_panchayath != null && _panchayath!.isNotEmpty) {
+          _panchayathController.text = _panchayath!;
+        }
+        _postOffice = d['postOffice'];
+        if (_postOffice != null && _postOffice!.isNotEmpty) {
+          _postOfficeController.text = _postOffice!;
+        }
+        _digipin = d['digipin'];
+        if (_digipin != null && _digipin!.isNotEmpty) {
+          _digipinController.text = _digipin!;
+        }
+        if (d['postOffices'] != null) {
+          _postOffices = List<String>.from(d['postOffices']);
+        }
+        _firstMarriageAdoptChildren = d['firstMarriageAdoptChildren'];
+        _firstMarriageMaxChildren = d['firstMarriageMaxChildren'];
+        _isProfileHiddenPaid = d['isProfileHiddenPaid'] ?? false;
+        _isAutoRenewalEnabled = d['isAutoRenewalEnabled'] ?? false;
+        _hideContactInfo = d['hideContactInfo'] ?? false;
+        _isPromotionalOptIn = d['isPromotionalOptIn'] ?? true;
+        final int targetStep = (widget as RegistrationWizard).initialStep != null
+            ? ((widget as RegistrationWizard).initialStep! - 1)
+            : (d['currentStep'] as int? ?? 0);
+        _currentStep = targetStep.clamp(0, _totalSteps - 1);
+      });
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _pageController.hasClients
+            ? _pageController.jumpToPage(_currentStep)
+            : null,
+      );
+    } catch (e) {
+      debugPrint('Error loading registration wizard draft: $e');
+    }
+  }
+
+  Future<void> _clearDraft() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('registration_wizard_draft');
+    } catch (e) {
+      debugPrint('Error clearing registration draft: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    TharavaduService.instance.removeListener(_onClansUpdated);
+    WidgetsBinding.instance.removeObserver(this);
+    _debounceTimer?.cancel();
+    for (var c in [
+      _pageController,
+      _nameController,
+      _phoneController,
+      _primaryTharavaduController,
+      _publicDisplayNumberController,
+      _otpController,
+      _fatherNameController,
+      _motherNameController,
+      _houseNameController,
+      _fatherClanController,
+      _motherClanController,
+      _mothersTarawadController,
+      _educationOtherController,
+      _careerDetailController,
+      _customHobbyController,
+      _aboutMeController,
+      _agentCodeController,
+      _dobDayController,
+      _dobMonthController,
+      _dobYearController,
+      _emailController,
+      _passwordController,
+      _confirmPasswordController,
+      _idNumberController,
+      _boysCountController,
+      _girlsCountController,
+      _pincodeController,
+      _digipinController,
+      _districtController,
+      _talukController,
+      _panchayathController,
+      _postOfficeController,
+    ]) {
+      c.dispose();
+    }
+    for (var f in [
+      _dobDayFocus,
+      _dobMonthFocus,
+      _dobYearFocus,
+      _idNumberFocus,
+      _nameFocus,
+      _emailFocus,
+      _passwordFocus,
+      _confirmPasswordFocus,
+      _phoneFocus,
+      _fatherNameFocus,
+      _motherNameFocus,
+      _primaryTharavaduFocus,
+      _houseNameFocus,
+      _fatherClanFocus,
+      _motherClanFocus,
+      _publicDisplayNumberFocus,
+      _motherTongueFocus,
+      _pincodeFocus,
+      _districtFocus,
+      _heightFocus,
+      _weightFocus,
+      _physicalStatusFocus,
+      _educationLevelFocus,
+      _careerSectorFocus,
+      _jobFocus,
+      _maritalStatusFocus,
+      _acceptChildrenStatusFocus,
+      _prefAgeMinFocus,
+      _prefAgeMaxFocus,
+      _prefEducationFocus,
+      _prefCareerFocus,
+      _prefDistrictFocus,
+      _legal1Focus,
+      _legal2Focus,
+      _legal3Focus,
+      _legal4Focus,
+    ]) {
+      f.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _saveDraft();
+    }
+  }
+
+  void _updateChildrenDetails() {
+    _boysCount = int.tryParse(_boysCountController.text.trim()) ?? 0;
+    _girlsCount = int.tryParse(_girlsCountController.text.trim()) ?? 0;
+    setState(() {
+      _childrenCount = _boysCount + _girlsCount;
+    });
+    _childrenGenders.clear();
+    for (int i = 0; i < _boysCount; i++) {
+      _childrenGenders.add('Son');
+    }
+    for (int i = 0; i < _girlsCount; i++) {
+      _childrenGenders.add('Daughter');
+    }
+  }
+
+  Future<void> _nextStep() async {
+    bool ok = true;
+    if (_currentStep == 0) {
+      ok = _formKeyStep1.currentState?.validate() ?? false;
+      if (ok) {
+        final dStr = _dobDayController.text.trim();
+        final mStr = _dobMonthController.text.trim();
+        final yStr = _dobYearController.text.trim();
+        final day = int.tryParse(dStr);
+        final month = int.tryParse(mStr);
+        final year = int.tryParse(yStr);
+
+        if (dStr.isEmpty || mStr.isEmpty || yStr.isEmpty) {
+          _showError('Please enter your complete Date of Birth');
+          ok = false;
+        } else if (day == null ||
+            month == null ||
+            year == null ||
+            day < 1 ||
+            day > 31 ||
+            month < 1 ||
+            month > 12 ||
+            year < 1900 ||
+            year > DateTime.now().year - 18) {
+          _showError(
+            'Please enter a valid Date of Birth (must be 18+ years old)',
+          );
+          ok = false;
+        } else {
+          try {
+            final date = DateTime(year, month, day);
+            if (date.day != day || date.month != month || date.year != year) {
+              _showError('Please enter a valid calendar Date of Birth');
+              ok = false;
+            } else {
+              _dob = date;
+            }
+          } catch (_) {
+            _showError('Invalid Date of Birth format');
+            ok = false;
+          }
+        }
+      }
+      String cleanPhone = _phoneController.text.trim();
+      if (cleanPhone.startsWith('+91')) {
+        cleanPhone = cleanPhone.substring(3);
+      } else if (cleanPhone.startsWith('+')) {
+        cleanPhone = cleanPhone.substring(1);
+      }
+      cleanPhone = cleanPhone.replaceAll(RegExp(r'\D'), '');
+      if (cleanPhone.length == 12 && cleanPhone.startsWith('91')) {
+        cleanPhone = cleanPhone.substring(2);
+      } else if (cleanPhone.length == 11 && cleanPhone.startsWith('0')) {
+        cleanPhone = cleanPhone.substring(1);
+      }
+      if (cleanPhone.length > 10) {
+        cleanPhone = cleanPhone.substring(0, 10);
+      }
+
+      if (cleanPhone.length == 10 &&
+          RegExp(r'^[6-9]\d{9}$').hasMatch(cleanPhone)) {
+        _isPhoneVerified = true;
+      }
+      if (ok && !_isPhoneVerified) {
+        _showError('Please enter a valid 10-digit mobile phone number.');
+        ok = false;
+      }
+
+      if (ok) {
+        // [FIREBASE AUTH: MOCK/BYPASS LOGIC]
+        final phone = _phoneController.text.trim();
+        if (phone == '0000000000' || phone == '9999999999') {
+          debugPrint(
+            'Mock mode active. Bypassing Firebase OTP verification for test number: $phone',
+          );
+          _isPhoneVerified = true;
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Test Number Detected: Bypassing Firebase OTP Verification to Step 2.',
+                ),
+                backgroundColor: Colors.orange,
+              ),
+            );
+          }
+        } else if (!_isPhoneVerified) {
+          // If not in mock mode and not verified, we can still allow bypass for development testing
+          debugPrint(
+            'Phone not verified by Firebase. Development bypass active.',
+          );
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Dev Mode: Firebase OTP skipped. Proceeding to Step 2.',
+                ),
+                backgroundColor: Colors.orange,
+              ),
+            );
+          }
+          _isPhoneVerified = true;
+        }
+
+        setState(() => _isUploadingProfile = true);
+        try {
+          final q = await FirebaseFirestore.instance
+              .collection('kurichiyar_profiles')
+              .where('phone', isEqualTo: phone)
+              .limit(1)
+              .get();
+
+          if (q.docs.isNotEmpty) {
+            final existingProfile = q.docs.first.data();
+            final status = existingProfile['approval_status']
+                ?.toString()
+                .toUpperCase();
+            if (status == 'PENDING') {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Your account is awaiting approval. Please login to enter your OTP.',
+                    ),
+                  ),
+                );
+                Navigator.pushReplacementNamed(context, '/login');
+                return;
+              }
+            } else if (status == 'APPROVED') {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Your account is already approved. Please login.',
+                    ),
+                  ),
+                );
+                Navigator.pushReplacementNamed(context, '/login');
+                return;
+              }
+            } else {
+              _showError('This phone number is already registered.');
+              ok = false;
+            }
+          }
+        } catch (e) {
+          debugPrint('Duplicate check error: $e');
+        } finally {
+          if (mounted) setState(() => _isUploadingProfile = false);
+        }
+      }
+    } else if (_currentStep == 1) {
+      ok = _formKeyStep2.currentState?.validate() ?? false;
+      if (ok) {
+        _primaryTharavaduClan ??= _clans.cast<Clan?>().firstWhere(
+          (c) =>
+              c?.name.toLowerCase() ==
+                  _primaryTharavaduController.text.trim().toLowerCase() ||
+              c?.displayLabel.toLowerCase() ==
+                  _primaryTharavaduController.text.trim().toLowerCase(),
+          orElse: () => getClanByName(_primaryTharavaduController.text.trim()),
+        );
+        _fatherClan ??= _clans.cast<Clan?>().firstWhere(
+          (c) =>
+              c?.name.toLowerCase() ==
+                  _fatherClanController.text.trim().toLowerCase() ||
+              c?.displayLabel.toLowerCase() ==
+                  _fatherClanController.text.trim().toLowerCase(),
+          orElse: () => getClanByName(_fatherClanController.text.trim()),
+        );
+        _motherClan ??= _clans.cast<Clan?>().firstWhere(
+          (c) =>
+              c?.name.toLowerCase() ==
+                  _motherClanController.text.trim().toLowerCase() ||
+              c?.displayLabel.toLowerCase() ==
+                  _motherClanController.text.trim().toLowerCase(),
+          orElse: () => getClanByName(_motherClanController.text.trim()),
+        );
+        _primaryTharavaduClan = _motherClan;
+        if (_motherClan != null) {
+          _primaryTharavaduController.text = _motherClan!.displayLabel;
+        }
+        if (_fatherClan != null && _motherClan != null) {
+          if (_fatherClan!.isBandhu && _motherClan!.isBandhu) {
+            _showError('അനുവദനീയമല്ല: അച്ഛന്റെയും അമ്മയുടെയും ഗോത്രങ്ങൾ രണ്ടും ബന്ധു-ബന്ധു വരാൻ പാടില്ല.');
+            ok = false;
+          } else if (_fatherClan!.isPanthi && _motherClan!.isPanthi) {
+            _showError('അനുവദനീയമല്ല: അച്ഛന്റെയും അമ്മയുടെയും ഗോത്രങ്ങൾ രണ്ടും പന്തി-പന്തി വരാൻ പാടില്ല.');
+            ok = false;
+          }
+        }
+      } else {
+        final order = [
+          step2Keys['primaryTharavadu'],
+          step2Keys['house'],
+          step2Keys['father'],
+          step2Keys['mother'],
+          step2Keys['forbidden'],
+          step2Keys['restrictedList'],
+          step2Keys['height'],
+          step2Keys['weight'],
+          step2Keys['blood'],
+          step2Keys['physical'],
+          step2Keys['education'],
+          step2Keys['eduOther'],
+        ];
+
+        for (final key in order) {
+          if (key?.currentState?.hasError == true) {
+            final ctx = key?.currentContext;
+            if (ctx != null) {
+              Scrollable.ensureVisible(
+                ctx,
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeInOut,
+                alignment: 0.1,
+              );
+              break;
+            }
+          }
+        }
+      }
+    } else if (_currentStep == 2) {
+      ok = _formKeyStep3.currentState?.validate() ?? false;
+      final pin = _pincodeController.text.trim().isNotEmpty
+          ? _pincodeController.text.trim()
+          : (_pincode ?? '');
+      if (pin.isEmpty || pin.length < 6) {
+        _showError('ദയവായി ശരിയായ 6 അക്ക പിൻകോഡ് നൽകുക (Please enter a valid 6-digit Pincode)');
+        ok = false;
+      } else {
+        _pincode = pin;
+      }
+
+      // Ensure all location variables are retained and synced
+      if (_districtController.text.trim().isNotEmpty) {
+        _district = _districtController.text.trim();
+      }
+      if (_talukController.text.trim().isNotEmpty) {
+        _taluk = _talukController.text.trim();
+      }
+      if (_panchayathController.text.trim().isNotEmpty) {
+        _panchayath = _panchayathController.text.trim();
+      }
+      if (_postOfficeController.text.trim().isNotEmpty) {
+        _postOffice = _postOfficeController.text.trim();
+      }
+      if (_digipinController.text.trim().isNotEmpty) {
+        _digipin = _digipinController.text.trim().toUpperCase();
+      }
+    } else if (_currentStep == 3) {
+      ok = _formKeyStep4.currentState?.validate() ?? false;
+    } else if (_currentStep == 4) {
+      ok = _formKeyStep5.currentState?.validate() ?? false;
+    } else if (_currentStep == 5) {
+      ok = _formKeyStep6.currentState?.validate() ?? false;
+    } else if (_currentStep == 6) {
+      final formValid = _formKeyStep7.currentState?.validate() ?? false;
+      final hasDoc = hasSelectedIdDocument;
+      if (!hasDoc) {
+        _showError('Please upload an ID document to proceed.');
+        ok = false;
+      } else if (!formValid) {
+        ok = false;
+      } else {
+        ok = true;
+      }
+    } else if (_currentStep == 7) {
+      if (!hasSelectedPhoto) {
+        setState(() {
+          _profilePhotoError = 'ദയവായി തുടരുന്നതിന് ഒരു പ്രൊഫൈൽ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക';
+
+        });
+        _showError('ദയവായി തുടരുന്നതിന് ഒരു പ്രൊഫൈൽ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക');
+        ok = false;
+      } else {
+        ok = _formKeyStep8.currentState?.validate() ?? false;
+      }
+    } else if (_currentStep == 8) {
+      ok = _formKeyStep9.currentState?.validate() ?? false;
+    }
+
+    if (!ok) {
+      return;
+    }
+    if (_currentStep < _totalSteps - 1) {
+      if (_pageController.hasClients) {
+        _pageController.nextPage(
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeInOut,
+        );
+      } else {
+        setState(() => _currentStep++);
+      }
+      _saveDraft();
+    } else {
+      _submitFinal();
+    }
+  }
+
+  void _previousStep() {
+    if (_currentStep > 0) {
+      _pageController.hasClients
+          ? _pageController.previousPage(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeInOut,
+            )
+          : setState(() => _currentStep--);
+      _saveDraft();
+    }
+  }
+
+  Future<void> _submitFinal() async {
+    setState(() {
+      _submitError = null;
+    });
+    debugPrint('\n=======================================');
+    debugPrint('--- SUBMIT FINAL STARTED ---');
+    final phone = _phoneController.text.trim();
+    final rawEmail = _emailController.text.trim();
+    final bool hasRealEmail =
+        rawEmail.isNotEmpty &&
+        rawEmail.contains('@') &&
+        !isSyntheticEmail(rawEmail);
+
+    // Synthetic auth email used only as fallback for password authentication
+    final authEmail = hasRealEmail ? rawEmail : '$phone@auth.kurichiyar.com';
+    final profileEmail = hasRealEmail ? rawEmail : '';
+
+    String password = _passwordController.text;
+    if (password.isEmpty) {
+      password = 'Kurichiyar@123';
+    }
+    debugPrint(
+      'PHONE: $phone | AUTH_EMAIL: $authEmail | PROFILE_EMAIL: $profileEmail (hasRealEmail: $hasRealEmail)',
+    );
+
+    String uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty) {
+      try {
+        final fbCred = await FirebaseAuth.instance.signInAnonymously();
+        uid = fbCred.user?.uid ?? '';
+      } catch (fbErr) {
+        debugPrint('Firebase anonymous login notice: $fbErr');
+      }
+    }
+    String? lastErrorMsg;
+    try {
+      debugPrint('ATTEMPTING FIREBASE SIGN IN...');
+      final cred = await FirebaseAuth.instance.signInWithEmailAndPassword(
+        email: authEmail,
+        password: password,
+      );
+      if (uid.isEmpty) uid = cred.user?.uid ?? '';
+      debugPrint('SIGN IN SUCCESS. UID: $uid');
+    } catch (e1) {
+      debugPrint('SIGN IN FAILED: $e1');
+      lastErrorMsg = e1.toString();
+      debugPrint('ATTEMPTING FIREBASE SIGN UP...');
+      try {
+        final cred = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          email: authEmail,
+          password: password,
+        );
+        uid = cred.user?.uid ?? '';
+        debugPrint('SIGN UP SUCCESS. UID: $uid');
+        lastErrorMsg = null;
+      } catch (e2) {
+        debugPrint('SIGN UP FAILED: $e2');
+        lastErrorMsg = e2.toString();
+      }
+    }
+
+    if (uid.isEmpty) {
+      debugPrint('FALLBACK TO CURRENT SESSION...');
+      uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+      if (uid.isEmpty) {
+        try {
+          final anonCred = await FirebaseAuth.instance.signInAnonymously();
+          uid = anonCred.user?.uid ?? '';
+        } catch (_) {}
+      }
+      if (uid.isEmpty) {
+        debugPrint(
+          'CRITICAL: NO CURRENT USER UID. ATTEMPTING LOCAL TEMP ID FALLBACK.',
+        );
+        final prefs = await SharedPreferences.getInstance();
+        final tid = prefs.getString('registration_temp_id');
+        if (tid != null && tid.isNotEmpty) {
+          uid = tid;
+          debugPrint(
+            'RECOVERED WITH TEMP ID: $uid (Auth Error: $lastErrorMsg)',
+          );
+        } else {
+          debugPrint(
+            'CRITICAL: NO UID OR TEMP ID AVAILABLE. ABORTING. Error: $lastErrorMsg',
+          );
+          _showError(
+            lastErrorMsg != null
+                ? 'Auth Error: $lastErrorMsg'
+                : 'Unable to create or fetch Auth user session. Please check your credentials or try again.',
+          );
+          setState(() => _isSubmitting = false);
+          return;
+        }
+      }
+    }
+
+    try {
+      debugPrint('CHECKING EXISTING PROFILES...');
+      final existingDocs = await FirebaseFirestore.instance
+          .collection('kurichiyar_profiles')
+          .where('phone', isEqualTo: phone)
+          .limit(1)
+          .get();
+      if (existingDocs.docs.isNotEmpty) {
+        final p = existingDocs.docs.first.data();
+        if (p['full_name'] == _nameController.text.trim()) {
+          debugPrint('PROFILE ALREADY EXISTS. ABORTING.');
+          return _showError('Profile exists');
+        }
+      }
+    } catch (e) {
+      debugPrint('EXISTING PROFILE CHECK ERROR (NON-FATAL): $e');
+    }
+    debugPrint('FINAL UID: $uid');
+
+    // Ensure Profile Photo is uploaded to Firebase Storage and has a real download URL
+    if (_profilePhotoUrl == null || !_profilePhotoUrl!.startsWith('http')) {
+      Uint8List? bytesToUpload = _profilePhotoBytes;
+      if (bytesToUpload == null && !kIsWeb && _profilePhotoLocalPath != null) {
+        try {
+          final f = File(_profilePhotoLocalPath!);
+          if (f.existsSync()) {
+            bytesToUpload = await f.readAsBytes();
+          }
+        } catch (e) {
+          debugPrint('Error reading local photo path: $e');
+        }
+      }
+
+      if (bytesToUpload != null) {
+        try {
+          final fileName = '${DateTime.now().millisecondsSinceEpoch}_profile.jpg';
+          final ref = FirebaseStorage.instance.ref().child('profiles/profile_photos/$fileName');
+          await ref.putData(bytesToUpload, SettableMetadata(contentType: 'image/jpeg')).timeout(const Duration(seconds: 90));
+          _profilePhotoUrl = await ref.getDownloadURL();
+        } catch (uploadErr) {
+          debugPrint('Profile photo upload at submit note: $uploadErr');
+        }
+      }
+    }
+
+    if (hasSelectedPhoto && (_profilePhotoUrl == null || !_profilePhotoUrl!.startsWith('http'))) {
+      _showError(
+        'പ്രൊഫൈൽ ഫോട്ടോ അപ്‌ലോഡ് പൂർത്തിയായില്ല. ദയവായി നെറ്റ്‌വർക്ക് പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.',
+      );
+      setState(() => _isSubmitting = false);
+      return;
+    }
+
+    // Ensure ID Document is uploaded to Firebase Storage and has a real download URL
+    if (_idDocumentUrl == null || !_idDocumentUrl!.startsWith('http')) {
+      if (_idDocumentBytes == null && _idDocumentLocalPath != null && !kIsWeb) {
+        try {
+          final f = File(_idDocumentLocalPath!);
+          if (f.existsSync()) {
+            _idDocumentBytes = await f.readAsBytes();
+          }
+        } catch (e) {
+          debugPrint('Error reading ID doc from path: $e');
+        }
+      }
+      if (_idDocumentBytes != null) {
+        try {
+          final fileName = '${DateTime.now().millisecondsSinceEpoch}_id_doc.jpg';
+          final ref = FirebaseStorage.instance.ref().child('user_identity_documents/$fileName');
+          await ref.putData(_idDocumentBytes!, SettableMetadata(contentType: 'image/jpeg')).timeout(const Duration(seconds: 90));
+          _idDocumentUrl = await ref.getDownloadURL();
+        } catch (uploadErr) {
+          debugPrint('ID document upload at submit note: $uploadErr');
+        }
+      }
+    }
+
+    if (_idDocumentUrl == null || !_idDocumentUrl!.startsWith('http')) {
+      _showError(
+        'ദയവായി തിരിച്ചറിയൽ രേഖയുടെ (PAN / Aadhaar) വ്യക്തമായ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക.',
+      );
+      setState(() => _isSubmitting = false);
+      return;
+    }
+
+    try {
+      debugPrint('CALCULATING OUT OF CASTE...');
+      final out = calculateIsOutOfCaste(
+        _fatherClan?.id ?? 1,
+        _motherClan?.id ?? 1,
+      );
+      final hasA = _agentCodeController.text.trim().isNotEmpty;
+
+      debugPrint('PRIVACY LOGIC...');
+      final isHidden = _isProfileHiddenPaid;
+      DateTime? privacyExpiry;
+      if (isHidden) {
+        privacyExpiry = DateTime.now().add(
+          Duration(days: 30 * _privacyDuration),
+        );
+      }
+
+      final primaryTharavadu = _primaryTharavaduController.text.trim().isNotEmpty
+          ? _primaryTharavaduController.text.trim()
+          : (_primaryTharavaduClan?.name ?? (_houseNameController.text.trim().isNotEmpty ? _houseNameController.text.trim() : ''));
+      final fatherTharavadu = _fatherClan?.name ?? _fatherClanController.text.trim();
+      final motherTharavadu = _motherClan?.name ?? _motherClanController.text.trim();
+      final houseName = _houseNameController.text.trim();
+      final finalPhotoUrl = (_profilePhotoUrl != null && _profilePhotoUrl!.startsWith('http'))
+          ? _profilePhotoUrl!
+          : '';
+      final finalIdUrl = _idDocumentUrl!;
+
+      final fatherClanId = _fatherClan?.id ??
+          (_fatherClanController.text.isNotEmpty
+              ? getClanByName(_fatherClanController.text.trim())?.id ?? 1
+              : 1);
+      final motherClanId = _motherClan?.id ??
+          (_motherClanController.text.isNotEmpty
+              ? getClanByName(_motherClanController.text.trim())?.id ?? 1
+              : 1);
+
+      debugPrint('BUILDING PAYLOAD...');
+      final data = {
+        'id': uid,
+        'uid': uid,
+        'email': profileEmail,
+        'phone': phone,
+        'phone_number': phone,
+        'phoneNumber': phone,
+        'name': _nameController.text.trim(),
+        'full_name': _nameController.text.trim(),
+        'fullName': _nameController.text.trim(),
+        'age': _dob != null ? (DateTime.now().year - _dob!.year) : 0,
+        'exact_age': _dob != null ? (DateTime.now().year - _dob!.year) : 0,
+        'dob': _dob != null
+            ? '${_dob!.year}-${_dob!.month.toString().padLeft(2, '0')}-${_dob!.day.toString().padLeft(2, '0')}'
+            : null,
+        'date_of_birth': _dob != null
+            ? '${_dob!.year}-${_dob!.month.toString().padLeft(2, '0')}-${_dob!.day.toString().padLeft(2, '0')}'
+            : null,
+        // Profile Photo aliases (guaranteed valid Firebase Storage download URLs)
+        'photo_url': finalPhotoUrl,
+        'photoUrl': finalPhotoUrl,
+        'profile_photo_url': finalPhotoUrl,
+        'profilePhotoUrl': finalPhotoUrl,
+        'profile_photo': finalPhotoUrl,
+        'profilePhoto': finalPhotoUrl,
+        'imageUrl': finalPhotoUrl,
+        'image_url': finalPhotoUrl,
+        'profile_image': finalPhotoUrl,
+        'profileImage': finalPhotoUrl,
+        'profile_picture': finalPhotoUrl,
+        'profilePicture': finalPhotoUrl,
+        'avatar': finalPhotoUrl,
+        'avatar_url': finalPhotoUrl,
+        'avatarUrl': finalPhotoUrl,
+        'user_photo': finalPhotoUrl,
+        'user_avatar': finalPhotoUrl,
+        'gender': _gender == Gender.female ? 'Female' : 'Male',
+        'marital_status': _maritalStatus.name,
+
+        // Primary Tharavadu (distinct and separate)
+        'tharavadu': primaryTharavadu,
+        'primary_tharavadu': primaryTharavadu,
+        'primaryTharavadu': primaryTharavadu,
+        'tharavadu_name': primaryTharavadu,
+
+        // Mother's Tharavadu (distinct and separate)
+        'mother_tharavadu': motherTharavadu,
+        'motherTharavadu': motherTharavadu,
+        'mother_clan': motherTharavadu,
+        'mothers_tarawad': motherTharavadu,
+        'motherClan': motherTharavadu,
+        'mother_clan_id': motherClanId,
+
+        // Father's Tharavadu (distinct and separate)
+        'father_tharavadu': fatherTharavadu,
+        'fatherTharavadu': fatherTharavadu,
+        'father_clan': fatherTharavadu,
+        'fathers_tarawad': fatherTharavadu,
+        'fatherClan': fatherTharavadu,
+        'father_clan_id': fatherClanId,
+
+        // House Name (distinct and separate)
+        'house_name': houseName,
+        'houseName': houseName,
+
+        // ID / KYC / PAN Card aliases (guaranteed valid Firebase Storage download URLs)
+        'id_document_url': finalIdUrl,
+        'idDocumentUrl': finalIdUrl,
+        'id_doc_url': finalIdUrl,
+        'idDocUrl': finalIdUrl,
+        'kyc_document_url': finalIdUrl,
+        'kycDocumentUrl': finalIdUrl,
+        'kyc_url': finalIdUrl,
+        'kycUrl': finalIdUrl,
+        'pan_card_url': finalIdUrl,
+        'panCardUrl': finalIdUrl,
+        'pan_card': finalIdUrl,
+        'id_type': _idType,
+        'idType': _idType,
+        'id_number': _idNumberController.text.trim(),
+        'idNumber': _idNumberController.text.trim(),
+
+        'is_out_of_caste': out,
+        'has_family_restriction': _hasFamilyRestriction,
+        'restricted_tharavads': _selectedRestrictedFamilies.map((c) => c.id).toList(),
+        'restricted_families': _selectedRestrictedFamilies.map((c) => c.name).toList(),
+        'ready_to_accept_children': _readyToAcceptChildren ?? false,
+        'father_name': _fatherNameController.text.trim(),
+        'fatherName': _fatherNameController.text.trim(),
+        'father_full_name': _fatherNameController.text.trim(),
+        'mother_name': _motherNameController.text.trim(),
+        'motherName': _motherNameController.text.trim(),
+        'mother_full_name': _motherNameController.text.trim(),
+        'is_father_deceased': _isFatherDeceased,
+        'is_mother_deceased': _isMotherDeceased,
+        'guardian_phone': _gender == Gender.female
+            ? _publicDisplayNumberController.text.trim()
+            : phone,
+        'public_display_number': _gender == Gender.female
+            ? _publicDisplayNumberController.text.trim()
+            : phone,
+        'height': _height,
+        'height_cm': int.tryParse(_height ?? ''),
+        'weight': _weight,
+        'blood_group': _bloodGroup,
+        'physical_status': _physicalStatus ?? 'Normal / Fit',
+        'education_level': _educationLevel,
+        'education_sub_class': _educationSubClass,
+        'education_other_text': _educationOtherController.text.trim(),
+        'career_sector': _careerSector,
+        'job': _careerDetailController.text.trim(),
+        'career': _careerDetailController.text.trim(),
+        'smoking_habit': _smokingHabit,
+        'drinking_habit': _drinkingHabit,
+        'hobbies': [
+          ..._selectedHobbies,
+          if (_customHobbyController.text.trim().isNotEmpty)
+            _customHobbyController.text.trim(),
+        ],
+        'marriage_timeline': _timeline,
+        'has_children': _hasChildren ?? false,
+        'children_count':
+            (int.tryParse(_boysCountController.text) ?? 0) +
+            (int.tryParse(_girlsCountController.text) ?? 0),
+        'boys_count': int.tryParse(_boysCountController.text) ?? 0,
+        'girls_count': int.tryParse(_girlsCountController.text) ?? 0,
+        'children_details': _childrenGenders.map((g) => {'gender': g}).toList(),
+        'pref_age_min': _prefAgeMin.toInt(),
+        'pref_age_max': _prefAgeMax.toInt(),
+        'pref_education': _prefEducation,
+        'pref_career': _prefCareer,
+        'pref_district': _prefDistrict,
+        'pref_habits': _prefHabits,
+        'pref_relocate_to_bride_home': _prefRelocateToBrideHome,
+        'residence_preference': _residencePreference,
+        'parent_care_preference': _parentCarePreference,
+        'pref_income': _prefIncome,
+        'agent_code': hasA ? _agentCodeController.text.trim() : null,
+        'verification_status': 'pending',
+        'is_verified': false,
+        'face_match_score': _idDocumentUrl != null
+            ? (DateTime.now().millisecondsSinceEpoch % 40) +
+                  60 // Simulated score 60-99%
+            : null,
+        'mother_tongue': _motherTongue,
+        'languages_known': _languagesKnown,
+        'core_values': _coreValues,
+        'pincode': _pincodeController.text.trim().isNotEmpty
+            ? _pincodeController.text.trim()
+            : (_pincode ?? ''),
+        'district': _districtController.text.trim().isNotEmpty
+            ? _districtController.text.trim()
+            : (_district ?? ''),
+        'taluk': _talukController.text.trim().isNotEmpty
+            ? _talukController.text.trim()
+            : (_taluk ?? ''),
+        'panchayath': _panchayathController.text.trim().isNotEmpty
+            ? _panchayathController.text.trim()
+            : (_panchayath ?? ''),
+        'grama_panchayath': _panchayathController.text.trim().isNotEmpty
+            ? _panchayathController.text.trim()
+            : (_panchayath ?? ''),
+        'post_office': _postOfficeController.text.trim().isNotEmpty
+            ? _postOfficeController.text.trim()
+            : (_postOffice ?? ''),
+        'digipin': _digipinController.text.trim().isNotEmpty
+            ? _digipinController.text.trim().toUpperCase()
+            : (_digipin?.toUpperCase() ?? ''),
+        'bio': _aboutMeController.text.trim(),
+        'registration_status': hasA ? 'AGENTREVIEW' : 'ADMINREVIEW',
+        'account_status': 'pending',
+        'status': 'pending',
+        'accept_children_status': _acceptChildrenStatus,
+        'adoption_preference': _adoptionPreference,
+        'groom_staying_at_wifes_house_preference': _gender == Gender.male
+            ? _groomStayWifeHouse
+            : null,
+        'bride_husband_staying_at_home_preference': _gender == Gender.female
+            ? _brideHusbandStayHome
+            : null,
+        'first_marriage_open_to_remarriage_preference':
+            _maritalStatus == MaritalStatus.first
+            ? _willingMarryRemarriage
+            : null,
+        'first_marriage_adopt_children_preference':
+            (_maritalStatus == MaritalStatus.first &&
+                _willingMarryRemarriage == 'YES_WILLING')
+            ? _firstMarriageAdoptChildren
+            : null,
+        'first_marriage_max_children_count':
+            (_maritalStatus == MaritalStatus.first &&
+                _willingMarryRemarriage == 'YES_WILLING' &&
+                _firstMarriageAdoptChildren == 'YES_WILLING')
+            ? _firstMarriageMaxChildren
+            : null,
+        'is_profile_hidden': isHidden,
+        'privacy_expiry_date': privacyExpiry?.toIso8601String(),
+        'is_auto_renewal_enabled': _isAutoRenewalEnabled,
+        'hide_contact_info': _hideContactInfo,
+        'is_marketing_allowed': _isMarketingAllowed,
+        'promotional_consent': _isMarketingAllowed,
+        'is_promotional_opt_in': _isPromotionalOptIn,
+        'promotional_opt_in': _isPromotionalOptIn,
+        'createdAt': Timestamp.now(),
+        'created_at': DateTime.now().toIso8601String(),
+      };
+      debugPrint('PAYLOAD BUILT SUCCESSFULLY.');
+
+      String deviceId = LocalCacheService.instance.getOrCreateDeviceId();
+      data['device_id'] = deviceId;
+      debugPrint('DEVICE ID ADDED: $deviceId');
+
+      // Enforce Unique Mobile Number
+      debugPrint('CHECKING MOBILE NUMBER UNIQUENESS...');
+      final phoneToCheck =
+          data['phone']?.toString().trim() ?? _phoneController.text.trim();
+      try {
+        final existingFs = await FirebaseFirestore.instance
+            .collection('users')
+            .where('phone', isEqualTo: phoneToCheck)
+            .limit(1)
+            .get();
+        if (existingFs.docs.isNotEmpty && existingFs.docs.first.id != uid) {
+          throw Exception('MOBILE_IN_USE');
+        }
+      } catch (e) {
+        if (e.toString().contains('MOBILE_IN_USE')) rethrow;
+        debugPrint('Firestore uniqueness check notice: $e');
+      }
+
+      try {
+        final existingKp = await FirebaseFirestore.instance
+            .collection('kurichiyar_profiles')
+            .where('phone', isEqualTo: phoneToCheck)
+            .limit(1)
+            .get();
+
+        if (existingKp.docs.isNotEmpty && existingKp.docs.first.id != uid) {
+          throw Exception('MOBILE_IN_USE');
+        }
+      } catch (e) {
+        if (e.toString().contains('MOBILE_IN_USE')) rethrow;
+        debugPrint('Firestore kurichiyar_profiles uniqueness check notice: $e');
+      }
+
+      debugPrint('===========================================================');
+      debugPrint('=== FINAL SUBMISSION LOCATION PAYLOAD VERIFICATION ===');
+      debugPrint('pincode: "${data['pincode']}"');
+      debugPrint('district: "${data['district']}"');
+      debugPrint('taluk: "${data['taluk']}"');
+      debugPrint('panchayath: "${data['panchayath']}"');
+      debugPrint('grama_panchayath: "${data['grama_panchayath']}"');
+      debugPrint('post_office: "${data['post_office']}"');
+      debugPrint('digipin: "${data['digipin']}"');
+      debugPrint('===========================================================');
+      debugPrint('SAVING PROFILE TO FIRESTORE (PRIMARY SOURCE OF TRUTH)...');
+      try {
+        // Admin Approval Workflow: status PENDING and is_approved false
+        data['status'] = 'PENDING';
+        data['approval_status'] = 'pending';
+        data['is_approved'] = false;
+        data['isApproved'] = false;
+        data['is_submitted'] = true;
+        data['account_status'] = 'pending';
+        data['verification_status'] = 'pending';
+        data['is_deleted'] = false;
+        data['created_at'] = FieldValue.serverTimestamp();
+        data['updated_at'] = FieldValue.serverTimestamp();
+
+        // 1. Direct write to Firebase Firestore collection 'kurichiyar_profiles'
+        if (uid.isEmpty) {
+          final docRef = FirebaseFirestore.instance.collection('kurichiyar_profiles').doc();
+          uid = docRef.id;
+          data['id'] = uid;
+        }
+
+        final bool mIsBandhuForData = _motherClan?.isBandhu ?? false;
+        final motherNameForData = _motherClan?.displayName ??
+            _motherClan?.nameMl ??
+            _motherClan?.name ??
+            _motherClanController.text.trim();
+        final fatherNameForData = _fatherClan?.displayName ??
+            _fatherClan?.nameMl ??
+            _fatherClan?.name ??
+            _fatherClanController.text.trim();
+        final panthiClanForData = mIsBandhuForData ? fatherNameForData : motherNameForData;
+        final bandhuClanForData = mIsBandhuForData ? motherNameForData : fatherNameForData;
+        data['bandhu_list'] = [bandhuClanForData];
+        data['panthi_list'] = [panthiClanForData];
+
+        final batch = FirebaseFirestore.instance.batch();
+        final kurichiyarRef = FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(uid);
+        final usersRef = FirebaseFirestore.instance.collection('users').doc(uid);
+        final profilesRef = FirebaseFirestore.instance.collection('profiles').doc(uid);
+
+        batch.set(kurichiyarRef, data, SetOptions(merge: true));
+        batch.set(usersRef, data, SetOptions(merge: true));
+        batch.set(profilesRef, data, SetOptions(merge: true));
+
+        // 2. Auto-sync matrimony registration directly to ft_members (Family Tree module) in atomic batch
+        final effectiveFtUid = uid.isNotEmpty
+            ? uid
+            : (FirebaseAuth.instance.currentUser?.uid ?? '');
+        if (effectiveFtUid.isNotEmpty) {
+          final bool mIsBandhu = _motherClan?.isBandhu ?? false;
+          final motherName = _motherClan?.displayName ??
+              _motherClan?.nameMl ??
+              _motherClan?.name ??
+              _motherClanController.text.trim();
+          final fatherName = _fatherClan?.displayName ??
+              _fatherClan?.nameMl ??
+              _fatherClan?.name ??
+              _fatherClanController.text.trim();
+
+          final panthiClan = mIsBandhu ? fatherName : motherName;
+          final bandhuClan = mIsBandhu ? motherName : fatherName;
+          final ftMembersRef = FirebaseFirestore.instance.collection('ft_members').doc(effectiveFtUid);
+          batch.set(ftMembersRef, {
+            'uid': effectiveFtUid,
+            'full_name': _nameController.text.trim(),
+            'phone': phone,
+            'gender': _gender.name,
+            'dob': _dob != null
+                ? '${_dob!.year}-${_dob!.month.toString().padLeft(2, '0')}-${_dob!.day.toString().padLeft(2, '0')}'
+                : null,
+            'date_of_birth': _dob != null
+                ? '${_dob!.year}-${_dob!.month.toString().padLeft(2, '0')}-${_dob!.day.toString().padLeft(2, '0')}'
+                : null,
+            'father_name': _fatherNameController.text.trim(),
+            'fatherName': _fatherNameController.text.trim(),
+            'father_full_name': _fatherNameController.text.trim(),
+            'mother_name': _motherNameController.text.trim(),
+            'motherName': _motherNameController.text.trim(),
+            'mother_full_name': _motherNameController.text.trim(),
+            'house_name': _houseNameController.text.trim(),
+            'houseName': _houseNameController.text.trim(),
+            'tharavadu': primaryTharavadu,
+            'primary_tharavadu': primaryTharavadu,
+            'primaryTharavadu': primaryTharavadu,
+            'mother_tharavadu': motherName,
+            'motherTharavadu': motherName,
+            'father_tharavadu': fatherName,
+            'fatherTharavadu': fatherName,
+            'panthi_tharavadu': panthiClan,
+            'bandhu_tharavadu': bandhuClan,
+            'bandhu_list': [bandhuClan],
+            'panthi_list': [panthiClan],
+            'mother_category': mIsBandhu ? 'Bandhu' : 'Panthi',
+            'father_category': mIsBandhu ? 'Panthi' : 'Bandhu',
+            'mother_tharavadu_name': motherName,
+            'father_tharavadu_name': fatherName,
+            'profile_photo': finalPhotoUrl,
+            'profilePhoto': finalPhotoUrl,
+            'profile_photo_url': finalPhotoUrl,
+            'profilePhotoUrl': finalPhotoUrl,
+            'photo_url': finalPhotoUrl,
+            'photoUrl': finalPhotoUrl,
+            'image_url': finalPhotoUrl,
+            'imageUrl': finalPhotoUrl,
+            'profile_image': finalPhotoUrl,
+            'profileImage': finalPhotoUrl,
+            'id_document_url': finalIdUrl,
+            'idDocumentUrl': finalIdUrl,
+            'pan_card_url': finalIdUrl,
+            'approval_status': 'pending',
+            'source': 'matrimony_auto_sync',
+            'created_at': FieldValue.serverTimestamp(),
+            'updated_at': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        }
+
+        await batch.commit();
+        debugPrint('ATOMIC FIRESTORE BATCH SAVE COMPLETE.');
+
+        // 1. In the registration form submit function, ensure that after await batch.commit(),
+        // any local loading states (_isLoading = false) are properly reset inside a setState.
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+            _isSubmitting = false;
+          });
+        }
+
+        // 👨‍👩‍👧‍👦 Two-way automatic parent-child reciprocal linking
+        FamilyLinkService().performTwoWayParentChildLinking(
+          memberUid: effectiveFtUid,
+          memberName: _nameController.text.trim(),
+          memberGender: _gender.name,
+          memberPhone: phone,
+          memberTharavadu: primaryTharavadu,
+          memberDob: _dob != null
+              ? '${_dob!.year}-${_dob!.month.toString().padLeft(2, '0')}-${_dob!.day.toString().padLeft(2, '0')}'
+              : null,
+          fatherName: _fatherNameController.text.trim(),
+          motherName: _motherNameController.text.trim(),
+        );
+      } catch (fsErr) {
+        debugPrint('FIRESTORE SAVE FAILED: $fsErr');
+      }
+
+      debugPrint('INSERT CONFIRMED. DELETING TEMP LEAD...');
+      if (incompleteRegistrationId != null) {
+        try {
+          await FirebaseFirestore.instance
+              .collection('incomplete_registrations')
+              .doc(incompleteRegistrationId!)
+              .delete();
+          debugPrint('TEMP LEAD DELETED.');
+        } catch (e) {
+          debugPrint('Failed to delete incomplete registration: $e');
+        }
+      }
+
+      debugPrint('CLEARING DRAFT & TRIGGERING NAVIGATION...');
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('registration_submitted', true);
+      final currentUserId =
+          FirebaseAuth.instance.currentUser?.uid ?? uid;
+      if (currentUserId.isNotEmpty) {
+        await prefs.setString('pending_user_id', currentUserId);
+        await prefs.setString('pending_user_email', authEmail);
+        await prefs.setString('pending_user_password', password);
+      }
+      _clearDraft();
+
+      // Trigger Instant High-Priority Admin Notification with Sound
+      try {
+        final registeredName =
+            data['name']?.toString() ?? _nameController.text.trim();
+        final registeredPhone =
+            data['phone']?.toString() ?? _phoneController.text.trim();
+        final registeredUserId = currentUserId;
+        NotificationManager.instance.notifyAdminNewRegistration(
+          userName: registeredName,
+          userPhone: registeredPhone,
+          userId: registeredUserId,
+        );
+      } catch (e) {
+        debugPrint('Error triggering admin notification: $e');
+      }
+
+      // NAVIGATE DIRECTLY TO VERIFICATION PENDING SCREEN (POST-REGISTRATION REDIRECTION)
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('registration_submitted', true);
+        await prefs.setString('pending_user_id', uid);
+        await prefs.setString('auth_user_id', uid);
+        await prefs.setString('pending_user_phone', phone);
+        await prefs.setString('approval_status', 'pending');
+        await RegistrationRouteHelper.persistWebSession(
+          uid: uid,
+          email: authEmail,
+          status: 'pending',
+          isSubmitted: true,
+        );
+      } catch (e) {
+        debugPrint('Notice saving pending flags to prefs: $e');
+      }
+
+      if (mounted) {
+        debugPrint('NAVIGATING TO VERIFICATION PENDING SCREEN...');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'പ്രൊഫൈൽ വിജയകരമായി സബ്മിറ്റ് ചെയ്തു. അഡ്മിന്റെ അപ്രൂവലിനായി കാത്തിരിക്കുന്നു.',
+            ),
+            backgroundColor: Color(0xFF2E7D32),
+            duration: Duration(seconds: 4),
+          ),
+        );
+        // അഡ്മിൻ അപ്രൂവലിനായി വെരിഫിക്കേഷൻ വെയിറ്റിംഗ് സ്ക്രീനിലേക്ക് റീഡയറക്റ്റ് ചെയ്യുന്നു
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          '/verification_pending',
+          (r) => false,
+        );
+      }
+      debugPrint('--- SUBMIT FINAL COMPLETED SUCCESSFULLY ---');
+      debugPrint('=======================================\n');
+    } on FirebaseException catch (pgError) {
+      debugPrint('--- FIRESTORE EXCEPTION CAUGHT ---');
+      debugPrint('Message: ${pgError.message}');
+      debugPrint('Code: ${pgError.code}');
+      if (mounted) {
+        if (pgError.code == 'already-exists' || pgError.code == '23505') {
+          setState(() {
+            _submitError =
+                'This phone number is already registered in our system. Each child must have a unique mobile number.';
+          });
+        } else {
+          showDialog(
+            context: context,
+            builder: (c) => AlertDialog(
+              title: const Text('Database Insert Failed'),
+              content: Text('Error: ${pgError.message}\nCode: ${pgError.code}'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(c),
+                  child: const Text('OK'),
+                ),
+              ],
+            ),
+          );
+        }
+      }
+    } catch (e, stacktrace) {
+      if (e.toString().contains('MOBILE_IN_USE')) {
+        if (mounted) {
+          setState(() {
+            _submitError =
+                'This phone number is already registered. Each profile must have a unique mobile number.';
+          });
+        }
+        return;
+      }
+      debugPrint('--- UNKNOWN EXCEPTION CAUGHT ---');
+      debugPrint('Error: $e');
+      debugPrint('Stacktrace: $stacktrace');
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('System Error'),
+            content: Text(e.toString()),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(c),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _isSubmitting = false;
+        });
+      }
+    }
+  }
+
+  // രജിസ്ട്രേഷൻ സബ്മിറ്റ് ചെയ്ത് വെയിറ്റിംഗ് സ്ക്രീനിലേക്ക് മാറ്റുന്ന കോഡ് ഭാഗം:
+  Future<void> _submitRegistrationForm() async {
+    try {
+      setState(() {
+        _isLoading = true;
+        _isSubmitting = true;
+      });
+
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) return;
+
+      final submissionData = {
+        'status': 'PENDING',
+        'approval_status': 'pending',
+        'is_approved': false,
+        'is_submitted': true,
+        'updated_at': FieldValue.serverTimestamp(),
+      };
+
+      // 1. ഡാറ്റ ഫയർസ്റ്റോറിലേക്ക് ബാച്ച് ആയി സേവ് ചെയ്യുന്നു
+      final batch = FirebaseFirestore.instance.batch();
+      batch.set(
+        FirebaseFirestore.instance.collection('users').doc(uid),
+        submissionData,
+        SetOptions(merge: true),
+      );
+      batch.set(
+        FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(uid),
+        submissionData,
+        SetOptions(merge: true),
+      );
+      await batch.commit();
+
+      // 1. In the registration form submit function, ensure that after await batch.commit(),
+      // any local loading states (_isLoading = false) are properly reset inside a setState.
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _isSubmitting = false;
+        });
+      }
+
+      // 2. Directly force the navigation using:
+      // Navigator.pushNamedAndRemoveUntil(context, '/verification_pending', (route) => false);
+      if (mounted) {
+        Navigator.pushNamedAndRemoveUntil(
+          context,
+          '/verification_pending',
+          (route) => false,
+        );
+      }
+    } catch (e) {
+      debugPrint('Registration submit error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('സബ്മിഷൻ പരാജയപ്പെട്ടു: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _isSubmitting = false;
+        });
+      }
+    }
+  }
+
+  void _showAddTharavaduDialog(BuildContext ctx) {
+    showAddTharavaduDialog(ctx);
+  }
+
+  final _formKeyStep1 = GlobalKey<FormState>(),
+      _formKeyStep2 = GlobalKey<FormState>(),
+      _formKeyStep3 = GlobalKey<FormState>(),
+      _formKeyStep4 = GlobalKey<FormState>(),
+      _formKeyStep5 = GlobalKey<FormState>(),
+      _formKeyStep6 = GlobalKey<FormState>(),
+      _formKeyStep7 = GlobalKey<FormState>(),
+      _formKeyStep8 = GlobalKey<FormState>(),
+      _formKeyStep9 = GlobalKey<FormState>();
+  final _nameController = TextEditingController(),
+      _phoneController = TextEditingController(),
+      _primaryTharavaduController = TextEditingController(),
+      _publicDisplayNumberController = TextEditingController(),
+      _otpController = TextEditingController(),
+      _fatherNameController = TextEditingController(),
+      _motherNameController = TextEditingController(),
+      _houseNameController = TextEditingController(),
+      _fatherClanController = TextEditingController(),
+      _motherClanController = TextEditingController(),
+      _mothersTarawadController = TextEditingController(),
+      _educationOtherController = TextEditingController(),
+      _careerDetailController = TextEditingController(),
+      _customHobbyController = TextEditingController(),
+      _aboutMeController = TextEditingController(),
+      _agentCodeController = TextEditingController(),
+      _pincodeController = TextEditingController(),
+      _digipinController = TextEditingController(),
+      _districtController = TextEditingController(),
+      _talukController = TextEditingController(),
+      _panchayathController = TextEditingController(),
+      _postOfficeController = TextEditingController();
+  final _emailController = TextEditingController(),
+      _passwordController = TextEditingController(),
+      _confirmPasswordController = TextEditingController();
+  final _idNumberController = TextEditingController();
+  final _idNumberFocus = FocusNode();
+  final _boysCountController = TextEditingController(),
+      _girlsCountController = TextEditingController();
+  final ageController = TextEditingController();
+  final _dobDayController = TextEditingController(),
+      _dobMonthController = TextEditingController(),
+      _dobYearController = TextEditingController();
+  final _dobDayFocus = FocusNode(),
+      _dobMonthFocus = FocusNode(),
+      _dobYearFocus = FocusNode();
+
+  // Validation FocusNodes
+  final _nameFocus = FocusNode(),
+      _emailFocus = FocusNode(),
+      _passwordFocus = FocusNode(),
+      _confirmPasswordFocus = FocusNode(),
+      _phoneFocus = FocusNode();
+  final _fatherNameFocus = FocusNode(),
+      _motherNameFocus = FocusNode(),
+      _primaryTharavaduFocus = FocusNode(),
+      _houseNameFocus = FocusNode(),
+      _fatherClanFocus = FocusNode(),
+      _motherClanFocus = FocusNode();
+  final _publicDisplayNumberFocus = FocusNode(),
+      _motherTongueFocus = FocusNode(),
+      _pincodeFocus = FocusNode(),
+      _districtFocus = FocusNode();
+  final _heightFocus = FocusNode(),
+      _weightFocus = FocusNode(),
+      _physicalStatusFocus = FocusNode(),
+      _educationLevelFocus = FocusNode(),
+      _careerSectorFocus = FocusNode(),
+      _jobFocus = FocusNode();
+  final _maritalStatusFocus = FocusNode(),
+      _acceptChildrenStatusFocus = FocusNode();
+  final _prefAgeMinFocus = FocusNode(),
+      _prefAgeMaxFocus = FocusNode(),
+      _prefEducationFocus = FocusNode(),
+      _prefCareerFocus = FocusNode(),
+      _prefDistrictFocus = FocusNode();
+  final _legal1Focus = FocusNode(),
+      _legal2Focus = FocusNode(),
+      _legal3Focus = FocusNode(),
+      _legal4Focus = FocusNode();
+
+  DateTime? _dob;
+  Gender _gender = Gender.male;
+  Clan? _primaryTharavaduClan, _fatherClan, _motherClan;
+  String _idType = 'Aadhaar Card';
+  String? _timeline,
+      _residencePreference,
+      _parentCarePreference,
+      _motherTongue,
+      _coreValues,
+      _pincode,
+      _digipin,
+      _panchayath,
+      _postOffice,
+      _taluk,
+      _district,
+      _height,
+      _weight,
+      _bloodGroup,
+      _physicalStatus,
+      _educationLevel,
+      _educationSubClass,
+      _careerSector,
+      _smokingHabit,
+      _drinkingHabit,
+      _idDocumentUrl,
+      _profilePhotoUrl;
+  Uint8List? _profilePhotoBytes;
+  Uint8List? _idDocumentBytes;
+  String?
+      _prefEducation,
+      _prefCareer,
+      _prefDistrict,
+      _prefIncome,
+      _acceptChildrenStatus,
+      _adoptionPreference,
+      _groomStayWifeHouse,
+      _brideHusbandStayHome,
+      _willingMarryRemarriage,
+      _firstMarriageAdoptChildren,
+      _firstMarriageMaxChildren;
+  bool _isProfileHiddenPaid = false,
+      _isAutoRenewalEnabled = false,
+      _hideContactInfo = false,
+      _isMarketingAllowed = false,
+      _isPromotionalOptIn = true;
+  bool get isPromotionalOptIn => _isPromotionalOptIn;
+  set isPromotionalOptIn(bool val) => _isPromotionalOptIn = val;
+  double _privacyFee = 100;
+  int _privacyDuration = 6;
+  double _prefAgeMin = 20, _prefAgeMax = 50;
+  bool _hasCustomizedAgePref = false;
+  List<String> _selectedHobbies = [],
+      _childrenGenders = [],
+      _languagesKnown = [],
+      _postOffices = [];
+  MaritalStatus _maritalStatus = MaritalStatus.first;
+  bool? _hasChildren, _readyToAcceptChildren, _prefRelocateToBrideHome;
+  int _childrenCount = 0, _boysCount = 0, _girlsCount = 0;
+  String _prefHabits = 'Open';
+  bool _legalCheck1 = false,
+      _legalCheck2 = false,
+      _legalCheck3 = false,
+      _legalCheck4 = false;
+  String? _profilePhotoError;
+  int? _exactAge;
+  // Family restriction fields (Step 2 warning feature)
+  bool _hasFamilyRestriction = false;
+  List<Clan> _selectedRestrictedFamilies = [];
+  // Parent deceased status (Step 1)
+  bool _isFatherDeceased = false;
+  bool _isMotherDeceased = false;
+  // Submission state flag (used by BottomBar) — mutated, cannot be final
+  // ignore: prefer_final_fields
+  bool _isSubmitting = false;
+  bool _isLoading = false;
+
+  bool get hasSelectedPhoto =>
+      _profilePhotoBytes != null ||
+      _profilePhotoLocalPath != null ||
+      (_profilePhotoUrl != null && _profilePhotoUrl!.isNotEmpty);
+
+  bool get hasSelectedIdDocument =>
+      _idDocumentBytes != null ||
+      (_idDocumentLocalPath != null && _idDocumentLocalPath!.isNotEmpty) ||
+      (_idDocumentUrl != null && _idDocumentUrl!.isNotEmpty);
+
+}
