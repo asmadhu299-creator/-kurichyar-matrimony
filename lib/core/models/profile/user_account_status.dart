@@ -1,4 +1,5 @@
 import '../enums.dart';
+import 'user_profile_parse_helpers.dart';
 
 class UserAccountStatus {
   final String status;
@@ -103,8 +104,22 @@ class UserAccountStatus {
 
   bool get isApproved {
     if (isBlocked == true || isBanned || isDeleted) return false;
-    // അഡ്മിൻ അപ്രൂവൽ നോക്കാതെ നേരിട്ട് മെയിൻ പേജിലേക്ക് പോകുവാൻ
-    return true;
+    if (isAdmin) return true;
+    final app = (approvalStatus ?? '').toUpperCase().trim();
+    if (app == 'PENDING' ||
+        app == 'ADMINREVIEW' ||
+        app == 'AGENTREVIEW' ||
+        app == 'UNDER_VERIFICATION' ||
+        app == 'SUBMITTED' ||
+        app == 'INCOMPLETE' ||
+        app == 'REJECTED') {
+      return false;
+    }
+    final acc = accountStatus.name.toLowerCase().trim();
+    if (acc == 'pending' || acc == 'rejected' || acc == 'deleted') {
+      return false;
+    }
+    return rawIsApproved || app == 'APPROVED' || app == 'LIVE' || app == 'VERIFIED' || acc == 'approved';
   }
 
   bool get isAdmin =>
@@ -115,34 +130,26 @@ class UserAccountStatus {
       role.toLowerCase().trim() == 'support';
 
   factory UserAccountStatus.fromMap(Map<String, dynamic> row) {
-    AccountStatus parseAccountStatus(dynamic v) {
-      if (v == null) return AccountStatus.pending;
-      final str = v.toString().toLowerCase().trim();
-      return AccountStatus.values.firstWhere((e) => e.name.toLowerCase() == str, orElse: () => AccountStatus.pending);
-    }
-
     ProfileStatus parseProfileStatus(dynamic v) {
       if (v == null) return ProfileStatus.active;
       final str = v.toString().toLowerCase().trim();
       return ProfileStatus.values.firstWhere((e) => e.name.toLowerCase() == str, orElse: () => ProfileStatus.active);
     }
 
-    final accStatus = parseAccountStatus(row['account_status'] ?? row['accountStatus']);
+    final accStatus = UserProfileParseHelpers.parseAccountStatusSafe(row);
     final profStatus = parseProfileStatus(row['profile_status'] ?? row['profileStatus']);
     final regStatus = (row['registration_status'] ?? row['registrationStatus'] ?? 'pending').toString();
     final verStatus = (row['verification_status'] ?? row['verificationStatus'] ?? 'pending').toString();
-    final banned = row['is_banned'] == true || row['isBanned'] == true;
-    final blocked = row['is_blocked'] == true || row['isBlocked'] == true || banned;
-    final bool rawApproved = row['is_approved'] == true ||
-        row['is_approved']?.toString().toLowerCase() == 'true' ||
-        row['isApproved'] == true ||
-        row['isApproved']?.toString().toLowerCase() == 'true';
+    final banned = UserProfileParseHelpers.parseBool(row['is_banned'] ?? row['isBanned']);
+    final blocked = UserProfileParseHelpers.parseBool(row['is_blocked'] ?? row['isBlocked']) || banned;
+    final bool rawApproved = UserProfileParseHelpers.parseBool(row['is_approved']) ||
+        UserProfileParseHelpers.parseBool(row['isApproved']) ||
+        UserProfileParseHelpers.parseBool(row['admin_approved']) ||
+        UserProfileParseHelpers.parseBool(row['approved']);
     final String apprStatus = (row['approval_status'] ?? row['approvalStatus'] ?? '').toString();
-    final bool deleted = row['is_deleted'] == true ||
-        row['is_deleted']?.toString().toLowerCase() == 'true' ||
-        row['isDeleted'] == true;
+    final bool deleted = UserProfileParseHelpers.parseBool(row['is_deleted'] ?? row['isDeleted']);
 
-    String computedStatus = (row['status'] ?? '').toString().toUpperCase();
+    String computedStatus = (row['status'] ?? '').toString().toUpperCase().trim();
     if (computedStatus.isEmpty) {
       final isApproved = rawApproved ||
           accStatus == AccountStatus.approved ||
@@ -153,7 +160,7 @@ class UserAccountStatus {
       computedStatus = (isApproved && !blocked) ? 'ACTIVE' : 'PENDING';
     }
 
-    DateTime? parseDate(dynamic v) => v == null ? null : (v is DateTime ? v : DateTime.tryParse(v.toString()));
+    DateTime? parseDate(dynamic v) => UserProfileParseHelpers.parseDateFlexible(v);
 
     return UserAccountStatus(
       status: computedStatus,
@@ -169,7 +176,9 @@ class UserAccountStatus {
       isAgent: row['is_agent'] == true || row['isAgent'] == true,
       agentCode: row['agent_code']?.toString(),
       agentApprovalStatus: row['agent_approval_status']?.toString(),
-      pendingProfileEdits: row['pending_profile_edits'] as Map<String, dynamic>?,
+      pendingProfileEdits: UserProfileParseHelpers.parseMapStringDynamic(
+        row['pending_profile_edits'] ?? row['pendingProfileEdits'],
+      ),
       idDocumentUrl: row['id_document_url']?.toString(),
       isHidden: row['is_hidden'] == true || row['isHidden'] == true,
       isProfileHidden: row['is_profile_hidden'] == true || row['isProfileHidden'] == true,

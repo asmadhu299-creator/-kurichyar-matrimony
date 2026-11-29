@@ -164,10 +164,12 @@ class DirectSupportCallService {
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+          child: Material(
+            type: MaterialType.transparency,
+            child: SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                 Container(
                   width: 44,
                   height: 5,
@@ -337,6 +339,7 @@ class DirectSupportCallService {
               ],
             ),
           ),
+        ),
         );
       },
     );

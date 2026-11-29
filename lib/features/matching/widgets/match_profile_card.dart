@@ -120,8 +120,8 @@ class MatchProfileCard extends StatelessWidget {
           spacing: 8,
           runSpacing: 4,
           children: [
-            _buildAgeDiffTag(me.age, profile.age),
-            _buildMaritalStatusTag(profile),
+            _buildAgeDiffTag(context, me.age, profile.age),
+            _buildMaritalStatusTag(context, profile),
           ],
         ),
         if (profile.isGoldTrust)
@@ -171,27 +171,37 @@ class MatchProfileCard extends StatelessWidget {
           spacing: 12,
           runSpacing: 4,
           children: [
-            ClanDisplayWidget(
-              clanId: profile.fatherClanId,
-              clanName: profile.fatherTharavadu,
-              label: 'Father: ',
-              isFatherClan: true,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: Colors.black87,
-              ),
+            Builder(
+              builder: (ctx) {
+                final isMl = Localizations.localeOf(ctx).languageCode.toLowerCase() == 'ml';
+                return ClanDisplayWidget(
+                  clanId: profile.fatherClanId,
+                  clanName: profile.fatherTharavadu,
+                  label: isMl ? 'അച്ഛൻ: ' : 'Father: ',
+                  isFatherClan: true,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                );
+              },
             ),
-            ClanDisplayWidget(
-              clanId: profile.motherClanId,
-              clanName: profile.motherTharavadu ?? profile.mothersTarawad,
-              label: 'Mother: ',
-              isMotherClan: true,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: Colors.black87,
-              ),
+            Builder(
+              builder: (ctx) {
+                final isMl = Localizations.localeOf(ctx).languageCode.toLowerCase() == 'ml';
+                return ClanDisplayWidget(
+                  clanId: profile.motherClanId,
+                  clanName: profile.motherTharavadu ?? profile.mothersTarawad,
+                  label: isMl ? 'അമ്മ: ' : 'Mother: ',
+                  isMotherClan: true,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
+                  ),
+                );
+              },
             ),
           ],
         ),
@@ -304,18 +314,19 @@ class MatchProfileCard extends StatelessWidget {
     );
   }
 
-  Widget _buildAgeDiffTag(int myAge, int candAge) {
+  Widget _buildAgeDiffTag(BuildContext context, int myAge, int candAge) {
+    final isMl = Localizations.localeOf(context).languageCode.toLowerCase() == 'ml';
     final ageDiff = (myAge - candAge).abs();
     final String text;
     final Color color;
     if (myAge == candAge) {
-      text = 'Same Age';
+      text = isMl ? 'ഒരേ വയസ്സ്' : 'Same Age';
       color = Colors.teal.shade700;
     } else if (candAge < myAge) {
-      text = '$ageDiff Years Younger';
+      text = isMl ? '$ageDiff വയസ്സ് കുറവ്' : '$ageDiff Years Younger';
       color = Colors.green.shade700;
     } else {
-      text = '$ageDiff Years Older';
+      text = isMl ? '$ageDiff വയസ്സ് കൂടുതൽ' : '$ageDiff Years Older';
       color = Colors.blue.shade700;
     }
     return Container(
@@ -332,17 +343,18 @@ class MatchProfileCard extends StatelessWidget {
     );
   }
 
-  Widget _buildMaritalStatusTag(UserProfile profile) {
+  Widget _buildMaritalStatusTag(BuildContext context, UserProfile profile) {
+    final isMl = Localizations.localeOf(context).languageCode.toLowerCase() == 'ml';
     final String text;
     final Color color;
     if (profile.maritalStatus == MaritalStatus.first) {
-      text = 'Never Married';
+      text = isMl ? 'ആദ്യ വിവാഹം' : 'Never Married';
       color = Colors.blueGrey.shade700;
     } else {
       color = Colors.pink.shade700;
       text = profile.hasChildren
-          ? 'Remarriage (With Children)'
-          : 'Remarriage (No Children)';
+          ? (isMl ? 'പുനർവിവാഹം (കുട്ടികളുണ്ട്)' : 'Remarriage (With Children)')
+          : (isMl ? 'പുനർവിവാഹം (കുട്ടികളില്ല)' : 'Remarriage (No Children)');
     }
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),

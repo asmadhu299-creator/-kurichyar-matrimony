@@ -1,42 +1,61 @@
 import 'dart:io';
+import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-/// Helper function to upload video files directly as File objects without loading full bytes into RAM.
-/// Prevents memory choke and connection abort errors.
+/// Helper function to upload video files safely across Web and Mobile.
 Future<String?> uploadLivenessVideo(String videoPath, String userId) async {
-  final file = File(videoPath);
-  if (!await file.exists()) {
-    throw Exception("വീഡിയോ ഫയൽ ലഭ്യമായില്ല (Video file not found)");
-  }
-
+  final cleanUserId = userId.trim().isNotEmpty ? userId.trim() : 'guest';
   final fileName =
-      'liveness_${userId}_${DateTime.now().millisecondsSinceEpoch}.mp4';
+      'liveness_${cleanUserId}_${DateTime.now().millisecondsSinceEpoch}.mp4';
 
   try {
     final ref = FirebaseStorage.instance
         .ref()
         .child('liveness_videos')
         .child(fileName);
-    await ref.putFile(
-      file,
-      SettableMetadata(contentType: 'video/mp4'),
-    );
+
+    if (kIsWeb) {
+      final bytes = await XFile(videoPath).readAsBytes();
+      await ref.putData(bytes, SettableMetadata(contentType: 'video/mp4'));
+    } else {
+      final file = File(videoPath);
+      if (await file.exists()) {
+        await ref.putFile(file, SettableMetadata(contentType: 'video/mp4'));
+      } else {
+        final bytes = await XFile(videoPath).readAsBytes();
+        await ref.putData(bytes, SettableMetadata(contentType: 'video/mp4'));
+      }
+    }
     return await ref.getDownloadURL();
   } catch (storageErr) {
     debugPrint(
       '[STORAGE] liveness_videos upload error: $storageErr. Retrying verifications folder...',
     );
-    final ref = FirebaseStorage.instance
-        .ref()
-        .child('verifications')
-        .child(fileName);
-    await ref.putFile(
-      file,
-      SettableMetadata(contentType: 'video/mp4'),
-    );
-    return await ref.getDownloadURL();
+    try {
+      final ref = FirebaseStorage.instance
+          .ref()
+          .child('verifications')
+          .child(fileName);
+
+      if (kIsWeb) {
+        final bytes = await XFile(videoPath).readAsBytes();
+        await ref.putData(bytes, SettableMetadata(contentType: 'video/mp4'));
+      } else {
+        final file = File(videoPath);
+        if (await file.exists()) {
+          await ref.putFile(file, SettableMetadata(contentType: 'video/mp4'));
+        } else {
+          final bytes = await XFile(videoPath).readAsBytes();
+          await ref.putData(bytes, SettableMetadata(contentType: 'video/mp4'));
+        }
+      }
+      return await ref.getDownloadURL();
+    } catch (e) {
+      debugPrint('[STORAGE] verifications retry error: $e');
+      rethrow;
+    }
   }
 }
 

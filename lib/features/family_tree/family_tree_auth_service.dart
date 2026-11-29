@@ -5,6 +5,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:kurichiyar_matrimony/core/services/feature_toggle_service.dart';
 import 'family_tree_home_screen.dart';
 import 'family_registration_screen.dart';
 
@@ -214,50 +215,73 @@ class FamilyTreeAuthService {
       final user = userCredential.user!;
       final uid = user.uid;
 
-      showLoading('കുടുംബാംഗത്വം പരിശോധിക്കുന്നു...');
-      final doc = await FirebaseFirestore.instance
-          .collection('ft_members')
-          .doc(uid)
-          .get();
-      dismissLoading();
+      if (!FeatureToggleService.instance.isFamilyTreeEnabled) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('കുടുംബമാല ഫീച്ചർ താൽക്കാലികമായി അപ്‌ഡേറ്റ് ചെയ്യുകയാണ് (Under Maintenance). ഉടൻ ലഭ്യമാകും.'),
+              backgroundColor: Color(0xFF1E293B),
+            ),
+          );
+          Navigator.pushReplacementNamed(context, '/dashboard');
+        }
+        return;
+      }
 
-      if (!context.mounted) return;
+      try {
+        showLoading('കുടുംബാംഗത്വം പരിശോധിക്കുന്നു...');
+        final doc = await FirebaseFirestore.instance
+            .collection('ft_members')
+            .doc(uid)
+            .get()
+            .timeout(const Duration(seconds: 8));
 
-      if (doc.exists && doc.data() != null) {
-        // Registered member: Navigate straight to FamilyTreeHomeScreen
-        final memberData = doc.data() as Map<String, dynamic>;
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setBool('ft_is_registered', true);
-          await prefs.setString('ft_member_uid', uid);
-          await prefs.setString('ft_member_data', jsonEncode(memberData));
-        } catch (_) {}
-        if (!context.mounted) return;
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => FamilyTreeHomeScreen(memberData: memberData),
-          ),
-        );
-      } else {
-        // Check if registered under users collection
+        if (doc.exists && doc.data() != null) {
+          final memberData = doc.data() as Map<String, dynamic>;
+          try {
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setBool('ft_is_registered', true);
+            await prefs.setString('ft_member_uid', uid);
+            await prefs.setString('ft_member_data', jsonEncode(memberData));
+          } catch (_) {}
+
+          dismissLoading();
+          if (!context.mounted) return;
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (_) => FamilyTreeHomeScreen(memberData: memberData),
+            ),
+          );
+          return;
+        }
+
         bool isRegisteredInUsers = false;
         try {
-          final userDoc = await FirebaseFirestore.instance.collection('users').doc(uid).get();
+          final userDoc = await FirebaseFirestore.instance
+              .collection('users')
+              .doc(uid)
+              .get()
+              .timeout(const Duration(seconds: 5));
           if (userDoc.exists) {
             final data = userDoc.data() ?? {};
-            if (data['category'] == 'family_tree' || data['role'] == 'family_tree' || data['ft_registered'] == true) {
+            if (data['category'] == 'family_tree' ||
+                data['role'] == 'family_tree' ||
+                data['ft_registered'] == true) {
               isRegisteredInUsers = true;
             }
           }
         } catch (_) {}
 
+        dismissLoading();
+
         if (isRegisteredInUsers) {
-          Navigator.pushNamedAndRemoveUntil(context, '/family_tree', (route) => false);
+          if (!context.mounted) return;
+          Navigator.pushNamedAndRemoveUntil(
+              context, '/family_tree', (route) => false);
           return;
         }
 
-        // STRICT BLOCK: Immediately sign out Google session
         await FirebaseAuth.instance.signOut();
         try {
           await _googleSignIn.signOut();
@@ -281,6 +305,8 @@ class FamilyTreeAuthService {
             builder: (_) => const FamilyRegistrationScreen(initialTabIndex: 0),
           ),
         );
+      } finally {
+        dismissLoading();
       }
     } catch (e) {
       dismissLoading();

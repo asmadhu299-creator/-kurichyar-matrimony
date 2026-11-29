@@ -111,7 +111,7 @@ class FamilyRegistrationForm extends StatelessWidget {
                   onPressed: onSwitchToLogin,
                   icon: const Icon(Icons.login_rounded, size: 16, color: Color(0xFF000080)),
                   label: const Text(
-                    'ഇതിനകം രജിസ്റ്റർ ചെയ്തവരാണോ? ലോഗിൻ ചെയ്യുക (Login)',
+                    'ഇതിനകം രജിസ്റ്റർ ചെയ്തവരാണോ? ലോഗിൻ ചെയ്യുക',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 13,

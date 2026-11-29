@@ -1,0 +1,108 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'email_registration_lookup.dart';
+import 'profile_email_lookup_helper.dart';
+import 'registration_route_helper.dart';
+
+enum CanonicalRouteDestination {
+  approvedHome,
+  pendingWaiting,
+  unregistered,
+}
+
+/// Single unified routing helper across Login, Google Sign-In, and Email OTP Connect.
+/// Ensures identical email lookup and routing rules everywhere.
+class CanonicalEmailRoutingHelper {
+  static Future<CanonicalRouteDestination> handleEmailAuthenticated({
+    required BuildContext context,
+    required String rawEmail,
+    User? firebaseUser,
+    bool shouldNavigateOnUnregistered = true,
+  }) async {
+    final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
+      rawEmail.isNotEmpty ? rawEmail : firebaseUser?.email,
+    );
+
+    final prefs = await SharedPreferences.getInstance();
+    final user = firebaseUser ?? FirebaseAuth.instance.currentUser;
+
+    if (cleanEmail.isEmpty && user == null) {
+      if (context.mounted && shouldNavigateOnUnregistered) {
+        Navigator.pushNamedAndRemoveUntil(context, '/guest', (_) => false);
+      }
+      return CanonicalRouteDestination.unregistered;
+    }
+
+    try {
+      final outcome = await EmailRegistrationLookup.resolveMatrimonial(
+        db: FirebaseFirestore.instance,
+        prefs: prefs,
+        uid: user?.uid,
+        rawEmail: cleanEmail,
+      );
+
+      final result = outcome.result;
+
+      if (result != null) {
+        // Deleted profile -> Allow fresh registration
+        if (result.isDeleted || result.status == 'deleted') {
+          await RegistrationRouteHelper.clearStaleSession();
+          if (context.mounted && shouldNavigateOnUnregistered) {
+            Navigator.pushNamedAndRemoveUntil(context, '/register', (_) => false);
+          }
+          return CanonicalRouteDestination.unregistered;
+        }
+
+        // Approved profile -> Route to Main Home Screen
+        if (result.isApproved) {
+          await RegistrationRouteHelper.persistWebSession(
+            uid: result.effectiveUid ?? user?.uid ?? cleanEmail,
+            email: cleanEmail,
+            status: 'approved',
+            isSubmitted: false,
+          );
+          if (context.mounted) {
+            Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
+          }
+          return CanonicalRouteDestination.approvedHome;
+        }
+
+        // Pending profile -> Route directly to Verification Pending Screen
+        if (result.isPending || result.isRegistered) {
+          await RegistrationRouteHelper.persistWebSession(
+            uid: result.effectiveUid ?? user?.uid ?? cleanEmail,
+            email: cleanEmail,
+            status: 'pending',
+            isSubmitted: true,
+          );
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('ഈ ഇമെയിലിൽ അപേക്ഷ നിലവിലുണ്ട്. നിങ്ങളുടെ അപേക്ഷ പരിശോധനയിലാണ്.'),
+                backgroundColor: Colors.blue,
+              ),
+            );
+            Navigator.pushNamedAndRemoveUntil(context, '/verification_pending', (_) => false);
+          }
+          return CanonicalRouteDestination.pendingWaiting;
+        }
+      }
+    } catch (e) {
+      debugPrint('[CANONICAL_ROUTING] Error in resolveMatrimonial: $e');
+    }
+
+    // First-time email / no profile found -> Route directly to Register Screen
+    await RegistrationRouteHelper.persistWebSession(
+      uid: user?.uid ?? cleanEmail,
+      email: cleanEmail,
+      status: 'unregistered',
+      isSubmitted: false,
+    );
+    if (context.mounted && shouldNavigateOnUnregistered) {
+      Navigator.pushNamedAndRemoveUntil(context, '/register', (_) => false);
+    }
+    return CanonicalRouteDestination.unregistered;
+  }
+}

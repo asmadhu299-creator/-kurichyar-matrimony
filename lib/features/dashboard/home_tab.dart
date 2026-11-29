@@ -20,6 +20,7 @@ import '../profile_detail/profile_detail_page.dart';
 import '../../core/services/personalized_feed_service.dart';
 import '../../core/widgets/sponsored_banner_card.dart';
 import '../family_tree/family_tree_navigation_helper.dart';
+import '../../core/services/feature_toggle_service.dart';
 import '../../core/services/first_use_helper_service.dart';
 import '../../core/widgets/one_time_malayalam_helper_card.dart';
 
@@ -490,6 +491,56 @@ class _HomeTabState extends State<HomeTab> {
   // ── Action Cards (Family Tree & Events) ────────────────────────────────
   Widget _buildActionCards(BuildContext context) {
     final loc = AppLocalizations.of(context);
+    final bool isFtEnabled = FeatureToggleService.instance.isFamilyTreeEnabled;
+
+    final eventsCard = Expanded(
+      child: GestureDetector(
+        onTap: () {
+          showModalBottomSheet(
+            context: context,
+            backgroundColor: const Color(0xFF1E1E1E), // Premium dark theme
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+            builder: (ctx) => _buildEventsSheet(ctx),
+          );
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+          decoration: BoxDecoration(
+            color: Colors.indigo.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.indigo.withValues(alpha: 0.3)),
+          ),
+          child: const Column(
+            children: [
+              Icon(Icons.event_available, color: Colors.indigo, size: 32),
+              SizedBox(height: 8),
+              Text(
+                'സമുദായ സംഭവങ്ങൾ',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.indigo),
+                textAlign: TextAlign.center,
+              ),
+              Text(
+                'Events & News',
+                style: TextStyle(fontSize: 11, color: Colors.indigo),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (!isFtEnabled) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16.0),
+        child: Row(
+          children: [
+            eventsCard,
+          ],
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
       child: Row(
@@ -524,43 +575,7 @@ class _HomeTabState extends State<HomeTab> {
             ),
           ),
           const SizedBox(width: 12),
-          Expanded(
-            child: GestureDetector(
-              onTap: () {
-                showModalBottomSheet(
-                  context: context,
-                  backgroundColor: const Color(0xFF1E1E1E), // Premium dark theme
-                  shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-                  builder: (ctx) => _buildEventsSheet(ctx),
-                );
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-                decoration: BoxDecoration(
-                  color: Colors.red.withValues(alpha: 0.15),
-                  shape: BoxShape.circle, // Circular container as requested
-                  border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.calendar_today_outlined, color: Colors.red, size: 32),
-                    const SizedBox(height: 8),
-                    Text(
-                      loc?.eventsTitle ?? '\u0D07\u0D35\u0D28\u0D4D\u0D31\u0D41\u0D15\u0D33\u0D4D',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.red),
-                      textAlign: TextAlign.center,
-                    ),
-                    Text(
-                      loc?.upcomingEvents ?? '\u0D35\u0D30\u0D3E\u0D28\u0D3F\u0D35\u0D3F\u0D15\u0D4D\u0D15\u0D41\u0D28\u0D4D\u0D28\u0D35',
-                      style: const TextStyle(fontSize: 11, color: Colors.red),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          eventsCard,
         ],
       ),
     );

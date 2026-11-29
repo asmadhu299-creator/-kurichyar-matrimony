@@ -401,9 +401,77 @@ service cloud.firestore {
     }
 
     match /support_messages/{messageId} {
-      allow read, write: if isAuthenticated() && (
-        resource.data.user_id == request.auth.uid || isAppAdmin()
+      allow read: if isAuthenticated() && (
+        resource.data.user_id == request.auth.uid ||
+        resource.data.uid == request.auth.uid ||
+        (resource.data.target_ids is list && request.auth.uid in resource.data.target_ids) ||
+        (request.auth.token.email != null && resource.data.email == request.auth.token.email.lower()) ||
+        isAppAdmin()
       );
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && (
+        resource.data.user_id == request.auth.uid ||
+        (resource.data.target_ids is list && request.auth.uid in resource.data.target_ids) ||
+        (request.auth.token.email != null && resource.data.email == request.auth.token.email.lower()) ||
+        isAppAdmin()
+      );
+      allow delete: if isAppAdmin();
+    }
+
+    match /user_messages/{messageId} {
+      allow read: if isAuthenticated() && (
+        resource.data.user_id == request.auth.uid ||
+        resource.data.userId == request.auth.uid ||
+        (resource.data.target_ids is list && request.auth.uid in resource.data.target_ids) ||
+        (request.auth.token.email != null && resource.data.email == request.auth.token.email.lower()) ||
+        isAppAdmin()
+      );
+      allow create, update: if isAuthenticated() || isAppAdmin();
+      allow delete: if isAppAdmin();
+    }
+
+    match /notifications/{notifId} {
+      allow read: if isAuthenticated() && (
+        resource.data.user_id == request.auth.uid ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.is_broadcast == true ||
+        (resource.data.target_ids is list && request.auth.uid in resource.data.target_ids) ||
+        (request.auth.token.email != null && resource.data.email == request.auth.token.email.lower()) ||
+        isAppAdmin()
+      );
+      allow create, update: if isAuthenticated() || isAppAdmin();
+      allow delete: if isAppAdmin();
+    }
+
+    match /incoming_call_signals/{signalId} {
+      allow read, write: if isAuthenticated() && (
+        isOwner(signalId) ||
+        (request.auth.token.email != null && signalId == request.auth.token.email.lower()) ||
+        isAppAdmin()
+      );
+    }
+
+    match /calls/{callId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /webrtc_calls/{callId} {
+      allow read, write: if isAuthenticated();
+      match /{sub=**} { allow read, write: if isAuthenticated(); }
+    }
+    match /direct_calls/{callId} {
+      allow read, write: if isAuthenticated();
+      match /{sub=**} { allow read, write: if isAuthenticated(); }
+    }
+    match /call_requests/{callId} {
+      allow read, write: if isAuthenticated();
+      match /{sub=**} { allow read, write: if isAuthenticated(); }
+    }
+    match /call_sessions/{callId} {
+      allow read, write: if isAuthenticated();
+    }
+    match /call_rooms/{callId} {
+      allow read, write: if isAuthenticated();
+      match /{sub=**} { allow read, write: if isAuthenticated(); }
     }
 
     // ========================================================================

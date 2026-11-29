@@ -12,12 +12,15 @@ import '../models/models.dart';
 import '../utils/mock_data.dart';
 import '../../features/registration/widgets/account_rejected_screen.dart';
 import '../services/biometric_auth_service.dart';
+import '../services/profile_email_lookup_helper.dart';
 import '../services/registration_route_helper.dart';
+import '../services/feature_toggle_service.dart';
 import '../../features/dashboard/dashboard_shell.dart';
 import '../../features/security/app_lock_screen.dart';
 import '../../features/auth_splash/guest_page.dart';
 import '../../features/registration/profile_completion_screen.dart';
 import '../../features/registration/registration_type_selection_screen.dart';
+import '../../features/registration/registration_wizard.dart';
 import '../../features/registration/widgets/verification_pending_screen.dart';
 
 import '../../features/agent_dashboard/agent_dashboard_shell.dart';
@@ -105,56 +108,37 @@ class _AuthWrapperState extends State<AuthWrapper> {
         debugPrint('[AuthWrapper] Firestore agent check notice: $e');
       }
 
-      // Check Firestore user record for isAdmin / role / profile data
+      // Fast initial profile data from regResult
+      if (regResult.data != null) {
+        profile = Map<String, dynamic>.from(regResult.data!);
+      }
+
+      // Fast non-blocking enrichment from users and kurichiyar_profiles
       Map<String, dynamic>? firestoreUserData;
       try {
         final doc = await FirebaseFirestore.instance
             .collection('users')
             .doc(effectiveUid)
-            .get()
-            .timeout(const Duration(seconds: 4));
+            .get(const GetOptions(source: Source.serverAndCache))
+            .timeout(const Duration(milliseconds: 1500));
         if (doc.exists && doc.data() != null) {
           firestoreUserData = doc.data();
         }
-      } catch (e) {
-        debugPrint('[AuthWrapper] Firestore users check fallback to cache/notice: $e');
-        try {
-          final doc = await FirebaseFirestore.instance
-              .collection('users')
-              .doc(effectiveUid)
-              .get(const GetOptions(source: Source.cache));
-          if (doc.exists && doc.data() != null) {
-            firestoreUserData = doc.data();
-          }
-        } catch (_) {}
-      }
+      } catch (_) {}
 
       try {
         final profDoc = await FirebaseFirestore.instance
             .collection('kurichiyar_profiles')
             .doc(effectiveUid)
-            .get()
-            .timeout(const Duration(seconds: 4));
+            .get(const GetOptions(source: Source.serverAndCache))
+            .timeout(const Duration(milliseconds: 1500));
         if (profDoc.exists && profDoc.data() != null) {
-          profile = profDoc.data();
+          profile = {...?profile, ...profDoc.data()!};
         }
-      } catch (e) {
-        debugPrint('[AuthWrapper] Firestore kurichiyar_profiles check fallback to cache/notice: $e');
-        try {
-          final profDoc = await FirebaseFirestore.instance
-              .collection('kurichiyar_profiles')
-              .doc(effectiveUid)
-              .get(const GetOptions(source: Source.cache));
-          if (profDoc.exists && profDoc.data() != null) {
-            profile = profDoc.data();
-          }
-        } catch (_) {}
-      }
+      } catch (_) {}
 
-      if (profile != null && firestoreUserData != null) {
-        profile = {...firestoreUserData, ...profile};
-      } else {
-        profile ??= firestoreUserData;
+      if (firestoreUserData != null) {
+        profile = {...firestoreUserData, ...?profile};
       }
 
       final String? profilePhone = profile?['phone'] ??
@@ -354,18 +338,19 @@ class _AuthWrapperState extends State<AuthWrapper> {
               return const DashboardShell();
             }
 
-            // 5. Agent Profile Routing (Bypasses pending approval screen)
+            // 5. Agent Profile Routing (Directs to Matrimony Dashboard)
             if (agentProfile != null || regResult?.category == RegisteredCategory.agent) {
               final agentStatus = (agentProfile?['approval_status'] ?? agentProfile?['status'] ?? regResult?.status ?? 'approved').toString().toLowerCase().trim();
               if (agentStatus == 'rejected') {
                 return const AccountRejectedScreen();
               }
-              return const AgentDashboardShell();
+              if (widget.child != null) return widget.child!;
+              return const DashboardShell();
             }
 
             // 5b. Kinship / Family Tree Only User Routing (Strict Wall & Bypasses pending approval)
-            // Kinship-only users MUST NEVER enter DashboardShell or Matrimony feed!
-            if (isKinshipOnly || regResult?.category == RegisteredCategory.familyTree) {
+            if (FeatureToggleService.instance.isFamilyTreeEnabled &&
+                (isKinshipOnly || regResult?.category == RegisteredCategory.familyTree)) {
               final ftStatus = (profile?['approval_status'] ?? regResult?.status ?? 'approved').toString().toLowerCase().trim();
               if (ftStatus == 'rejected') {
                 return const AccountRejectedScreen();
@@ -384,136 +369,67 @@ class _AuthWrapperState extends State<AuthWrapper> {
                 .trim();
 
             final bool isApprovedInProfile = profile != null &&
-                (profile['isApproved'] == true ||
-                    profile['isApproved']?.toString().toLowerCase() == 'true' ||
-                    profile['isApproved'] == 1 ||
-                    profile['is_approved'] == true ||
-                    profile['is_approved']?.toString().toLowerCase() == 'true' ||
-                    profile['is_approved'] == 1 ||
-                    profile['admin_approved'] == true ||
-                    profile['approved'] == true ||
-                    profile['verified'] == true ||
-                    rawApproval == 'APPROVED' ||
-                    rawApproval == 'VERIFIED' ||
-                    rawApproval == 'LIVE');
+                ProfileEmailLookupHelper.isApprovedMap(profile);
 
-            final bool isApprovedLocally = (data['isApprovedLocally'] as bool?) ?? false;
+            final bool isPendingStatus = rawApproval == 'PENDING' ||
+                rawApproval == 'ADMINREVIEW' ||
+                rawApproval == 'AGENTREVIEW' ||
+                rawApproval == 'UNDER_VERIFICATION' ||
+                rawApproval == 'SUBMITTED' ||
+                verificationStatus == 'pending' ||
+                regResult?.isPending == true;
 
-            final bool userIsApproved = regResult?.isApproved == true || isApprovedInProfile || isApprovedLocally;
+            final bool isDeleted = (profile != null &&
+                    ProfileEmailLookupHelper.isDeletedMap(profile)) ||
+                (regResult != null && (regResult.isDeleted || (!regResult.isRegistered && regResult.status == 'deleted')));
+
+            if (isDeleted) {
+              unawaited(RegistrationRouteHelper.clearStaleSession());
+              return const GuestScreen();
+            }
+
+            final bool hasServerProfile = profile != null || (regResult?.isRegistered == true);
+            final bool userIsApproved = hasServerProfile &&
+                !isPendingStatus &&
+                (regResult?.isApproved == true || isApprovedInProfile);
 
             // 6. Explicit Verification Status Routing
             if (verificationStatus == 'rejected' || rawApproval == 'REJECTED') {
               return const AccountRejectedScreen();
             }
 
-            // Only block and route to pending screen if the user is truly NOT approved
-            if (!userIsApproved && profile == null && (verificationStatus == 'pending' || regResult?.isPending == true)) {
-              return const VerificationPendingScreen();
+            // Banned check
+            if (profile != null && profile['is_banned'] == true) {
+              return const BannedScreen();
             }
 
-            // 7. Profile-based check if available
-            if (profile != null) {
-              if (profile['is_banned'] == true) {
-                return const BannedScreen();
-              }
-
-              if (rawApproval == 'REJECTED') {
-                return const AccountRejectedScreen();
-              }
-
-              final role = (profile['role'] ?? '').toString().toLowerCase().trim();
-              if (role == 'family_tree' ||
-                  role == 'kinship' ||
-                  profile['registration_type'] == 'family_tree' ||
-                  profile['is_kinship_only'] == true) {
-                return const RealtimeFamilyTreeScreen();
-              }
-
-              final bool hasClan = profile['father_clan_id'] != null ||
-                  profile['fatherClanId'] != null ||
-                  profile['father_tharavadu'] != null ||
-                  profile['fatherTharavadu'] != null ||
-                  profile['father_clan'] != null ||
-                  profile['fatherClan'] != null ||
-                  profile['father_tharavadu_name'] != null ||
-                  profile['mother_clan_id'] != null ||
-                  profile['motherClanId'] != null ||
-                  profile['mother_tharavadu'] != null ||
-                  profile['motherTharavadu'] != null ||
-                  profile['mother_clan'] != null ||
-                  profile['motherClan'] != null ||
-                  profile['mother_tharavadu_name'] != null ||
-                  profile['tharavadu'] != null ||
-                  profile['primary_tharavadu'] != null ||
-                  profile['primaryTharavadu'] != null ||
-                  profile['panthi_tharavadu'] != null ||
-                  profile['bandhu_tharavadu'] != null;
-
-              final bool hasHeight = profile['height_cm'] != null ||
-                  profile['heightCm'] != null ||
-                  profile['height'] != null;
-
-              final bool isExplicitlyIncomplete = profile['status'] == 'incomplete' ||
-                  profile['account_status'] == 'incomplete';
-
-              final bool isSubmitted = profile['is_submitted'] == true ||
-                  profile['has_submitted'] == true ||
-                  profile['is_profile_completed'] == true ||
-                  profile['registration_submitted'] == true ||
-                  verificationStatus == 'pending' ||
-                  rawApproval == 'PENDING';
-
-              final bool isIncomplete = isExplicitlyIncomplete || (!hasClan && !hasHeight && !isSubmitted);
-
-              if (isIncomplete && !userIsApproved && !isSubmitted) {
-                return ProfileCompletionScreen(initialData: profile);
-              }
-
-              // CRITICAL SECURITY RULE: Strict Admin Approval Enforcement
-              if (!userIsApproved && !isApprovedInProfile) {
-                debugPrint('[AuthWrapper] Strict Admin Approval Check: Profile not approved yet ($rawApproval). Blocking access to main app and routing to VerificationPendingScreen.');
+            // 7. Strict Unapproved / Pending / New User Guard
+            if (!userIsApproved) {
+              if (profile != null || regResult?.isRegistered == true || isPendingStatus) {
                 return const VerificationPendingScreen();
               }
+              return RegistrationWizard();
+            }
 
+            // 8. Approved User Routing
+            if (profile != null) {
               try {
                 final userProfile = UserProfile.fromMap(profile);
                 MockData().registerUser(userProfile);
               } catch (_) {}
+            }
 
+            if (FeatureToggleService.instance.isFamilyTreeEnabled &&
+                (isKinshipOnly || regResult?.category == RegisteredCategory.familyTree)) {
+              return const RealtimeFamilyTreeScreen();
+            }
+            if (regResult?.category == RegisteredCategory.agent) {
               if (widget.child != null) return widget.child!;
               return const DashboardShell();
             }
 
-            // 8. Approved Verification Status without full local profile
-            if (verificationStatus == 'approved' || userIsApproved) {
-              if (isKinshipOnly || regResult?.category == RegisteredCategory.familyTree) {
-                return const RealtimeFamilyTreeScreen();
-              }
-              if (regResult?.category == RegisteredCategory.agent) {
-                return const AgentDashboardShell();
-              }
-              if (widget.child != null) return widget.child!;
-              return const DashboardShell();
-            }
-
-            // If matrimonial profile has a pending verification status, block them from main app
-            if (!userIsApproved &&
-                (verificationStatus == 'pending' || regResult?.isPending == true) &&
-                !isKinshipOnly &&
-                regResult?.category != RegisteredCategory.familyTree &&
-                regResult?.category != RegisteredCategory.agent) {
-              return const VerificationPendingScreen();
-            }
-
-            // 9. State 1: When an authenticated user has not submitted their profile details or is not registered,
-            // always route them directly to the Registration Screen. Do not allow them onto the guest home screen.
-            final effectiveUid = data['effectiveUid'] as String?;
-            if (effectiveUid != null && effectiveUid.isNotEmpty) {
-              return const RegistrationTypeSelectionScreen(isMandatory: true);
-            }
-
-            // 10. Truly unauthenticated Guest fallback
-            return GuestScreen();
+            if (widget.child != null) return widget.child!;
+            return const DashboardShell();
           },
         );
       },

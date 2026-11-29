@@ -277,7 +277,7 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
               )
             : null,
         title: const Text(
-          'ക്രമീകരണങ്ങൾ (Settings)',
+          'ക്രമീകരണങ്ങൾ',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
         ),
       ),
@@ -695,24 +695,7 @@ class GuestLikedProfilesScreen extends StatelessWidget {
   const GuestLikedProfilesScreen({super.key});
 
   Future<void> _openAuth(BuildContext context) async {
-    final isRegistered =
-        await RegistrationRouteHelper.isUserRegisteredOrPending();
-    if (!context.mounted) return;
-
-    if (isRegistered) {
-      Navigator.pushNamed(context, '/verification_pending');
-      return;
-    }
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) =>
-          const GuestAuthBottomSheet(isSignUpMode: true, isMalayalam: true),
-    );
+    await RegistrationRouteHelper.handleRegisterNavigation(context);
   }
 
   @override

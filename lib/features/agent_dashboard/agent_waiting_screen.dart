@@ -40,7 +40,7 @@ class _AgentWaitingScreenState extends State<AgentWaitingScreen> {
           if (mounted) {
             Navigator.pushNamedAndRemoveUntil(
               context,
-              '/agent_dashboard',
+              '/home',
               (route) => false,
             );
           }
@@ -130,7 +130,7 @@ class _AgentWaitingScreenState extends State<AgentWaitingScreen> {
             );
             Navigator.pushNamedAndRemoveUntil(
               context,
-              '/agent_dashboard',
+              '/home',
               (route) => false,
             );
           }

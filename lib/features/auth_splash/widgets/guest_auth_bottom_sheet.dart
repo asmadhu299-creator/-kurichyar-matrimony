@@ -815,7 +815,7 @@ class _GuestAuthBottomSheetState extends State<GuestAuthBottomSheet> {
               icon: const Icon(Icons.person_add),
               label: Text(
                 widget.isMalayalam
-                    ? 'രജിസ്റ്റർ ചെയ്യുക (REGISTER)'
+                    ? 'രജിസ്റ്റർ ചെയ്യുക'
                     : 'Register Now',
                 style: const TextStyle(
                   fontSize: 16,
@@ -842,7 +842,7 @@ class _GuestAuthBottomSheetState extends State<GuestAuthBottomSheet> {
               },
               icon: const Icon(Icons.login),
               label: Text(
-                widget.isMalayalam ? 'ലോഗിൻ ചെയ്യുക (LOGIN)' : 'Login',
+                widget.isMalayalam ? 'ലോഗിൻ ചെയ്യുക' : 'Login',
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -857,89 +857,82 @@ class _GuestAuthBottomSheetState extends State<GuestAuthBottomSheet> {
                 ),
               ),
             ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      if (!FeatureToggleService.instance.isAgentRegEnabled) {
-                        FeatureToggleService.showComingSoon(
-                          context,
-                          featureName: 'ഏജന്റ് രജിസ്ട്രേഷൻ / ലോഗിൻ',
-                        );
-                        return;
-                      }
-                      Navigator.pop(context);
-                      Navigator.pushNamed(context, '/agent_register');
-                    },
-                    icon: const Icon(Icons.assignment_ind, size: 16, color: Color(0xFFB45309)),
-                    label: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        'ഏജന്റ് രജിസ്ട്രേഷൻ / ലോഗിൻ',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF92400E),
+            if (FeatureToggleService.instance.isAgentRegEnabled ||
+                FeatureToggleService.instance.isFamilyTreeEnabled) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  if (FeatureToggleService.instance.isAgentRegEnabled)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          Navigator.pushNamed(context, '/agent_register');
+                        },
+                        icon: const Icon(Icons.assignment_ind, size: 16, color: Color(0xFFB45309)),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'ഏജന്റ് രജിസ്ട്രേഷൻ / ലോഗിൻ',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF92400E),
+                            ),
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF92400E),
+                          backgroundColor: const Color(0xFFFFFBEB),
+                          side: const BorderSide(color: Color(0xFFF59E0B), width: 1.5),
+                          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                       ),
                     ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF92400E),
-                      backgroundColor: const Color(0xFFFFFBEB),
-                      side: const BorderSide(color: Color(0xFFF59E0B), width: 1.5),
-                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      if (!FeatureToggleService.instance.isFamilyTreeEnabled) {
-                        FeatureToggleService.showComingSoon(
-                          context,
-                          featureName: 'കുടുംബമാല (Family Tree)',
-                        );
-                        return;
-                      }
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const FamilyRegistrationScreen(),
+                  if (FeatureToggleService.instance.isAgentRegEnabled &&
+                      FeatureToggleService.instance.isFamilyTreeEnabled)
+                    const SizedBox(width: 8),
+                  if (FeatureToggleService.instance.isFamilyTreeEnabled)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(context);
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const FamilyRegistrationScreen(),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.account_tree_outlined, size: 16, color: Color(0xFFB91C1C)),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'കുടുംബമാല (Family Tree)',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF991B1B),
+                            ),
+                          ),
                         ),
-                      );
-                    },
-                    icon: const Icon(Icons.account_tree_outlined, size: 16, color: Color(0xFFB91C1C)),
-                    label: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        'കുടുംബമാല (Family Tree)',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF991B1B),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF991B1B),
+                          backgroundColor: const Color(0xFFFEF2F2),
+                          side: const BorderSide(color: Color(0xFFEF4444), width: 1.5),
+                          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
                       ),
                     ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF991B1B),
-                      backgroundColor: const Color(0xFFFEF2F2),
-                      side: const BorderSide(color: Color(0xFFEF4444), width: 1.5),
-                      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+                ],
+              ),
+            ],
             const SizedBox(height: 24),
           ],
         ),

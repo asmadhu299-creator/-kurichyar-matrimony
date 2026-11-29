@@ -1,10 +1,16 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'email_registration_lookup.dart';
+import 'feature_toggle_service.dart';
+import 'profile_email_lookup_helper.dart';
 import '../config/admin_config.dart';
+import '../utils/mock_data.dart';
 import '../../features/registration/registration_type_selection_screen.dart';
+import '../../features/registration/registration_wizard.dart';
 
 enum RegisteredCategory {
   none,
@@ -36,7 +42,8 @@ class UserRegistrationResult {
       status == 'adminreview' ||
       status == 'agentreview';
   bool get isRejected => status == 'rejected';
-  bool get isUnregistered => !isRegistered || status == 'unregistered';
+  bool get isDeleted => status == 'deleted' || data?['is_deleted'] == true || data?['isDeleted'] == true;
+  bool get isUnregistered => !isRegistered || status == 'unregistered' || isDeleted;
   bool get isKinshipOnly =>
       category == RegisteredCategory.familyTree ||
       data?['is_kinship_only'] == true ||
@@ -53,6 +60,29 @@ class UserRegistrationResult {
 /// 2. Agent Registration (agents)
 /// 3. Agent Family Registration (ft_members)
 class RegistrationRouteHelper {
+  /// Clears stale local cache / preferences when a profile is deleted or logged out
+  static Future<void> clearStaleSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('approval_status');
+      await prefs.remove('is_approved');
+      await prefs.remove('isApproved');
+      await prefs.remove('registration_submitted');
+      await prefs.remove('pending_user_id');
+      await prefs.remove('auth_user_id');
+      await prefs.remove('auth_user_email');
+      await prefs.remove('pending_user_email');
+      await prefs.remove('pending_user_phone');
+      await prefs.remove('registered_category');
+      await prefs.remove('ft_is_registered');
+      await prefs.remove('ft_member_uid');
+      await prefs.remove('ft_member_data');
+    } catch (_) {}
+    try {
+      MockData().logout();
+    } catch (_) {}
+  }
+
   /// Persists session data locally to survive Web reloads
   static Future<void> persistWebSession({
     required String uid,
@@ -106,7 +136,11 @@ class RegistrationRouteHelper {
           prefs.getString('auth_user_id') ??
           prefs.getString('user_id');
       final uid = user?.uid ?? cachedUid;
-      final email = user?.email ?? prefs.getString('auth_user_email');
+      final rawEmail = user?.email ??
+          prefs.getString('auth_user_email') ??
+          prefs.getString('pending_user_email');
+      final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(rawEmail);
+      final email = cleanEmail.isNotEmpty ? cleanEmail : null;
       final phone = user?.phoneNumber ?? prefs.getString('pending_user_phone');
 
       if ((uid == null || uid.isEmpty) &&
@@ -134,6 +168,7 @@ class RegistrationRouteHelper {
         );
       }
 
+      bool serverChecked = false;
       if (Firebase.apps.isNotEmpty) {
         // Check 'admin_users'
         if (uid != null && uid.isNotEmpty) {
@@ -179,7 +214,7 @@ class RegistrationRouteHelper {
           } catch (_) {}
         }
 
-        // Query 'agents' by email fallback
+        // Query 'agents' by normalized email fallback
         if (email != null && email.isNotEmpty) {
           try {
             final snap = await FirebaseFirestore.instance
@@ -205,270 +240,76 @@ class RegistrationRouteHelper {
           } catch (_) {}
         }
 
-        // 3. Check 'kurichiyar_profiles' collection (Matrimonial)
-        if (uid != null && uid.isNotEmpty) {
-          try {
-            final profDoc = await FirebaseFirestore.instance
-                .collection('kurichiyar_profiles')
-                .doc(uid)
-                .get(const GetOptions(source: Source.serverAndCache));
-            if (profDoc.exists && profDoc.data() != null) {
-              final data = profDoc.data()!;
-              final raw = (data['approval_status'] ??
-                      data['approvalStatus'] ??
-                      data['status'] ??
-                      data['registration_status'] ??
-                      data['account_status'] ??
-                      'pending')
-                  .toString()
-                  .toLowerCase()
-                  .trim();
-              final bool isApprovedBool = data['isApproved'] == true ||
-                  data['isApproved']?.toString().toLowerCase() == 'true' ||
-                  data['isApproved'] == 1 ||
-                  data['is_approved'] == true ||
-                  data['is_approved']?.toString().toLowerCase() == 'true' ||
-                  data['is_approved'] == 1 ||
-                  data['admin_approved'] == true ||
-                  data['approved'] == true ||
-                  data['verified'] == true;
-              final bool isApprovedString = raw == 'approved' ||
-                  raw == 'live' ||
-                  raw == 'active' ||
-                  raw == 'verified';
-
-              bool isApproved = isApprovedBool || isApprovedString;
-
-              // Fallback: If kurichiyar_profiles still says pending, check users collection or local prefs
-              if (!isApproved) {
-                try {
-                  final userDoc = await FirebaseFirestore.instance
-                      .collection('users')
-                      .doc(uid)
-                      .get();
-                  if (userDoc.exists && userDoc.data() != null) {
-                    final uData = userDoc.data()!;
-                    final uRaw = (uData['approval_status'] ??
-                            uData['status'] ??
-                            uData['registration_status'] ??
-                            uData['account_status'] ??
-                            '')
-                        .toString()
-                        .toLowerCase()
-                        .trim();
-                    if (uData['is_approved'] == true ||
-                        uData['isApproved'] == true ||
-                        uData['admin_approved'] == true ||
-                        uData['approved'] == true ||
-                        uData['verified'] == true ||
-                        uRaw == 'approved' ||
-                        uRaw == 'verified' ||
-                        uRaw == 'live' ||
-                        uRaw == 'active') {
-                      isApproved = true;
-                    }
-                  }
-                } catch (_) {}
-              }
-
-              if (!isApproved) {
-                if (prefs.getString('approval_status')?.toLowerCase() == 'approved' ||
-                    prefs.getBool('is_approved') == true ||
-                    prefs.getBool('isApproved') == true) {
-                  isApproved = true;
-                }
-              }
-
-              final status = (raw == 'rejected' || data['is_rejected'] == true)
-                  ? 'rejected'
-                  : (isApproved ? 'approved' : 'pending');
-              return UserRegistrationResult(
-                isRegistered: true,
-                category: RegisteredCategory.matrimonial,
-                status: status,
-                data: data,
-                effectiveUid: uid,
-              );
-            }
-          } catch (_) {}
+        // 3. Server-authoritative UID + normalized email lookup (kurichiyar_profiles, users, profiles)
+        final outcome = await EmailRegistrationLookup.resolveMatrimonial(
+          db: FirebaseFirestore.instance,
+          prefs: prefs,
+          uid: uid,
+          rawEmail: email,
+        );
+        serverChecked = serverChecked || outcome.serverChecked;
+        if (outcome.result != null) {
+          return outcome.result!;
         }
 
-        // Query 'kurichiyar_profiles' by email or phone fallback
-        if (email != null && email.isNotEmpty) {
-          try {
-            final snap = await FirebaseFirestore.instance
-                .collection('kurichiyar_profiles')
-                .where('email', isEqualTo: email)
-                .limit(1)
-                .get();
-            if (snap.docs.isNotEmpty) {
-              final data = snap.docs.first.data();
-              final raw = (data['approval_status'] ?? data['status'] ?? 'pending').toString().toLowerCase().trim();
-              final bool isApprovedBool = data['isApproved'] == true ||
-                  data['isApproved']?.toString().toLowerCase() == 'true' ||
-                  data['isApproved'] == 1 ||
-                  data['is_approved'] == true ||
-                  data['is_approved']?.toString().toLowerCase() == 'true' ||
-                  data['is_approved'] == 1 ||
-                  data['admin_approved'] == true ||
-                  data['approved'] == true ||
-                  data['verified'] == true;
-              final bool isApprovedString = raw == 'approved' || raw == 'live' || raw == 'active' || raw == 'verified';
-              final status = (raw == 'rejected' || data['is_rejected'] == true)
-                  ? 'rejected'
-                  : ((isApprovedBool || isApprovedString) ? 'approved' : 'pending');
-              return UserRegistrationResult(
-                isRegistered: true,
-                category: RegisteredCategory.matrimonial,
-                status: status,
-                data: data,
-                effectiveUid: snap.docs.first.id,
-              );
-            }
-          } catch (_) {}
-        }
-
-        if (phone != null && phone.isNotEmpty) {
-          try {
-            final snap = await FirebaseFirestore.instance
-                .collection('kurichiyar_profiles')
-                .where('phone', isEqualTo: phone)
-                .limit(1)
-                .get();
-            if (snap.docs.isNotEmpty) {
-              final data = snap.docs.first.data();
-              final raw = (data['approval_status'] ?? data['status'] ?? 'pending').toString().toLowerCase().trim();
-              final bool isApprovedBool = data['isApproved'] == true ||
-                  data['isApproved']?.toString().toLowerCase() == 'true' ||
-                  data['isApproved'] == 1 ||
-                  data['is_approved'] == true ||
-                  data['is_approved']?.toString().toLowerCase() == 'true' ||
-                  data['is_approved'] == 1 ||
-                  data['admin_approved'] == true ||
-                  data['approved'] == true ||
-                  data['verified'] == true;
-              final bool isApprovedString = raw == 'approved' || raw == 'live' || raw == 'active' || raw == 'verified';
-              final status = (raw == 'rejected' || data['is_rejected'] == true)
-                  ? 'rejected'
-                  : ((isApprovedBool || isApprovedString) ? 'approved' : 'pending');
-              return UserRegistrationResult(
-                isRegistered: true,
-                category: RegisteredCategory.matrimonial,
-                status: status,
-                data: data,
-                effectiveUid: snap.docs.first.id,
-              );
-            }
-          } catch (_) {}
-        }
-
-        // 4. Check 'ft_members' collection (Agent Family / Family Tree)
-        if (uid != null && uid.isNotEmpty) {
-          try {
-            final ftDoc = await FirebaseFirestore.instance
-                .collection('ft_members')
-                .doc(uid)
-                .get(const GetOptions(source: Source.serverAndCache));
-            if (ftDoc.exists && ftDoc.data() != null) {
-              final data = ftDoc.data()!;
-              final raw = (data['approval_status'] ?? 'verified').toString().toLowerCase().trim();
-              final status = (raw == 'rejected')
-                  ? 'rejected'
-                  : ((raw == 'verified' || raw == 'approved') ? 'approved' : 'pending');
-              return UserRegistrationResult(
-                isRegistered: true,
-                category: RegisteredCategory.familyTree,
-                status: status,
-                data: data,
-                effectiveUid: uid,
-              );
-            }
-          } catch (_) {}
-        }
-
-        if (email != null && email.isNotEmpty) {
-          try {
-            final snap = await FirebaseFirestore.instance
-                .collection('ft_members')
-                .where('email', isEqualTo: email)
-                .limit(1)
-                .get();
-            if (snap.docs.isNotEmpty) {
-              final data = snap.docs.first.data();
-              final raw = (data['approval_status'] ?? 'verified').toString().toLowerCase().trim();
-              final status = (raw == 'rejected')
-                  ? 'rejected'
-                  : ((raw == 'verified' || raw == 'approved') ? 'approved' : 'pending');
-              return UserRegistrationResult(
-                isRegistered: true,
-                category: RegisteredCategory.familyTree,
-                status: status,
-                data: data,
-                effectiveUid: snap.docs.first.id,
-              );
-            }
-          } catch (_) {}
-        }
-
-        // 5. Check 'users' collection
-        if (uid != null && uid.isNotEmpty) {
-          try {
-            final userDoc = await FirebaseFirestore.instance
-                .collection('users')
-                .doc(uid)
-                .get(const GetOptions(source: Source.serverAndCache));
-            if (userDoc.exists && userDoc.data() != null) {
-              final data = userDoc.data()!;
-              final raw = (data['status'] ??
-                      data['approval_status'] ??
-                      data['approvalStatus'] ??
-                      data['registration_status'] ??
-                      data['account_status'] ??
-                      '')
-                  .toString()
-                  .toLowerCase()
-                  .trim();
-              final role = (data['role'] ?? '').toString().toLowerCase().trim();
-              final isApproved = (raw == 'approved' ||
-                      raw == 'live' ||
-                      raw == 'verified' ||
-                      data['is_approved'] == true ||
-                      data['isApproved'] == true ||
-                      data['admin_approved'] == true ||
-                      data['approved'] == true ||
-                      data['verified'] == true) &&
-                  raw != 'pending';
-              final isRejected = raw == 'rejected';
-
-              RegisteredCategory cat = RegisteredCategory.matrimonial;
-              if (role == 'agent') {
-                cat = RegisteredCategory.agent;
-              } else if (role == 'admin' || role == 'super_admin' || data['isAdmin'] == true) {
-                cat = RegisteredCategory.admin;
-              } else if (role == 'family_tree' ||
-                  role == 'kinship' ||
-                  data['registration_type'] == 'family_tree' ||
-                  data['is_kinship_only'] == true ||
-                  data['category'] == 'familyTree') {
-                cat = RegisteredCategory.familyTree;
-              }
-
-              final status = isRejected
-                  ? 'rejected'
-                  : (isApproved ? 'approved' : (raw.isNotEmpty ? 'pending' : 'unregistered'));
-
-              if (status != 'unregistered') {
+        // 4. Check 'ft_members' collection (Agent Family / Family Tree) - Skipped if disabled
+        if (FeatureToggleService.instance.isFamilyTreeEnabled) {
+          if (uid != null && uid.isNotEmpty) {
+            try {
+              final ftDoc = await FirebaseFirestore.instance
+                  .collection('ft_members')
+                  .doc(uid)
+                  .get(const GetOptions(source: Source.serverAndCache));
+              if (ftDoc.exists && ftDoc.data() != null) {
+                final data = ftDoc.data()!;
+                final raw = (data['approval_status'] ?? 'verified').toString().toLowerCase().trim();
+                final status = (raw == 'rejected')
+                    ? 'rejected'
+                    : ((raw == 'verified' || raw == 'approved') ? 'approved' : 'pending');
                 return UserRegistrationResult(
                   isRegistered: true,
-                  category: cat,
+                  category: RegisteredCategory.familyTree,
                   status: status,
                   data: data,
                   effectiveUid: uid,
                 );
               }
-            }
-          } catch (_) {}
+            } catch (_) {}
+          }
+
+          if (email != null && email.isNotEmpty) {
+            try {
+              final snap = await FirebaseFirestore.instance
+                  .collection('ft_members')
+                  .where('email', isEqualTo: email)
+                  .limit(1)
+                  .get();
+              if (snap.docs.isNotEmpty) {
+                final data = snap.docs.first.data();
+                final raw = (data['approval_status'] ?? 'verified').toString().toLowerCase().trim();
+                final status = (raw == 'rejected')
+                    ? 'rejected'
+                    : ((raw == 'verified' || raw == 'approved') ? 'approved' : 'pending');
+                return UserRegistrationResult(
+                  isRegistered: true,
+                  category: RegisteredCategory.familyTree,
+                  status: status,
+                  data: data,
+                  effectiveUid: snap.docs.first.id,
+                );
+              }
+            } catch (_) {}
+          }
         }
+      }
+
+      if (Firebase.apps.isNotEmpty && serverChecked) {
+        await clearStaleSession();
+        return const UserRegistrationResult(
+          isRegistered: false,
+          category: RegisteredCategory.none,
+          status: 'unregistered',
+        );
       }
 
       // Check local cache flag as fallback
@@ -478,7 +319,8 @@ class RegistrationRouteHelper {
       final isFtRegistered = prefs.getBool('ft_is_registered') ?? false;
 
       RegisteredCategory fallbackCategory = RegisteredCategory.matrimonial;
-      if (cachedCategoryStr == 'familyTree' || isFtRegistered) {
+      if (FeatureToggleService.instance.isFamilyTreeEnabled &&
+          (cachedCategoryStr == 'familyTree' || isFtRegistered)) {
         fallbackCategory = RegisteredCategory.familyTree;
       } else if (cachedCategoryStr == 'agent') {
         fallbackCategory = RegisteredCategory.agent;
@@ -525,49 +367,57 @@ class RegistrationRouteHelper {
     return result.status;
   }
 
-  /// Checks if the current user has already registered or has a pending application
+  /// Checks if the current user has an active, non-deleted registration application
   static Future<bool> isUserRegisteredOrPending() async {
     final result = await checkUserRegistrationDetails();
+    if (result.isDeleted || result.isUnregistered || result.status == 'deleted' || result.status == 'unregistered') {
+      await clearStaleSession();
+      return false;
+    }
     return result.isRegistered &&
         (result.status == 'pending' ||
             result.status == 'approved' ||
             result.status == 'rejected');
   }
 
-  /// Smart navigation when clicking any "Register / Create Profile" button:
-  /// -> If pending: opens the "Verification Pending" screen
-  /// -> If approved: opens the Dashboard
-  /// -> If rejected: opens the "Verification Pending / Rejected" screen
-  /// -> If unregistered: opens the Registration Type Selection sheet
-  static Future<void> handleRegisterNavigation(BuildContext context) async {
-    final result = await checkUserRegistrationDetails();
+  /// Opens the Matrimony Registration Page directly for unregistered users,
+  /// avoiding any Family Tree "Coming Soon", network loading stalls, or wrong intermediate screens.
+  static Future<void> openMatrimonyRegistration(BuildContext context) async {
+    final user = FirebaseAuth.instance.currentUser;
+    // Instant Fast Path: Unregistered guests navigate immediately without network waiting
+    if (user == null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const RegistrationWizard()),
+      );
+      return;
+    }
+
+    try {
+      final status = await getUserVerificationStatus().timeout(
+        const Duration(milliseconds: 1000),
+        onTimeout: () => 'unregistered',
+      );
+      if (!context.mounted) return;
+
+      if (status == 'pending' || status == 'rejected') {
+        Navigator.pushNamed(context, '/verification_pending');
+        return;
+      }
+      if (status == 'approved') {
+        Navigator.pushNamed(context, '/home');
+        return;
+      }
+    } catch (_) {}
+
     if (!context.mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const RegistrationWizard()),
+    );
+  }
 
-    if (result.category == RegisteredCategory.agent) {
-      if (result.status == 'rejected') {
-        Navigator.pushNamed(context, '/verification_pending');
-      } else {
-        Navigator.pushNamed(context, '/agent_dashboard');
-      }
-      return;
-    }
-
-    if (result.category == RegisteredCategory.familyTree || result.isKinshipOnly) {
-      if (result.status == 'rejected') {
-        Navigator.pushNamed(context, '/verification_pending');
-      } else {
-        Navigator.pushNamed(context, '/family_tree');
-      }
-      return;
-    }
-
-    if (result.status == 'pending' || result.status == 'rejected') {
-      Navigator.pushNamed(context, '/verification_pending');
-    } else if (result.status == 'approved') {
-      Navigator.pushNamed(context, '/home');
-    } else {
-      // Unregistered guest: display the three registration types
-      RegistrationTypeSelectionScreen.show(context);
-    }
+  static Future<void> handleRegisterNavigation(BuildContext context) async {
+    await openMatrimonyRegistration(context);
   }
 }

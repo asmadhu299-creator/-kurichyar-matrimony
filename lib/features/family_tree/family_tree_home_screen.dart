@@ -9,6 +9,8 @@ import '../clan_feed/tharavadu_list.dart';
 import 'family_tree_constants.dart';
 import 'realtime_family_tree_screen.dart';
 import 'services/family_link_service.dart';
+import '../../core/services/feature_toggle_service.dart';
+import 'disabled_family_tree_placeholder.dart';
 
 class FamilyTreeHomeScreen extends StatefulWidget {
   final Map<String, dynamic> memberData;
@@ -26,6 +28,9 @@ class FamilyTreeHomeScreen extends StatefulWidget {
 class _FamilyTreeHomeScreenState extends State<FamilyTreeHomeScreen> {
   @override
   Widget build(BuildContext context) {
+    if (!FeatureToggleService.instance.isFamilyTreeEnabled) {
+      return DisabledFamilyTreePlaceholder(showAppBar: !widget.hideAppBar);
+    }
     final memberData = widget.memberData;
     final status = memberData['approval_status'] ?? 'pending';
     final isVerified = status == 'verified' || status == 'approved';

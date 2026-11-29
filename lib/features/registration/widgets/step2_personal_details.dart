@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:kurichiyar_matrimony/features/registration/widgets/safe_dropdown.dart';
 import 'package:kurichiyar_matrimony/l10n/app_localizations.dart';
 import 'package:kurichiyar_matrimony/core/models/models.dart';
+import '../services/registration_localizer.dart';
 
 class Step2PersonalDetails extends StatelessWidget {
   static Stream<DocumentSnapshot<Map<String, dynamic>>>? _cachedEducationStream;
@@ -118,16 +119,16 @@ class Step2PersonalDetails extends StatelessWidget {
               ),
               const SizedBox(height: 24),
 
-              // 1. Primary Tharavadu (പ്രാഥമിക തറവാട്) - Read-only and bound to Mother's Tharavadu
+              // 1. Primary Tharavadu - Read-only and bound to Mother's Tharavadu
               TextFormField(
                 key: step2Keys['primaryTharavadu'],
                 controller: primaryTharavaduController,
                 readOnly: true,
                 enableInteractiveSelection: false,
                 decoration: InputDecoration(
-                  labelText: 'പ്രാഥമിക തറവാട് (Primary Tharavadu) *',
-                  hintText: 'അമ്മയുടെ തറവാട് തിരഞ്ഞെടുക്കുമ്പോൾ ഇവിടെ സ്വയം രേഖപ്പെടുത്തും',
-                  helperText: 'അമ്മയുടെ തറവാടിനെ അടിസ്ഥാനമാക്കി തനിയെ നിശ്ചയിക്കപ്പെടുന്നത് (Auto-bound to Mother\'s Tharavadu)',
+                  labelText: RegistrationLocalizer.tr(context, ml: 'പ്രാഥമിക തറവാട് *', en: 'Primary Tharavadu *'),
+                  hintText: RegistrationLocalizer.tr(context, ml: 'അമ്മയുടെ തറവാട് തിരഞ്ഞെടുക്കുമ്പോൾ ഇവിടെ സ്വയം രേഖപ്പെടുത്തും', en: 'Auto-filled when Mother\'s Tharavadu is selected'),
+                  helperText: RegistrationLocalizer.tr(context, ml: 'അമ്മയുടെ തറവാടിനെ അടിസ്ഥാനമാക്കി തനിയെ നിശ്ചയിക്കപ്പെടുന്നത്', en: 'Auto-bound to Mother\'s Tharavadu'),
                   helperMaxLines: 2,
                   prefixIcon: const Icon(
                     Icons.lock_outline_rounded,
@@ -142,24 +143,22 @@ class Step2PersonalDetails extends StatelessWidget {
                 ),
                 validator: (value) =>
                     primaryTharavaduController.text.trim().isEmpty
-                    ? 'പ്രാഥമിക തറവാട് നിർബന്ധമാണ് (അമ്മയുടെ തറവാട് തിരഞ്ഞെടുക്കുക)'
+                    ? RegistrationLocalizer.tr(context, ml: 'പ്രാഥമിക തറവാട് നിർബന്ധമാണ്', en: 'Primary Tharavadu is required')
                     : null,
               ),
               const SizedBox(height: 16),
 
-              // 2. House Name (വീട്ടുപേര്)
+              // 2. House Name
               TextFormField(
                 key: step2Keys['house'],
                 controller: houseNameController,
                 decoration: InputDecoration(
-                  labelText: AppLocalizations.of(
-                    context,
-                  )!.houseNameCurrentResidence,
-                  hintText: 'വീട്ടുപേര് നൽകുക (House Name)',
+                  labelText: RegistrationLocalizer.tr(context, ml: 'വീട്ടുപേര്', en: 'House Name'),
+                  hintText: RegistrationLocalizer.tr(context, ml: 'വീട്ടുപേര് നൽകുക', en: 'Enter House Name'),
                   border: const OutlineInputBorder(),
                 ),
                 validator: (v) => (v == null || v.trim().isEmpty)
-                    ? 'വീട്ടുപേര് നിർബന്ധമാണ്'
+                    ? RegistrationLocalizer.tr(context, ml: 'വീട്ടുപേര് നിർബന്ധമാണ്', en: 'House name is required')
                     : null,
               ),
               const SizedBox(height: 24),
@@ -209,12 +208,13 @@ class Step2PersonalDetails extends StatelessWidget {
                                   .map(
                                     (c) => DropdownMenuEntry(
                                       value: c,
-                                      label: c.displayLabel,
+                                      label: c.getLabelForLocale(context),
                                     ),
                                   )
                                   .toList(),
                               onSelected: (v) {
-                                state.didChange(v?.displayLabel);
+                                final label = v?.getLabelForLocale(context) ?? '';
+                                state.didChange(label);
                                 onFatherClanChanged(v);
                               },
                             );
@@ -243,7 +243,7 @@ class Step2PersonalDetails extends StatelessWidget {
                           key: step2Keys['mother'],
                           validator: (value) =>
                               motherClanController.text.trim().isEmpty
-                              ? 'അമ്മയുടെ ഗോത്രം / തറവാട് നിർബന്ധമാണ്'
+                              ? RegistrationLocalizer.tr(context, ml: 'അമ്മയുടെ ഗോത്രം / തറവാട് നിർബന്ധമാണ്', en: "Mother's Tharavadu is required")
                               : null,
                           builder: (state) {
                             return DropdownMenu<Clan>(
@@ -263,14 +263,15 @@ class Step2PersonalDetails extends StatelessWidget {
                                   .map(
                                     (c) => DropdownMenuEntry(
                                       value: c,
-                                      label: c.displayLabel,
+                                      label: c.getLabelForLocale(context),
                                     ),
                                   )
                                   .toList(),
                               onSelected: (v) {
-                                state.didChange(v?.displayLabel);
-                                primaryTharavaduController.text = v?.displayLabel ?? '';
-                                step2Keys['primaryTharavadu']?.currentState?.didChange(v?.displayLabel ?? '');
+                                final label = v?.getLabelForLocale(context) ?? '';
+                                state.didChange(label);
+                                primaryTharavaduController.text = label;
+                                step2Keys['primaryTharavadu']?.currentState?.didChange(label);
                                 onPrimaryTharavaduClanChanged?.call(v);
                                 onMotherClanChanged(v);
                               },
@@ -292,11 +293,15 @@ class Step2PersonalDetails extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 4.0),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4.0),
                     child: Text(
-                      'നിങ്ങളുടെ തറവാട് ലിസ്റ്റിൽ കാണുന്നില്ലെങ്കിൽ, അടുത്തുള്ള + ഐക്കൺ അമർത്തി തറവാടിന്റെ പേരും സ്ഥലവും രേഖപ്പെടുത്തുക. അഡ്മിൻ പരിശോധനയ്ക്ക് ശേഷം ഇത് ലിസ്റ്റിൽ ഉൾപ്പെടുത്തുന്നതാണ്.',
-                      style: TextStyle(
+                      RegistrationLocalizer.tr(
+                        context,
+                        ml: 'നിങ്ങളുടെ തറവാട് ലിസ്റ്റിൽ കാണുന്നില്ലെങ്കിൽ, അടുത്തുള്ള + ഐക്കൺ അമർത്തി തറവാടിന്റെ പേരും സ്ഥലവും രേഖപ്പെടുത്തുക. അഡ്മിൻ പരിശോധനയ്ക്ക് ശേഷം ഇത് ലിസ്റ്റിൽ ഉൾപ്പെടുത്തുന്നതാണ്.',
+                        en: 'If your Tharavadu is not listed, tap the + icon to suggest your Tharavadu name and location. It will be added after admin verification.',
+                      ),
+                      style: const TextStyle(
                         fontSize: 12,
                         color: Colors.grey,
                         fontStyle: FontStyle.italic,
@@ -378,14 +383,18 @@ class Step2PersonalDetails extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Text(
-                                'വിവാഹം കഴിക്കാൻ പാടില്ലാത്ത തറവാടുകൾ ഏതൊക്കെയെന്ന് നിങ്ങൾക്ക് അറിയാമോ?',
-                                style: TextStyle(fontWeight: FontWeight.bold),
+                                RegistrationLocalizer.tr(
+                                  context,
+                                  ml: 'വിവാഹം കഴിക്കാൻ പാടില്ലാത്ത തറവാടുകൾ ഏതൊക്കെയെന്ന് നിങ്ങൾക്ക് അറിയാമോ?',
+                                  en: 'Do you know which Tharavads/clans are prohibited for marriage?',
+                                ),
+                                style: const TextStyle(fontWeight: FontWeight.bold),
                               ),
                               Row(
                                 children: [
                                   Expanded(
                                     child: RadioListTile<bool>(
-                                      title: const Text('Yes'),
+                                      title: Text(RegistrationLocalizer.yes(context)),
                                       value: true,
                                       groupValue: hasFamilyRestriction,
                                       onChanged: (v) {
@@ -396,7 +405,7 @@ class Step2PersonalDetails extends StatelessWidget {
                                   ),
                                   Expanded(
                                     child: RadioListTile<bool>(
-                                      title: const Text('No'),
+                                      title: Text(RegistrationLocalizer.no(context)),
                                       value: false,
                                       groupValue: hasFamilyRestriction,
                                       onChanged: (v) {
@@ -741,13 +750,13 @@ class Step2PersonalDetails extends StatelessWidget {
                             DropdownMenuItem(
                               value: 'Normal / Fit',
                               child: Text(
-                                AppLocalizations.of(context)!.normalFit,
+                                RegistrationLocalizer.getOptionLabel('Normal / Fit', context),
                               ),
                             ),
                             DropdownMenuItem(
                               value: 'Differently Abled',
                               child: Text(
-                                AppLocalizations.of(context)!.differentlyAbled,
+                                RegistrationLocalizer.getOptionLabel('Differently Abled', context),
                               ),
                             ),
                           ],
@@ -800,15 +809,31 @@ class Step2PersonalDetails extends StatelessWidget {
                             '9-ാം ക്ലാസ്സ്',
                           ];
 
-                    final allItems = <String>{
-                      ...options,
+                    const canonicalEducationItems = [
+                      '1 മുതൽ 9 വരെ ക്ലാസ്സ് (പത്താം ക്ലാസിനു താഴെ)',
                       'High School',
+                      'Higher Secondary',
                       'Diploma',
-                      'Bachelor\'s Degree',
-                      'Master\'s Degree',
+                      "Bachelor's Degree",
+                      "Master's Degree",
                       'Doctorate',
                       'Other',
-                    };
+                    ];
+
+                    final seenLabels = <String>{};
+                    final uniqueEducationItems = <DropdownMenuItem<String>>[];
+
+                    for (final item in canonicalEducationItems) {
+                      final label = RegistrationLocalizer.getOptionLabel(item, context);
+                      if (seenLabels.add(label)) {
+                        uniqueEducationItems.add(
+                          DropdownMenuItem(
+                            value: item,
+                            child: Text(label),
+                          ),
+                        );
+                      }
+                    }
 
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -825,12 +850,7 @@ class Step2PersonalDetails extends StatelessWidget {
                           ),
                           hint: const Text('വിദ്യാഭ്യാസം തിരഞ്ഞെടുക്കുക'),
                           initialValue: educationLevel,
-                          items: allItems
-                              .map((e) => DropdownMenuItem(
-                                    value: e,
-                                    child: Text(e),
-                                  ))
-                              .toList(),
+                          items: uniqueEducationItems,
                           onChanged: (newValue) {
                             onEducationLevelChanged(newValue);
                             if (newValue !=

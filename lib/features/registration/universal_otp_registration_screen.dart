@@ -7,7 +7,12 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../clan_feed/tharavadu_list.dart';
+import '../../core/services/admin_profile_approval_service.dart';
+import '../../core/services/canonical_email_routing_helper.dart';
+import '../../core/services/local_cache_service.dart';
+import '../../core/services/profile_email_lookup_helper.dart';
 import '../../core/widgets/clan_display_widget.dart';
+import '../auth/services/login_auth_actions.dart';
 import 'theme/registration_theme.dart';
 
 /// ഒരു പൊതുവായ രജിസ്ട്രേഷൻ / ലോഗിൻ സ്ക്രീൻ ടെംപ്ലേറ്റ്
@@ -27,6 +32,7 @@ class _UniversalOtpRegistrationScreenState
     extends State<UniversalOtpRegistrationScreen> {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
   final TextEditingController _otpController = TextEditingController();
   final TextEditingController _tharavaduController = TextEditingController();
   final TextEditingController _bandhuController = TextEditingController();
@@ -149,59 +155,34 @@ class _UniversalOtpRegistrationScreenState
     );
   }
 
-  /// Google Sign-In ഫങ്ഷൻ
+  /// Google Sign-In ഫങ്ഷൻ - Single Path ("ഒറ്റ വഴി")
   Future<void> handleContinueWithGoogle() async {
     setState(() => isLoadingGoogle = true);
     try {
-      if (kIsWeb) {
-        final GoogleAuthProvider googleProvider = GoogleAuthProvider();
-        googleProvider.addScope('email');
-        googleProvider.addScope('profile');
-        try {
-          final cred = await FirebaseAuth.instance.signInWithPopup(googleProvider);
-          if (cred.user != null) {
-            if (_nameController.text.trim().isEmpty && cred.user!.displayName != null) {
-              _nameController.text = cred.user!.displayName!;
+      final cred = await LoginAuthActions.performGoogleAuth(context);
+      final user = cred?.user;
+      final email = ProfileEmailLookupHelper.normalizeEmail(user?.email);
+      if (user != null && email.isNotEmpty && mounted) {
+        final dest = await CanonicalEmailRoutingHelper.handleEmailAuthenticated(
+          context: context,
+          rawEmail: email,
+          firebaseUser: user,
+          shouldNavigateOnUnregistered: false,
+        );
+        if (dest == CanonicalRouteDestination.unregistered && mounted) {
+          setState(() {
+            authenticatedEmail = email;
+            _emailController.text = email;
+            if (_nameController.text.trim().isEmpty && user.displayName != null) {
+              _nameController.text = user.displayName!;
             }
-            if (cred.user!.email != null) {
-              generateCustomOtp(cred.user!.email!);
-            }
-          }
-          return;
-        } on FirebaseAuthException catch (e) {
-          if (e.code == 'popup-closed-by-user' || e.code == 'cancelled-popup-request') {
-            debugPrint("Google Sign-In popup closed by user on Web.");
-            return;
-          }
-          rethrow;
+            isVerified = true;
+          });
+          _showSnackBar("ഗൂഗിൾ ഇമെയിൽ ($email) വെരിഫൈ ചെയ്തിരിക്കുന്നു!", isSuccess: true);
         }
-      }
-
-      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-      if (googleUser != null) {
-        if (_nameController.text.trim().isEmpty &&
-            googleUser.displayName != null) {
-          _nameController.text = googleUser.displayName!;
-        }
-        generateCustomOtp(googleUser.email);
       }
     } catch (e) {
-      final str = e.toString().toLowerCase();
-      if (str.contains('popup_closed') ||
-          str.contains('popup-closed') ||
-          str.contains('canceled') ||
-          str.contains('cancelled') ||
-          str.contains('sign_in_canceled')) {
-        debugPrint("Google Sign-In cancelled by user: $e");
-        return;
-      }
       debugPrint("Google Sign-In Error: $e");
-      // Fallback for emulator / web test
-      const testEmail = "user.sample@gmail.com";
-      if (_nameController.text.trim().isEmpty) {
-        _nameController.text = "Google User";
-      }
-      generateCustomOtp(testEmail);
     } finally {
       if (mounted) setState(() => isLoadingGoogle = false);
     }
@@ -273,13 +254,28 @@ class _UniversalOtpRegistrationScreenState
       final currentUid = FirebaseAuth.instance.currentUser?.uid ??
           'usr_${DateTime.now().millisecondsSinceEpoch}';
 
+      final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(authenticatedEmail);
+      await LocalCacheService.instance.unmarkProfileDeleted(currentUid);
+
+      final primaryDocId = cleanEmail.isNotEmpty ? cleanEmail : currentUid;
       final profileData = {
-        'id': currentUid,
-        'userId': currentUid,
+        'id': primaryDocId,
+        'uid': primaryDocId,
+        'user_id': primaryDocId,
+        'userId': primaryDocId,
         'name': name,
         'fullName': name,
+        'full_name': name,
         'phone': formattedPhone,
-        'email': authenticatedEmail,
+        'email': cleanEmail,
+        'role': 'member',
+        'user_role': 'member',
+        'is_agent': false,
+        'isAgent': false,
+        'is_broker': false,
+        'isBroker': false,
+        'registration_type': 'matrimony_member',
+        'profile_type': 'matrimony_member',
         'tharavadu': tharavadu,
         'bandhu_list': bandhuList,
         'panthi_list': panthiList,
@@ -289,6 +285,7 @@ class _UniversalOtpRegistrationScreenState
         'has_submitted': true,
         'is_submitted': true,
         'is_approved': false,
+        'isApproved': false,
         'status': 'PENDING',
         'approval_status': 'pending',
         'account_status': 'pending',
@@ -299,21 +296,39 @@ class _UniversalOtpRegistrationScreenState
       // 1. ഡാറ്റ ഫയർസ്റ്റോറിലേക്ക് ബാച്ച് ആയി സേവ് ചെയ്യുന്നു
       final batch = FirebaseFirestore.instance.batch();
       batch.set(
-        FirebaseFirestore.instance.collection('users').doc(currentUid),
+        FirebaseFirestore.instance.collection('users').doc(primaryDocId),
         profileData,
         SetOptions(merge: true),
       );
       batch.set(
-        FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(currentUid),
+        FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(primaryDocId),
         profileData,
         SetOptions(merge: true),
       );
       batch.set(
-        FirebaseFirestore.instance.collection('family_tree_registrations').doc(currentUid),
+        FirebaseFirestore.instance.collection('family_tree_registrations').doc(primaryDocId),
         profileData,
         SetOptions(merge: true),
       );
+      if (currentUid.isNotEmpty && currentUid != primaryDocId) {
+        batch.set(
+          FirebaseFirestore.instance.collection('users').doc(currentUid),
+          profileData,
+          SetOptions(merge: true),
+        );
+        batch.set(
+          FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(currentUid),
+          profileData,
+          SetOptions(merge: true),
+        );
+      }
       await batch.commit();
+      await AdminProfileApprovalService.syncEmailLookup(
+        db: FirebaseFirestore.instance,
+        uid: currentUid,
+        email: cleanEmail,
+        fields: {'approval_status': 'pending', 'is_approved': false, 'is_verified': true},
+      );
 
       // 1. In the registration form submit function, ensure that after await batch.commit(),
       // any local loading states (_isLoading = false) are properly reset inside a setState.

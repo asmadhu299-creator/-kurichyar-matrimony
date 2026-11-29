@@ -50,9 +50,11 @@ class FamilyRegistrationDialogs {
       ),
       backgroundColor: Colors.white,
       builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Wrap(
+        child: Material(
+          type: MaterialType.transparency,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Wrap(
             children: [
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -111,6 +113,7 @@ class FamilyRegistrationDialogs {
             ],
           ),
         ),
+      ),
       ),
     );
   }

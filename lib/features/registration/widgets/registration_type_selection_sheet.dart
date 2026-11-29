@@ -38,36 +38,39 @@ class RegistrationTypeSelectionSheet extends StatelessWidget {
           ),
         ],
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Drag handle
-          Center(
-            child: Container(
-              margin: const EdgeInsets.only(top: 12, bottom: 8),
-              width: 48,
-              height: 5,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(10),
+      child: Material(
+        color: Colors.transparent,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Drag handle
+            Center(
+              child: Container(
+                margin: const EdgeInsets.only(top: 12, bottom: 8),
+                width: 48,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(10),
+                ),
               ),
             ),
-          ),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-              child: RegistrationTypeSelectionBody(
-                authenticatedUser: authenticatedUser,
-                initialEmail: initialEmail,
-                initialName: initialName,
-                initialPhone: initialPhone,
-                isMandatory: isMandatory,
-                alertMessage: alertMessage,
-                onCloseRequested: isMandatory ? null : () => Navigator.pop(context),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                child: RegistrationTypeSelectionBody(
+                  authenticatedUser: authenticatedUser,
+                  initialEmail: initialEmail,
+                  initialName: initialName,
+                  initialPhone: initialPhone,
+                  isMandatory: isMandatory,
+                  alertMessage: alertMessage,
+                  onCloseRequested: isMandatory ? null : () => Navigator.pop(context),
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

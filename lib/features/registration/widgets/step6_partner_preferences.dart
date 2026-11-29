@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:kurichiyar_matrimony/features/registration/widgets/safe_dropdown.dart';
 import 'package:kurichiyar_matrimony/l10n/app_localizations.dart';
+import '../services/registration_localizer.dart';
 
 class Step6PartnerPreferences extends StatefulWidget {
   final GlobalKey<FormState> formKey;
@@ -187,32 +188,48 @@ class _Step6PartnerPreferencesState extends State<Step6PartnerPreferences> {
             const SizedBox(height: 24),
 
             // 1. വിദ്യാഭ്യാസ യോഗ്യത താല്പര്യം
-            SafeDropdown<String>(
-              decoration: InputDecoration(
-                labelText: '${AppLocalizations.of(context)!.preferredEducation} *',
-                border: const OutlineInputBorder(),
-                filled: true,
-                fillColor: Colors.grey.shade50,
-              ),
-              initialValue: widget.prefEducation,
-              items: [
-                'Any',
-                '1 മുതൽ 9 വരെ ക്ലാസ്സ് (പത്താം ക്ലാസിനു താഴെ)',
-                'ഹൈസ്കൂൾ / എസ്.എസ്.എൽ.സി',
-                'ഹയർ സെക്കൻഡറി / പ്ലസ് ടൂ',
-                'ഡിപ്ലോമ',
-                'ബിരുദം',
-                'ബിരുദാനന്തര ബിരുദം',
-                'ഡോക്ടറേറ്റ്',
-                'മറ്റുള്ളവ',
-                'High School',
-                'Diploma',
-                'Bachelor\'s Degree',
-                'Master\'s Degree',
-                'Doctorate',
-              ].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
-              onChanged: widget.onPrefEducationChanged,
-              validator: (v) => v == null ? 'ദയവായി താല്പര്യപ്പെടുന്ന വിദ്യാഭ്യാസം തിരഞ്ഞെടുക്കുക.' : null,
+            Builder(
+              builder: (context) {
+                const canonicalEduItems = [
+                  'Any',
+                  '1 മുതൽ 9 വരെ ക്ലാസ്സ് (പത്താം ക്ലാസിനു താഴെ)',
+                  'High School',
+                  'Higher Secondary',
+                  'Diploma',
+                  "Bachelor's Degree",
+                  "Master's Degree",
+                  'Doctorate',
+                  'Other',
+                ];
+
+                final seenLabels = <String>{};
+                final uniqueEduItems = <DropdownMenuItem<String>>[];
+
+                for (final item in canonicalEduItems) {
+                  final label = RegistrationLocalizer.getOptionLabel(item, context);
+                  if (seenLabels.add(label)) {
+                    uniqueEduItems.add(
+                      DropdownMenuItem(
+                        value: item,
+                        child: Text(label),
+                      ),
+                    );
+                  }
+                }
+
+                return SafeDropdown<String>(
+                  decoration: InputDecoration(
+                    labelText: '${AppLocalizations.of(context)!.preferredEducation} *',
+                    border: const OutlineInputBorder(),
+                    filled: true,
+                    fillColor: Colors.grey.shade50,
+                  ),
+                  initialValue: widget.prefEducation,
+                  items: uniqueEduItems,
+                  onChanged: widget.onPrefEducationChanged,
+                  validator: (v) => v == null ? RegistrationLocalizer.tr(context, ml: 'ദയവായി താല്പര്യപ്പെടുന്ന വിദ്യാഭ്യാസം തിരഞ്ഞെടുക്കുക.', en: 'Please select preferred education.') : null,
+                );
+              },
             ),
             const SizedBox(height: 16),
 
@@ -231,7 +248,7 @@ class _Step6PartnerPreferencesState extends State<Step6PartnerPreferences> {
                 'Government/Public Sector',
                 'Business/Self Employed',
                 'Not Working',
-              ].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+              ].map((e) => DropdownMenuItem(value: e, child: Text(RegistrationLocalizer.getOptionLabel(e, context)))).toList(),
               onChanged: widget.onPrefCareerChanged,
               validator: (v) => v == null ? 'ദയവായി താല്പര്യപ്പെടുന്ന തൊഴിൽ മേഖല തിരഞ്ഞെടുക്കുക.' : null,
             ),
@@ -252,7 +269,7 @@ class _Step6PartnerPreferencesState extends State<Step6PartnerPreferences> {
                 'Kannur',
                 'Kozhikode',
                 'Malappuram',
-              ].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+              ].map((e) => DropdownMenuItem(value: e, child: Text(RegistrationLocalizer.getOptionLabel(e, context)))).toList(),
               onChanged: widget.onPrefDistrictChanged,
               validator: (v) => v == null ? 'ദയവായി താല്പര്യപ്പെടുന്ന ജില്ല തിരഞ്ഞെടുക്കുക.' : null,
             ),
@@ -274,7 +291,7 @@ class _Step6PartnerPreferencesState extends State<Step6PartnerPreferences> {
                   '2 - 5 Lakhs',
                   '5 - 10 Lakhs',
                   'Above 10 Lakhs',
-                ].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+                ].map((e) => DropdownMenuItem(value: e, child: Text(RegistrationLocalizer.getOptionLabel(e, context)))).toList(),
                 onChanged: widget.onPrefIncomeChanged,
                 validator: (v) => v == null ? 'ദയവായി താല്പര്യപ്പെടുന്ന വരുമാന പരിധി തിരഞ്ഞെടുക്കുക.' : null,
               ),
@@ -290,11 +307,11 @@ class _Step6PartnerPreferencesState extends State<Step6PartnerPreferences> {
                 fillColor: Colors.grey.shade50,
               ),
               initialValue: widget.prefHabits,
-              items: const [
-                DropdownMenuItem(value: 'Open', child: Text('ഏതും ഓക്കെ / Any')),
-                DropdownMenuItem(value: 'Doesn\'t Matter', child: Text('ഏതും സാരമില്ല / Doesn\'t Matter')),
-                DropdownMenuItem(value: 'Strictly No', child: Text('പാടില്ല / Strictly No')),
-                DropdownMenuItem(value: 'Occasionally Acceptable', child: Text('വല്ലപ്പോഴും ആകാം / Occasionally Acceptable')),
+              items: [
+                DropdownMenuItem(value: 'Open', child: Text(RegistrationLocalizer.getOptionLabel('Open', context))),
+                DropdownMenuItem(value: "Doesn't Matter", child: Text(RegistrationLocalizer.getOptionLabel("Doesn't Matter", context))),
+                DropdownMenuItem(value: 'Strictly No', child: Text(RegistrationLocalizer.getOptionLabel('Strictly No', context))),
+                DropdownMenuItem(value: 'Occasionally Acceptable', child: Text(RegistrationLocalizer.getOptionLabel('Occasionally Acceptable', context))),
               ],
               onChanged: widget.onPrefHabitsChanged,
               validator: (v) => v == null ? 'ശീലങ്ങളുമായി ബന്ധപ്പെട്ട താല്പര്യം തിരഞ്ഞെടുക്കുക.' : null,
@@ -318,8 +335,8 @@ class _Step6PartnerPreferencesState extends State<Step6PartnerPreferences> {
               ),
               initialValue: widget.prefRelocateToBrideHome,
               items: [
-                DropdownMenuItem(value: true, child: Text(AppLocalizations.of(context)!.thalperyamundu)),
-                DropdownMenuItem(value: false, child: Text(AppLocalizations.of(context)!.thalperyamilla)),
+                DropdownMenuItem(value: true, child: Text(RegistrationLocalizer.yes(context))),
+                DropdownMenuItem(value: false, child: Text(RegistrationLocalizer.no(context))),
               ],
               onChanged: widget.onPrefRelocateToBrideHomeChanged,
               validator: (v) => v == null ? 'താമസ സൗകര്യവുമായി ബന്ധപ്പെട്ട താല്പര്യം വ്യക്തമാക്കുക.' : null,
@@ -339,7 +356,7 @@ class _Step6PartnerPreferencesState extends State<Step6PartnerPreferences> {
                 'Living with parents',
                 'Independent House/Nuclear family',
                 'Not Decided',
-              ].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+              ].map((e) => DropdownMenuItem(value: e, child: Text(RegistrationLocalizer.getOptionLabel(e, context)))).toList(),
               onChanged: widget.onResidencePreferenceChanged,
               validator: (v) => v == null ? 'വിവാഹശേഷം താമസിക്കാൻ ആഗ്രഹിക്കുന്ന സ്ഥലം തിരഞ്ഞെടുക്കുക.' : null,
             ),
@@ -358,7 +375,7 @@ class _Step6PartnerPreferencesState extends State<Step6PartnerPreferences> {
                 'Will live with my parents',
                 'Will support them financially',
                 'Will take care of both sides',
-              ].map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
+              ].map((e) => DropdownMenuItem(value: e, child: Text(RegistrationLocalizer.getOptionLabel(e, context)))).toList(),
               onChanged: widget.onParentCarePreferenceChanged,
               validator: (v) => v == null ? 'മാതാപിതാക്കളെ നോക്കുന്നതുമായി ബന്ധപ്പെട്ട താല്പര്യം തിരഞ്ഞെടുക്കുക.' : null,
             ),

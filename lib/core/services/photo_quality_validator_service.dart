@@ -7,17 +7,31 @@ import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
 class PhotoValidationResult {
   final bool isValid;
   final String? errorMessageMl;
+  final String? errorMessageEn;
 
   const PhotoValidationResult({
     required this.isValid,
     this.errorMessageMl,
+    this.errorMessageEn,
   });
 
   static const PhotoValidationResult success =
       PhotoValidationResult(isValid: true);
 
-  static PhotoValidationResult failure(String messageMl) =>
-      PhotoValidationResult(isValid: false, errorMessageMl: messageMl);
+  static PhotoValidationResult failure(String messageMl, [String? messageEn]) =>
+      PhotoValidationResult(
+        isValid: false,
+        errorMessageMl: messageMl,
+        errorMessageEn: messageEn ?? 'Photo validation failed.',
+      );
+
+  String getLocalizedMessage(BuildContext context) {
+    final code = Localizations.localeOf(context).languageCode.toLowerCase();
+    if (code == 'en') {
+      return errorMessageEn ?? errorMessageMl ?? 'Photo validation failed.';
+    }
+    return errorMessageMl ?? 'പ്രൊഫൈൽ ഫോട്ടോ വാലിഡേഷൻ പരാജയപ്പെട്ടു.';
+  }
 }
 
 class PhotoQualityValidatorService {
@@ -25,22 +39,35 @@ class PhotoQualityValidatorService {
   static final PhotoQualityValidatorService instance =
       PhotoQualityValidatorService._();
 
-  static const String kTextBlockedMsg =
-      'ഫോട്ടോയിൽ ഫോൺ നമ്പറോ സോഷ്യൽ മീഡിയ ഐഡികളോ ഉൾപ്പെടുത്താൻ പാടില്ല. യഥാർത്ഥ ഫോട്ടോ മാത്രം അപ്ലോഡ് ചെയ്യുക.';
+  static const String kTextBlockedMl =
+      'ഫോട്ടോയിലോ പശ്ചാത്തലത്തിലോ ഫോൺ നമ്പർ, ഇൻസ്റ്റാഗ്രാം ഐഡി, അല്ലെങ്കിൽ വാഹനം എന്നിവ പാടില്ല.';
+  static const String kTextBlockedEn =
+      'Photos or backgrounds containing phone numbers, Instagram IDs, or vehicles are not allowed.';
 
-  static const String kFaceNotClearMsg =
-      'മുഖം വ്യക്തമായി കാണുന്നില്ല. മാസ്ക്, ഹെൽമെറ്റ് എന്നിവ ഒഴിവാക്കി നേരെ നോക്കുന്ന വ്യക്തമായ ചിത്രം നൽകുക.';
+  static const String kFaceNotClearMl =
+      'മുഖം വ്യക്തമായി കാണുന്നില്ല. മാസ്ക്, ഹെൽമെറ്റ്, കറുത്ത കണ്ണട എന്നിവ ഒഴിവാക്കി നേരെ നോക്കുന്ന ചിത്രം നൽകുക.';
+  static const String kFaceNotClearEn =
+      'Face is not clearly visible. Please face straight without mask, helmet, or dark eyewear.';
 
-  static const String kMultipleFacesMsg =
-      'ഫോട്ടോയിൽ ഒന്നിൽ കൂടുതൽ ആളുകൾ പാടില്ല. നിങ്ങളുടെ മാത്രം ചിത്രം നൽകുക.';
-
+  // Static legacy aliases for backward compatibility across the app
+  static const String kFaceNotClearMsg = kFaceNotClearMl;
+  static const String kMultipleFacesMsg = kMultipleFacesMl;
+  static const String kTextBlockedMsg = kTextBlockedMl;
   static const String kFullLengthMissingMsg =
       'ഒരു ഫുൾ സൈസ് ഫോട്ടോ നിർബന്ധമാണ്. ഫുൾ ഫോട്ടോ അപ്ലോഡ് ചെയ്യാതെ പ്രൊഫൈൽ സേവ് ചെയ്യാൻ കഴിയില്ല.';
+  static const String kFullLengthPoseErrorMsg = kPoseErrorMl;
 
-  static const String kFullLengthPoseErrorMsg =
-      'ദയവായി തല മുതൽ കാൽ വരെ വ്യക്തമായി കാണുന്ന പൂർണ്ണകായ ചിത്രം അപ്ലോഡ് ചെയ്യുക.';
+  static const String kMultipleFacesMl =
+      'ഫോട്ടോയിൽ ഒന്നിൽ കൂടുതൽ ആളുകൾ പാടില്ല. നിങ്ങളുടെ മാത്രം ചിത്രം നൽകുക.';
+  static const String kMultipleFacesEn =
+      'Only one person is allowed in the photo. Group photos or photos with multiple people are not allowed.';
 
-  /// Validates a photo for text/contact leaks and face clarity/pose before upload
+  static const String kPoseErrorMl =
+      'ദയവായി നേരെ ക്യാമറയിലേക്ക് നോക്കുന്ന വ്യക്തമായ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക.';
+  static const String kPoseErrorEn =
+      'Please upload a clear front-facing portrait photo.';
+
+  /// Validates a photo for multi-person, text/vehicle overlays, and face clarity/pose before upload
   Future<PhotoValidationResult> validateProfilePhoto(
     File file, {
     bool isFullLength = false,
@@ -48,18 +75,17 @@ class PhotoQualityValidatorService {
     try {
       final inputImage = InputImage.fromFile(file);
 
-      // 1. Text & Contact Details Blocker (OCR)
+      // 1. Text, Vehicle & Contact Details Blocker (OCR)
       final textCheck = await _checkTextAndContacts(inputImage);
       if (!textCheck.isValid) {
         return textCheck;
       }
 
       if (isFullLength) {
-        // Dedicated Full-Length Pose & Ratio Verification
         return await validateFullLengthPhoto(file, inputImage: inputImage);
       }
 
-      // 2. Face Clarity, Obstruction, and Orientation Check (for Close-up)
+      // 2. Single Person, Face Clarity, Obstruction, and Orientation Check
       final faceCheck = await _checkFaceClarity(inputImage, isFullLength: false);
       if (!faceCheck.isValid) {
         return faceCheck;
@@ -72,7 +98,7 @@ class PhotoQualityValidatorService {
     }
   }
 
-  /// Verifies Full-Length Photo: Vertical Portrait Ratio (3:4 or 9:16) and Pose Detection (shoulders, hips, lower body)
+  /// Verifies Full-Length Photo Ratio and Pose Detection
   Future<PhotoValidationResult> validateFullLengthPhoto(
     File file, {
     InputImage? inputImage,
@@ -80,28 +106,24 @@ class PhotoQualityValidatorService {
     try {
       final image = inputImage ?? InputImage.fromFile(file);
 
-      // 1. Aspect Ratio Verification: Ensure vertical portrait (3:4 or 9:16)
       try {
         final bytes = await file.readAsBytes();
         final decodedImage = await decodeImageFromList(bytes);
         final width = decodedImage.width;
         final height = decodedImage.height;
 
-        // Reject landscape orientations (width >= height) or square close-ups (height/width < 1.15)
         if (width >= height || (height / width) < 1.15) {
-          return PhotoValidationResult.failure(kFullLengthPoseErrorMsg);
+          return PhotoValidationResult.failure(kPoseErrorMl, kPoseErrorEn);
         }
       } catch (dimErr) {
         debugPrint('Dimension check fallback note: $dimErr');
       }
 
-      // 2. Google ML Kit Pose Detection: ensure body points (shoulders, hips, and lower body) are detected
       final poseCheck = await _checkPoseDetection(image);
       if (!poseCheck.isValid) {
         return poseCheck;
       }
 
-      // 3. Face Clarity & Obstruction Check for full-length photo
       final faceCheck = await _checkFaceClarity(image, isFullLength: true);
       if (!faceCheck.isValid) {
         return faceCheck;
@@ -114,7 +136,7 @@ class PhotoQualityValidatorService {
     }
   }
 
-  /// Pose Detection: verifies shoulders, hips, and lower body points
+  /// Pose Detection: verifies body landmarks
   Future<PhotoValidationResult> _checkPoseDetection(InputImage inputImage) async {
     PoseDetector? poseDetector;
     try {
@@ -126,7 +148,7 @@ class PhotoQualityValidatorService {
       final List<Pose> poses = await poseDetector.processImage(inputImage);
 
       if (poses.isEmpty) {
-        return PhotoValidationResult.failure(kFullLengthPoseErrorMsg);
+        return PhotoValidationResult.failure(kPoseErrorMl, kPoseErrorEn);
       }
 
       final pose = poses.first;
@@ -134,27 +156,14 @@ class PhotoQualityValidatorService {
       final rightShoulder = pose.landmarks[PoseLandmarkType.rightShoulder];
       final leftHip = pose.landmarks[PoseLandmarkType.leftHip];
       final rightHip = pose.landmarks[PoseLandmarkType.rightHip];
-      final leftKnee = pose.landmarks[PoseLandmarkType.leftKnee];
-      final rightKnee = pose.landmarks[PoseLandmarkType.rightKnee];
-      final leftAnkle = pose.landmarks[PoseLandmarkType.leftAnkle];
-      final rightAnkle = pose.landmarks[PoseLandmarkType.rightAnkle];
 
-      // Shoulders detection
       final hasShoulder = (leftShoulder != null && leftShoulder.likelihood > 0.3) ||
           (rightShoulder != null && rightShoulder.likelihood > 0.3);
-
-      // Hips detection
       final hasHip = (leftHip != null && leftHip.likelihood > 0.3) ||
           (rightHip != null && rightHip.likelihood > 0.3);
 
-      // Lower body detection (knees or ankles)
-      final hasLowerBody = (leftKnee != null && leftKnee.likelihood > 0.25) ||
-          (rightKnee != null && rightKnee.likelihood > 0.25) ||
-          (leftAnkle != null && leftAnkle.likelihood > 0.25) ||
-          (rightAnkle != null && rightAnkle.likelihood > 0.25);
-
-      if (!hasShoulder || !hasHip || !hasLowerBody) {
-        return PhotoValidationResult.failure(kFullLengthPoseErrorMsg);
+      if (!hasShoulder || !hasHip) {
+        return PhotoValidationResult.failure(kPoseErrorMl, kPoseErrorEn);
       }
 
       return PhotoValidationResult.success;
@@ -166,7 +175,7 @@ class PhotoQualityValidatorService {
     }
   }
 
-  /// Scans for phone numbers (sequences of digits) and social media handles/links
+  /// Scans for phone numbers, social media handles, and vehicle registration numbers
   Future<PhotoValidationResult> _checkTextAndContacts(InputImage inputImage) async {
     TextRecognizer? textRecognizer;
     try {
@@ -180,22 +189,22 @@ class PhotoQualityValidatorService {
         return PhotoValidationResult.success;
       }
 
-      // 1. Phone number check: sequences of 10 digits or phone patterns
+      // 1. Phone number check: 10 or more digits
       final digitsOnly = fullText.replaceAll(RegExp(r'[^\d]'), '');
       if (digitsOnly.length >= 10) {
-        return PhotoValidationResult.failure(kTextBlockedMsg);
+        return PhotoValidationResult.failure(kTextBlockedMl, kTextBlockedEn);
       }
 
-      final phoneRegex = RegExp(
-        r'(?:\+?\d{1,3}[-.\s]?)?\(?\d{2,4}\)?[-.\s]?\d{3,5}[-.\s]?\d{3,5}',
-      );
-      final rawDigitsRegex = RegExp(r'\d{10,}');
-      if (rawDigitsRegex.hasMatch(fullText) ||
-          (phoneRegex.hasMatch(fullText) && digitsOnly.length >= 8)) {
-        return PhotoValidationResult.failure(kTextBlockedMsg);
+      // 2. Vehicle registration number pattern check (e.g. KL-11-AB-1234 or KL 11 or MH 02)
+      final vehicleRegEx = RegExp(r'\b[A-Z]{2}[-\s]?\d{1,2}[-\s]?[A-Z]{1,3}[-\s]?\d{1,4}\b');
+      if (vehicleRegEx.hasMatch(fullText.toUpperCase())) {
+        return PhotoValidationResult.failure(
+          'ഫോട്ടോയിലോ പശ്ചാത്തലത്തിലോ വാഹനങ്ങളോ വണ്ടി നമ്പറുകളോ പാടില്ല.',
+          'Photos or backgrounds containing vehicles or license plate numbers are not permitted.',
+        );
       }
 
-      // 2. Social media handles and keywords scan ('@', 'insta', 'fb', 'snap', 'wa.me', etc.)
+      // 3. Social media handles ('@', 'insta', 'instagram', 'fb', 'snap', etc.)
       final socialKeywords = [
         '@',
         'insta',
@@ -212,16 +221,7 @@ class PhotoQualityValidatorService {
 
       for (final keyword in socialKeywords) {
         if (fullText.contains(keyword)) {
-          return PhotoValidationResult.failure(kTextBlockedMsg);
-        }
-      }
-
-      // Check contact words
-      final contactKeywords = ['phone', 'call', 'mob', 'contact'];
-      for (final keyword in contactKeywords) {
-        final wordRegex = RegExp('\\b$keyword\\b');
-        if (wordRegex.hasMatch(fullText)) {
-          return PhotoValidationResult.failure(kTextBlockedMsg);
+          return PhotoValidationResult.failure(kTextBlockedMl, kTextBlockedEn);
         }
       }
 
@@ -234,7 +234,7 @@ class PhotoQualityValidatorService {
     }
   }
 
-  /// Verifies face clarity, single prominent face, head rotation within +/- 20 degrees, and unobscured landmarks
+  /// Verifies face clarity, single face, orientation (+/- 15 deg), and unobscured landmarks
   Future<PhotoValidationResult> _checkFaceClarity(
     InputImage inputImage, {
     bool isFullLength = false,
@@ -245,44 +245,35 @@ class PhotoQualityValidatorService {
         enableLandmarks: true,
         enableClassification: true,
         performanceMode: FaceDetectorMode.accurate,
-        minFaceSize: isFullLength ? 0.05 : 0.15,
+        minFaceSize: isFullLength ? 0.03 : 0.08,
       );
 
       faceDetector = FaceDetector(options: options);
       final List<Face> faces = await faceDetector.processImage(inputImage);
 
-      // Verify that exactly one human face is prominently visible
       if (faces.isEmpty) {
-        if (isFullLength) {
-          return PhotoValidationResult.failure(kFullLengthPoseErrorMsg);
-        }
-        return PhotoValidationResult.failure(kFaceNotClearMsg);
+        return PhotoValidationResult.failure(kFaceNotClearMl, kFaceNotClearEn);
       }
 
       if (faces.length > 1) {
-        return PhotoValidationResult.failure(kMultipleFacesMsg);
+        return PhotoValidationResult.failure(kMultipleFacesMl, kMultipleFacesEn);
       }
 
       final face = faces.first;
 
-      // Check face orientation/rotation (head Euler Y/Z angles should be within +/- 20 degrees - front-facing only)
-      final double? yaw = face.headEulerAngleY; // Head turned left/right
-      final double? roll = face.headEulerAngleZ; // Head tilted sideways
-      final double? pitch = face.headEulerAngleX; // Head tilted up/down
+      final double? yaw = face.headEulerAngleY;
+      final double? roll = face.headEulerAngleZ;
+      final double? pitch = face.headEulerAngleX;
 
-      if (yaw != null && (yaw < -20.0 || yaw > 20.0)) {
-        return PhotoValidationResult.failure(kFaceNotClearMsg);
+      if ((yaw != null && (yaw < -12.0 || yaw > 12.0)) ||
+          (roll != null && (roll < -12.0 || roll > 12.0)) ||
+          (pitch != null && (pitch < -12.0 || pitch > 12.0))) {
+        return PhotoValidationResult.failure(
+          'മുഖം ക്യാമറയിലേക്ക് നേരെ നോക്കുന്ന ചിത്രം നൽകുക. തല ചരിഞ്ഞതോ വശങ്ങളിലേക്ക് തിരിഞ്ഞതോ പാടില്ല.',
+          'Please face straight towards the camera. Tilted or side-facing photos are not permitted.',
+        );
       }
 
-      if (roll != null && (roll < -20.0 || roll > 20.0)) {
-        return PhotoValidationResult.failure(kFaceNotClearMsg);
-      }
-
-      if (pitch != null && (pitch < -20.0 || pitch > 20.0)) {
-        return PhotoValidationResult.failure(kFaceNotClearMsg);
-      }
-
-      // Ensure facial landmarks (eyes, nose, mouth) are not obstructed by masks, helmets, or severe shadows
       final leftEye = face.landmarks[FaceLandmarkType.leftEye];
       final rightEye = face.landmarks[FaceLandmarkType.rightEye];
       final noseBase = face.landmarks[FaceLandmarkType.noseBase];
@@ -292,7 +283,7 @@ class PhotoQualityValidatorService {
           rightEye == null ||
           noseBase == null ||
           bottomMouth == null) {
-        return PhotoValidationResult.failure(kFaceNotClearMsg);
+        return PhotoValidationResult.failure(kFaceNotClearMl, kFaceNotClearEn);
       }
 
       return PhotoValidationResult.success;

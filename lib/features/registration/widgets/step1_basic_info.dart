@@ -13,6 +13,10 @@ import 'package:kurichiyar_matrimony/core/models/models.dart';
 import 'package:pinput/pinput.dart';
 import 'registration_qr_scanner_screen.dart';
 import 'package:kurichiyar_matrimony/core/utils/email_helper.dart';
+import 'package:kurichiyar_matrimony/core/services/email_otp_dispatcher.dart';
+import 'package:kurichiyar_matrimony/core/services/canonical_email_routing_helper.dart';
+import '../services/registration_localizer.dart';
+import 'email_otp_selection_card.dart';
 
 class Step1BasicInfo extends StatefulWidget {
   final GlobalKey<FormState> formKey;
@@ -149,7 +153,7 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
 
   /// OTP ജനറേറ്റ് ചെയ്ത് ഇമെയിലിലേക്ക് അയക്കുന്നു
   void _generateCustomOtp(String email) async {
-    final cleanEmail = email.trim();
+    final cleanEmail = email.trim().toLowerCase();
     if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -157,6 +161,16 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
           backgroundColor: Colors.red,
         ),
       );
+      return;
+    }
+
+    final dest = await CanonicalEmailRoutingHelper.handleEmailAuthenticated(
+      context: context,
+      rawEmail: cleanEmail,
+      shouldNavigateOnUnregistered: false,
+    );
+
+    if (dest != CanonicalRouteDestination.unregistered) {
       return;
     }
 
@@ -172,29 +186,11 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
       }
     });
 
-    try {
-      await FirebaseFirestore.instance.collection('mail').add({
-        'to': [cleanEmail],
-        'message': {
-          'subject': 'Kurichya Matrimony - Registration Verification OTP',
-          'text': 'നിങ്ങളുടെ രജിസ്ട്രേഷൻ പൂർത്തിയാക്കാനുള്ള ഒ.ടി.പി കോഡ് ഇതാണ്: $otp',
-          'html': '<p>നിങ്ങളുടെ രജിസ്ട്രേഷൻ പൂർത്തിയാക്കാനുള്ള ഒ.ടി.പി കോഡ് ഇതാണ്: <b>$otp</b></p>',
-        },
-      });
-      debugPrint("OTP Email dispatched to mail collection for: $cleanEmail with OTP: $otp");
-    } catch (e) {
-      debugPrint("Error queuing registration OTP email: $e");
-    }
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text("ഒടിപി $cleanEmail ലേക്ക് അയച്ചിരിക്കുന്നു: $otp (ടെസ്റ്റിംഗ് കോഡ്)"),
-        backgroundColor: Colors.green,
-        duration: const Duration(seconds: 4),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
+    await EmailOtpDispatcher.dispatchOtp(
+      context: context,
+      email: cleanEmail,
+      otp: otp,
+      subject: 'Kurichya Matrimony - Registration Verification OTP',
     );
   }
 
@@ -206,14 +202,27 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
         final GoogleAuthProvider googleProvider = GoogleAuthProvider();
         googleProvider.addScope('email');
         googleProvider.addScope('profile');
+        googleProvider.setCustomParameters({'prompt': 'select_account'});
         try {
           final cred = await FirebaseAuth.instance.signInWithPopup(googleProvider);
           if (cred.user != null) {
             if (widget.nameController.text.trim().isEmpty && cred.user!.displayName != null) {
               widget.nameController.text = cred.user!.displayName!;
             }
-            if (cred.user!.email != null) {
-              _generateCustomOtp(cred.user!.email!);
+            if (cred.user!.email != null && cred.user!.email!.isNotEmpty) {
+              final selEmail = cred.user!.email!.trim().toLowerCase();
+              widget.emailController.text = selEmail;
+              
+              final dest = await CanonicalEmailRoutingHelper.handleEmailAuthenticated(
+                context: context,
+                rawEmail: selEmail,
+                firebaseUser: cred.user,
+                shouldNavigateOnUnregistered: false,
+              );
+              
+              if (dest == CanonicalRouteDestination.unregistered && mounted) {
+                _generateCustomOtp(selEmail);
+              }
             }
           }
           return;
@@ -226,13 +235,25 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
         }
       }
 
+      try { await _googleSignIn.signOut(); } catch (_) {}
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
       if (googleUser != null) {
         if (widget.nameController.text.trim().isEmpty &&
             googleUser.displayName != null) {
           widget.nameController.text = googleUser.displayName!;
         }
-        _generateCustomOtp(googleUser.email);
+        final selEmail = googleUser.email.trim().toLowerCase();
+        widget.emailController.text = selEmail;
+
+        final dest = await CanonicalEmailRoutingHelper.handleEmailAuthenticated(
+          context: context,
+          rawEmail: selEmail,
+          shouldNavigateOnUnregistered: false,
+        );
+
+        if (dest == CanonicalRouteDestination.unregistered && mounted) {
+          _generateCustomOtp(selEmail);
+        }
       }
     } catch (e) {
       final str = e.toString().toLowerCase();
@@ -245,13 +266,17 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
         return;
       }
       debugPrint("Google Sign-In Error: $e");
-      final testEmail = widget.emailController.text.trim().isNotEmpty
-          ? widget.emailController.text.trim()
-          : "user.sample@gmail.com";
-      if (widget.nameController.text.trim().isEmpty) {
-        widget.nameController.text = "Google User";
+      final userTypedEmail = widget.emailController.text.trim().toLowerCase();
+      if (userTypedEmail.isNotEmpty && userTypedEmail.contains('@')) {
+        _generateCustomOtp(userTypedEmail);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("ദയവായി നിങ്ങളുടെ ഇമെയിൽ വിലാസം ടൈപ്പ് ചെയ്തു നൽകുക."),
+            backgroundColor: Colors.orange,
+          ),
+        );
       }
-      _generateCustomOtp(testEmail);
     } finally {
       if (mounted) setState(() => _isLoadingGoogle = false);
     }
@@ -348,9 +373,9 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
             // 2. Father's Name
             TextFormField(
               controller: widget.fatherNameController,
-              decoration: const InputDecoration(
-                labelText: "Father's Name",
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: RegistrationLocalizer.fatherName(context),
+                border: const OutlineInputBorder(),
               ),
               validator: (v) {
                 if (widget.isFatherDeceased) return null;
@@ -368,7 +393,7 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                     if (val != null) widget.onFatherDeceasedChanged(val);
                   },
                 ),
-                const Text('Late (Deceased)'),
+                Text(RegistrationLocalizer.deceasedLate(context)),
               ],
             ),
             const SizedBox(height: 8),
@@ -376,9 +401,9 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
             // 3. Mother's Name
             TextFormField(
               controller: widget.motherNameController,
-              decoration: const InputDecoration(
-                labelText: "Mother's Name",
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                labelText: RegistrationLocalizer.motherName(context),
+                border: const OutlineInputBorder(),
               ),
               validator: (v) {
                 if (widget.isMotherDeceased) return null;
@@ -396,160 +421,33 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                     if (val != null) widget.onMotherDeceasedChanged(val);
                   },
                 ),
-                const Text('Late (Deceased)'),
+                Text(RegistrationLocalizer.deceasedLate(context)),
               ],
             ),
             const SizedBox(height: 8),
 
-            // 4. Email Address & QR scan
+            // 4. Locked Email Address Field (Populated via Google Sign-In / QR)
             TextFormField(
               controller: widget.emailController,
-              keyboardType: TextInputType.emailAddress,
-              readOnly: _isQrScanPopulated,
-              enableInteractiveSelection: !_isQrScanPopulated,
+              readOnly: true,
+              enableInteractiveSelection: false,
               decoration: InputDecoration(
-                labelText: '${AppLocalizations.of(context)!.emailAddress} (ഐച്ഛികം / Optional)',
-                hintText: 'name@example.com',
+                labelText: RegistrationLocalizer.emailLabel(context),
+                hintText: RegistrationLocalizer.chooseViaGoogleHint(context),
                 border: const OutlineInputBorder(),
-                filled: _isQrScanPopulated,
-                fillColor: _isQrScanPopulated ? Colors.green.shade50 : null,
-                suffixIcon: _isQrScanPopulated
-                    ? const Padding(
-                        padding: EdgeInsets.all(12.0),
-                        child: Icon(Icons.lock, color: Colors.green),
-                      )
-                    : IconButton(
-                        icon: const Icon(
-                          Icons.qr_code_scanner_rounded,
-                          color: Color(0xFF0A1128),
-                        ),
-                        tooltip: 'Scan QR Code for Email & Password',
-                        onPressed: () async {
-                          final result = await Navigator.push<String>(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  const RegistrationQrScannerScreen(),
-                            ),
-                          );
-                          if (result != null && result.isNotEmpty) {
-                            try {
-                              final data = jsonDecode(result);
-                              if (data is Map) {
-                                final emailVal =
-                                    (data['e'] ?? data['email'] ?? '')
-                                        .toString()
-                                        .trim();
-                                final passVal =
-                                    (data['p'] ?? data['password'] ?? '')
-                                        .toString()
-                                        .trim();
-                                final confirmPassVal =
-                                    (data['cp'] ??
-                                            data['confirm_password'] ??
-                                            data['confirmPassword'] ??
-                                            passVal)
-                                        .toString()
-                                        .trim();
-
-                                if (emailVal.isNotEmpty) {
-                                  widget.emailController.text = emailVal;
-                                }
-                                if (passVal.isNotEmpty) {
-                                  widget.passwordController.text = passVal;
-                                }
-                                if (confirmPassVal.isNotEmpty) {
-                                  widget.confirmPasswordController.text =
-                                      confirmPassVal;
-                                }
-                              }
-                            } catch (e) {
-                              if (result.contains(',')) {
-                                final parts = result.split(',');
-                                if (parts.isNotEmpty) {
-                                  widget.emailController.text = parts[0].trim();
-                                }
-                                if (parts.length > 1) {
-                                  widget.passwordController.text = parts[1]
-                                      .trim();
-                                }
-                                if (parts.length > 2) {
-                                  widget.confirmPasswordController.text =
-                                      parts[2].trim();
-                                } else if (parts.length > 1) {
-                                  widget.confirmPasswordController.text =
-                                      parts[1].trim();
-                                }
-                              } else {
-                                widget.emailController.text = result.trim();
-                              }
-                            }
-
-                            setState(() {
-                              _isQrScanPopulated = true;
-                            });
-
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'QR credentials scanned successfully!',
-                                  ),
-                                  backgroundColor: Colors.green,
-                                ),
-                              );
-                            }
-                          }
-                        },
-                      ),
+                filled: true,
+                fillColor: Colors.grey.shade100,
+                prefixIcon: const Icon(Icons.mark_email_read_outlined, color: Color(0xFF000080)),
+                suffixIcon: widget.emailController.text.trim().isNotEmpty
+                    ? const Icon(Icons.lock_outline, color: Colors.grey)
+                    : null,
               ),
               validator: (v) {
                 final trimmed = v?.trim() ?? '';
-                if (trimmed.isEmpty) {
-                  return null; // Optional: user may keep blank
-                }
-                if (isSyntheticEmail(trimmed)) {
-                  return null;
-                }
-                if (!RegExp(
-                  r"^[a-zA-Z0-9.a-zA-Z0-9.!#$%&'*+-/=?^_`{|}~]+@[a-zA-Z0-9]+\.[a-zA-Z]+",
-                ).hasMatch(trimmed)) {
+                if (trimmed.isEmpty) return null;
+                if (isSyntheticEmail(trimmed)) return null;
+                if (!RegExp(r"^[a-zA-Z0-9.a-zA-Z0-9.!#$%&'*+-/=?^_`{|}~]+@[a-zA-Z0-9]+\.[a-zA-Z]+").hasMatch(trimmed)) {
                   return AppLocalizations.of(context)!.enterAValidEmailAddress;
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // 5. Password & Confirm Password
-            _PasswordInputField(
-              controller: widget.passwordController,
-              labelText: AppLocalizations.of(context)!.password,
-              readOnly: _isQrScanPopulated,
-              hideVisibilityToggle: _isQrScanPopulated,
-              onChanged: (_) => setState(() {}),
-              validator: (v) =>
-                  v == null || v.trim().isEmpty || v.trim().length < 6
-                      ? AppLocalizations.of(
-                          context,
-                        )!.passwordMustBeAtLeast6Characters
-                      : null,
-            ),
-            const SizedBox(height: 16),
-            _PasswordInputField(
-              controller: widget.confirmPasswordController,
-              labelText: AppLocalizations.of(context)!.confirmPassword,
-              readOnly: _isQrScanPopulated,
-              hideVisibilityToggle: _isQrScanPopulated,
-              onChanged: (_) => setState(() {}),
-              validator: (v) {
-                if (v == null || v.trim().isEmpty) {
-                  return AppLocalizations.of(
-                    context,
-                  )!.confirmPasswordIsRequired;
-                }
-                if (v.trim() != widget.passwordController.text.trim()) {
-                  return AppLocalizations.of(context)!.passwordsDoNotMatch;
                 }
                 return null;
               },
@@ -566,7 +464,7 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                 LengthLimitingTextInputFormatter(10),
               ],
               decoration: InputDecoration(
-                labelText: 'മൊബൈൽ നമ്പർ (കമ്മ്യൂണിക്കേഷൻ ആവശ്യങ്ങൾക്ക് മാത്രം)',
+                labelText: RegistrationLocalizer.mobilePhone(context),
                 border: const OutlineInputBorder(),
                 prefixIcon: const Icon(Icons.phone_android_outlined),
                 prefixText: '+91 ',
@@ -576,7 +474,7 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                   color: Colors.black87,
                 ),
                 counterText: '',
-                helperText: '10 അക്ക മൊബൈൽ നമ്പർ (ഈ നമ്പറിലേക്ക് SMS OTP വരില്ല)',
+                helperText: RegistrationLocalizer.mobilePhoneHelper(context),
                 suffixIcon: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -718,19 +616,28 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                           widget.onSimCarrierChanged(selectedSim['carrier']!);
                           try {
                             final name = widget.nameController.text.trim();
-                            await FirebaseFirestore.instance
-                                .collection('incomplete_registrations')
-                                .doc(clean10)
-                                .set({
-                                  'full_name': name.isNotEmpty
-                                      ? name
-                                      : 'Anonymous',
-                                  'phone_number': clean10,
-                                  'verification_status': 'Pending',
-                                  'updated_at': FieldValue.serverTimestamp(),
-                                  'created_at': FieldValue.serverTimestamp(),
-                                }, SetOptions(merge: true));
-                            widget.onLeadCapture(clean10);
+                            final rawEmail = widget.emailController.text.trim().toLowerCase();
+                            if (name.length >= 2) {
+                              final leadKey = rawEmail.isNotEmpty
+                                  ? 'lead_${rawEmail.replaceAll(RegExp(r'[^a-z0-9._-]'), '_')}'
+                                  : 'lead_${DateTime.now().millisecondsSinceEpoch}';
+                              await FirebaseFirestore.instance
+                                  .collection('incomplete_registrations')
+                                  .doc(leadKey)
+                                  .set({
+                                    'full_name': name,
+                                    'name': name,
+                                    'email': rawEmail,
+                                    'phone_number': clean10,
+                                    'is_draft': true,
+                                    'is_submitted': false,
+                                    'registration_status': 'draft',
+                                    'verification_status': 'draft',
+                                    'updated_at': FieldValue.serverTimestamp(),
+                                    'created_at': FieldValue.serverTimestamp(),
+                                  }, SetOptions(merge: true));
+                              widget.onLeadCapture(leadKey);
+                            }
                           } catch (e) {
                             debugPrint('Lead capture error: $e');
                           }
@@ -791,192 +698,29 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                   ],
                 ),
               )
-            else ...[
-              if (!_isEmailOtpSent) ...[
-                OutlinedButton.icon(
-                  onPressed: _isLoadingGoogle ? null : _handleContinueWithGoogle,
-                  icon: _isLoadingGoogle
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.account_circle,
-                          color: Color(0xFF0A1128), size: 24),
-                  label: const Text(
-                    "Continue with Google (ഇമെയിൽ OTP അയക്കുക)",
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-                    foregroundColor: const Color(0xFF0A1128),
-                    backgroundColor: Colors.white,
-                    side: const BorderSide(
-                      color: Color(0xFF0A1128),
-                      width: 1.3,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-                if (widget.emailController.text.trim().isNotEmpty &&
-                    !isSyntheticEmail(widget.emailController.text.trim())) ...[
-                  const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => _generateCustomOtp(widget.emailController.text.trim()),
-                      icon: const Icon(Icons.mail_outline, size: 18),
-                      label: Text(
-                        'ഈ ഇമെയിലിലേക്ക് (${widget.emailController.text.trim()}) ഒടിപി അയക്കുക',
-                        style: const TextStyle(
-                          color: Color(0xFF0A1128),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-
-              if (_isEmailOtpSent) ...[
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF0FDF4),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFBBF7D0)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.mark_email_read_outlined,
-                              color: Color(0xFF16A34A), size: 22),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              "OTP അയച്ചു: $_authenticatedEmail",
-                              style: const TextStyle(
-                                color: Color(0xFF15803D),
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13.5,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      const Text(
-                        "ഈ ഇമെയിലിലേക്ക് ലഭിച്ച 5 അക്കവും 1 ഇംഗ്ലീഷ് അക്ഷരവുമുള്ള OTP നൽകുക (ഉദാ: 54921K):",
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: Color(0xFF166534),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-
-                // Pinput / OTP Box
-                Center(
-                  child: Pinput(
-                    length: 6,
-                    controller: widget.otpController,
-                    keyboardType: TextInputType.text,
-                    textCapitalization: TextCapitalization.characters,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9a-zA-Z]')),
-                    ],
-                    onCompleted: (pin) {
-                      _verifyCustomOtp();
-                    },
-                    defaultPinTheme: PinTheme(
-                      width: 48,
-                      height: 48,
-                      textStyle: const TextStyle(
-                        fontSize: 20,
-                        color: Color(0xFF0F172A),
-                        fontWeight: FontWeight.bold,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        border: Border.all(color: const Color(0xFFE2E8F0), width: 1.2),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    focusedPinTheme: PinTheme(
-                      width: 50,
-                      height: 50,
-                      textStyle: const TextStyle(
-                        fontSize: 22,
-                        color: Color(0xFF0F172A),
-                        fontWeight: FontWeight.bold,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        border: Border.all(color: const Color(0xFF0A1128), width: 2),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: _isVerifyingOtp ? null : _verifyCustomOtp,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0A1128),
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: _isVerifyingOtp
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text(
-                                "വെരിഫൈ ചെയ്യുക (Verify OTP)",
-                                style: TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    TextButton(
-                      onPressed: () {
-                        if (_authenticatedEmail != null) {
-                          _generateCustomOtp(_authenticatedEmail!);
-                        }
-                      },
-                      child: const Text("Resend"),
-                    ),
-                  ],
-                ),
-              ],
-            ],
+            else
+              EmailOtpSelectionCard(
+                emailController: widget.emailController,
+                otpController: widget.otpController,
+                isEmailOtpSent: _isEmailOtpSent,
+                isVerifyingOtp: _isVerifyingOtp,
+                isLoadingGoogle: _isLoadingGoogle,
+                authenticatedEmail: _authenticatedEmail,
+                onSendOtp: (selectedEmail) => _generateCustomOtp(selectedEmail),
+                onGoogleSignIn: _handleContinueWithGoogle,
+                onChangeEmail: () {
+                  setState(() {
+                    _isEmailOtpSent = false;
+                  });
+                },
+                onVerifyOtp: _verifyCustomOtp,
+              ),
 
             const SizedBox(height: 24),
 
             // 8. 3-Block Manual DOB input fields
             Text(
-              AppLocalizations.of(context)!.selectDob,
+              RegistrationLocalizer.dobHeader(context),
               style: const TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 16,

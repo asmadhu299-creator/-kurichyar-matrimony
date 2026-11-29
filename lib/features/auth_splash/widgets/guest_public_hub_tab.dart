@@ -11,6 +11,7 @@ import '../../../core/utils/mock_data.dart';
 import '../../../core/utils/photo_helper.dart';
 import '../../../core/widgets/watermarked_image.dart';
 import '../../../core/widgets/fullscreen_image_viewer.dart';
+import '../../../core/widgets/responsive_feed_photo_card.dart';
 import '../../../core/widgets/app_footer.dart';
 import '../../clan_feed/admin_custom_ad_widget.dart';
 import '../../clan_feed/audio_player_widget.dart';
@@ -18,6 +19,9 @@ import '../../../core/widgets/native_ad_card.dart';
 import '../../../core/widgets/logo_widget.dart';
 import '../../clan_feed/tharavadu_list.dart';
 import 'guest_auth_bottom_sheet.dart';
+import 'guest_profiles_fetcher.dart';
+import '../../../core/services/local_cache_service.dart';
+import '../../../core/services/profile_email_lookup_helper.dart';
 import '../../../core/services/registration_route_helper.dart';
 import '../../../core/widgets/universal_profile_card.dart';
 import '../../../core/services/personalized_feed_service.dart';
@@ -56,10 +60,8 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
   // Pagination states
   final ScrollController _scrollController = ScrollController();
   int _currentPage = 0;
-  final int _pageSize = 15;
   bool _hasMoreProfiles = true;
   bool _isFetchingMore = false;
-  DocumentSnapshot? _lastFirestoreDoc;
   StreamSubscription<QuerySnapshot>? _postsStreamSub;
   Stream<QuerySnapshot>? _memberPostsStream;
 
@@ -79,6 +81,68 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
     _fetchProfilesPage(refresh: true);
     _fetchClans();
     _subscribeToPublicTharavaduPosts();
+    _subscribeToGuestProfilesRealtime();
+  }
+
+  StreamSubscription<QuerySnapshot>? _guestProfilesSub;
+
+  void _subscribeToGuestProfilesRealtime() {
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        _guestProfilesSub?.cancel();
+        _guestProfilesSub = FirebaseFirestore.instance
+            .collection('kurichiyar_profiles')
+            .limit(50)
+            .snapshots()
+            .listen((snap) {
+          for (final change in snap.docChanges) {
+            final docId = change.doc.id;
+            final docData = change.doc.data() as Map<String, dynamic>?;
+            final cleanEmail = docData != null
+                ? ProfileEmailLookupHelper.normalizeEmail(docData['email']?.toString())
+                : '';
+
+            if (change.type == DocumentChangeType.removed ||
+                (docData != null && (ProfileEmailLookupHelper.isDeletedMap(docData) || docData['approval_status'] == 'deleted' || docData['status'] == 'deleted'))) {
+              if (mounted) {
+                setState(() {
+                  _previewProfiles.removeWhere((p) => p.id == docId || (cleanEmail.isNotEmpty && p.email == cleanEmail));
+                  _rawProfilesById.remove(docId);
+                });
+              }
+              MockData().removeProfile(docId);
+              LocalCacheService.instance.markProfileDeleted(docId);
+              if (cleanEmail.isNotEmpty) {
+                LocalCacheService.instance.markProfileDeleted(cleanEmail);
+              }
+            } else if (docData != null) {
+              final candProfile = UserProfile.fromMap(docData);
+              final isApproved = docData['approval_status'] == 'APPROVED' || docData['is_approved'] == true || docData['isApproved'] == true;
+              if (isApproved && !ProfileEmailLookupHelper.isDeletedMap(docData)) {
+                if (mounted) {
+                  setState(() {
+                    final idx = _previewProfiles.indexWhere((p) => p.id == docId || (cleanEmail.isNotEmpty && p.email == cleanEmail));
+                    if (idx != -1) {
+                      _previewProfiles[idx] = candProfile;
+                    } else {
+                      _previewProfiles.add(candProfile);
+                    }
+                    _rawProfilesById[docId] = docData;
+                  });
+                }
+              } else {
+                if (mounted) {
+                  setState(() {
+                    _previewProfiles.removeWhere((p) => p.id == docId || (cleanEmail.isNotEmpty && p.email == cleanEmail));
+                    _rawProfilesById.remove(docId);
+                  });
+                }
+              }
+            }
+          }
+        });
+      }
+    } catch (_) {}
   }
 
   void _subscribeToPublicTharavaduPosts() {
@@ -216,6 +280,7 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
   @override
   void dispose() {
     _postsStreamSub?.cancel();
+    _guestProfilesSub?.cancel();
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _searchController.dispose();
@@ -273,10 +338,15 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
       final prefs = await SharedPreferences.getInstance();
       final cachedStr = prefs.getString('cached_guest_profiles');
       if (cachedStr != null && cachedStr.isNotEmpty) {
+        final deletedIds = LocalCacheService.instance.getDeletedProfileIds();
         final List decoded = jsonDecode(cachedStr);
         final List<UserProfile> cached = decoded
             .map((m) => UserProfile.fromMap(m))
-            .where((p) => (p.isApproved || p.isCompleteAndDiscoverable) && p.hasMandatoryDetails)
+            .where((p) =>
+                !deletedIds.contains(p.id) &&
+                !p.isDeleted &&
+                (p.isApproved || p.isCompleteAndDiscoverable) &&
+                p.hasMandatoryDetails)
             .toList();
         if (cached.isNotEmpty && mounted) {
           setState(() {
@@ -298,7 +368,6 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
       WatermarkedImage.clearWebImageCache();
       setState(() {
         _currentPage = 0;
-        _lastFirestoreDoc = null;
         _hasMoreProfiles = true;
         _isLoadingProfiles = _previewProfiles.isEmpty && MockData().profiles.isEmpty;
       });
@@ -309,177 +378,20 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
     }
 
     try {
-      List<UserProfile> fetched = [];
-      int rawFetchedCount = 0;
-      final getOptions = refresh
-          ? const GetOptions(source: Source.server)
-          : const GetOptions(source: Source.serverAndCache);
+      final List<UserProfile> fetched = [];
+      final rawMaps = await GuestProfilesFetcher.fetchApprovedMaps(
+        refresh: refresh,
+        limit: 40,
+      );
 
-      try {
-        if (Firebase.apps.isNotEmpty) {
-          Query query = FirebaseFirestore.instance
-              .collection('kurichiyar_profiles')
-              .limit(_pageSize);
-
-          if (_lastFirestoreDoc != null) {
-            query = query.startAfterDocument(_lastFirestoreDoc!);
-          }
-
-          QuerySnapshot snap;
-          try {
-            snap = await query.get(getOptions);
-          } catch (_) {
-            snap = await query.get(const GetOptions(source: Source.cache));
-          }
-
-          rawFetchedCount = snap.docs.length;
-          if (snap.docs.isNotEmpty) {
-            _lastFirestoreDoc = snap.docs.last;
-          }
-
-          for (final doc in snap.docs) {
-            try {
-              final mapData = Map<String, dynamic>.from(doc.data() as Map);
-              mapData['id'] ??= doc.id;
-              final resolvedPhoto = getSafePhotoUrl(mapData);
-              if (resolvedPhoto.isNotEmpty) {
-                mapData['photo_url'] = resolvedPhoto;
-                mapData['photoUrl'] = resolvedPhoto;
-                mapData['imageUrl'] = resolvedPhoto;
-                mapData['image_url'] = resolvedPhoto;
-                mapData['profile_photo'] = resolvedPhoto;
-                mapData['profilePhoto'] = resolvedPhoto;
-                mapData['profile_photo_url'] = resolvedPhoto;
-                mapData['profilePhotoUrl'] = resolvedPhoto;
-              }
-              final resolvedBytes = getSafePhotoBytes(mapData);
-              if (resolvedBytes != null && resolvedBytes.isNotEmpty) {
-                mapData['imageBytes'] = resolvedBytes;
-                mapData['image_bytes'] = resolvedBytes;
-              }
-              _rawProfilesById[doc.id] = mapData;
-              _rawProfilesById[mapData['id'].toString()] = mapData;
-              if (_isApprovedRawMap(mapData)) {
-                fetched.add(UserProfile.fromMap(mapData));
-              }
-            } catch (_) {}
-          }
-        }
-      } catch (se) {
-        debugPrint('Error fetching guest profiles from Firestore: $se');
-      }
-
-      // 1. Fallback to Firestore profiles collection
-      if (fetched.isEmpty) {
+      for (final mapData in rawMaps) {
         try {
-          if (Firebase.apps.isNotEmpty) {
-            Query pQuery = FirebaseFirestore.instance
-                .collection('profiles')
-                .limit(_pageSize);
-
-            if (_lastFirestoreDoc != null) {
-              pQuery = pQuery.startAfterDocument(_lastFirestoreDoc!);
-            }
-
-            QuerySnapshot pSnap;
-            try {
-              pSnap = await pQuery.get(getOptions);
-            } catch (_) {
-              pSnap = await pQuery.get(const GetOptions(source: Source.cache));
-            }
-
-            if (pSnap.docs.isNotEmpty) {
-              _lastFirestoreDoc = pSnap.docs.last;
-              rawFetchedCount = pSnap.docs.length;
-              for (final doc in pSnap.docs) {
-                try {
-                  final data = Map<String, dynamic>.from(doc.data() as Map);
-                  data['id'] = data['id'] ?? doc.id;
-                  final resolvedPhoto = getSafePhotoUrl(data);
-                  if (resolvedPhoto.isNotEmpty) {
-                    data['photo_url'] = resolvedPhoto;
-                    data['photoUrl'] = resolvedPhoto;
-                    data['imageUrl'] = resolvedPhoto;
-                    data['image_url'] = resolvedPhoto;
-                    data['profile_photo'] = resolvedPhoto;
-                    data['profilePhoto'] = resolvedPhoto;
-                    data['profile_photo_url'] = resolvedPhoto;
-                    data['profilePhotoUrl'] = resolvedPhoto;
-                  }
-                  final resolvedBytes = getSafePhotoBytes(data);
-                  if (resolvedBytes != null && resolvedBytes.isNotEmpty) {
-                    data['imageBytes'] = resolvedBytes;
-                    data['image_bytes'] = resolvedBytes;
-                  }
-                  _rawProfilesById[doc.id] = data;
-                  _rawProfilesById[data['id'].toString()] = data;
-                  if (_isApprovedRawMap(data)) {
-                    fetched.add(UserProfile.fromMap(data));
-                  }
-                } catch (_) {}
-              }
-            }
+          final id = mapData['id'].toString();
+          _rawProfilesById[id] = mapData;
+          if (_isApprovedRawMap(mapData)) {
+            fetched.add(UserProfile.fromMap(mapData));
           }
-        } catch (pe) {
-          debugPrint('Firestore profiles fallback error in guest hub: $pe');
-        }
-      }
-
-      // 2. Fallback to Firestore users collection with startAfterDocument pagination
-      if (fetched.isEmpty) {
-        try {
-          if (Firebase.apps.isNotEmpty) {
-            Query firestoreQuery = FirebaseFirestore.instance
-                .collection('users')
-                .limit(_pageSize);
-
-            if (_lastFirestoreDoc != null) {
-              firestoreQuery =
-                  firestoreQuery.startAfterDocument(_lastFirestoreDoc!);
-            }
-
-            QuerySnapshot firestoreSnap;
-            try {
-              firestoreSnap = await firestoreQuery.get(getOptions);
-            } catch (_) {
-              firestoreSnap = await firestoreQuery.get(const GetOptions(source: Source.cache));
-            }
-
-            if (firestoreSnap.docs.isNotEmpty) {
-              _lastFirestoreDoc = firestoreSnap.docs.last;
-              rawFetchedCount = firestoreSnap.docs.length;
-              for (final doc in firestoreSnap.docs) {
-                try {
-                  final data = Map<String, dynamic>.from(doc.data() as Map);
-                  data['id'] = data['id'] ?? doc.id;
-                  final resolvedPhoto = getSafePhotoUrl(data);
-                  if (resolvedPhoto.isNotEmpty) {
-                    data['photo_url'] = resolvedPhoto;
-                    data['photoUrl'] = resolvedPhoto;
-                    data['imageUrl'] = resolvedPhoto;
-                    data['image_url'] = resolvedPhoto;
-                    data['profile_photo'] = resolvedPhoto;
-                    data['profilePhoto'] = resolvedPhoto;
-                    data['profile_photo_url'] = resolvedPhoto;
-                    data['profilePhotoUrl'] = resolvedPhoto;
-                  }
-                  final resolvedBytes = getSafePhotoBytes(data);
-                  if (resolvedBytes != null && resolvedBytes.isNotEmpty) {
-                    data['imageBytes'] = resolvedBytes;
-                    data['image_bytes'] = resolvedBytes;
-                  }
-                  _rawProfilesById[doc.id] = data;
-                  _rawProfilesById[data['id'].toString()] = data;
-                  if (_isApprovedRawMap(data)) {
-                    fetched.add(UserProfile.fromMap(data));
-                  }
-                } catch (_) {}
-              }
-            }
-          }
-        } catch (fe) {
-          debugPrint('Firestore fallback error in guest hub: $fe');
-        }
+        } catch (_) {}
       }
 
       // Strictly rely on Firestore profiles; do not fall back to mock profiles
@@ -495,13 +407,10 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
           }
           _isLoadingProfiles = false;
           _isFetchingMore = false;
-          _hasMoreProfiles = rawFetchedCount >= _pageSize;
-          if (_hasMoreProfiles) {
-            _currentPage++;
-          }
+          _hasMoreProfiles = false;
         });
 
-        // Disk caching: store the first batch in SharedPreferences
+        // Disk caching: store the live approved list (or clear when empty) in SharedPreferences
         if (refresh || _currentPage == 1) {
           final prefs = await SharedPreferences.getInstance();
           final listToCache = _previewProfiles
@@ -552,48 +461,7 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
   }
 
   void _showRegistrationBottomSheet(BuildContext context) async {
-    final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails();
-    if (!context.mounted) return;
-
-    if (regResult.category == RegisteredCategory.agent) {
-      if (regResult.status == 'rejected') {
-        Navigator.pushNamed(context, '/verification_pending');
-      } else {
-        Navigator.pushNamed(context, '/agent_dashboard');
-      }
-      return;
-    }
-    if (regResult.category == RegisteredCategory.familyTree || regResult.isKinshipOnly) {
-      if (regResult.status == 'rejected') {
-        Navigator.pushNamed(context, '/verification_pending');
-      } else {
-        Navigator.pushNamed(context, '/family_tree');
-      }
-      return;
-    }
-
-    final status = regResult.status;
-    if (status == 'pending' || status == 'rejected' || widget.isPendingApproval) {
-      Navigator.pushNamed(context, '/verification_pending');
-      return;
-    } else if (status == 'approved') {
-      Navigator.pushNamed(context, '/home');
-      return;
-    }
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (context) {
-        return const GuestAuthBottomSheet(
-          isSignUpMode: true,
-          isMalayalam: true,
-        );
-      },
-    );
+    await RegistrationRouteHelper.handleRegisterNavigation(context);
   }
 
   Widget _getClanAvatar(Clan? clan) {
@@ -625,6 +493,7 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
       rawProfileData: rawData,
       isGuest: true,
       isGrid: isGrid,
+      imageFit: BoxFit.cover,
       onRegisterLogin: () => _showRegistrationBottomSheet(context),
     );
   }
@@ -868,27 +737,13 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
               _buildPostContent(context, post),
               if (hasPostMedia) ...[
                 const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: GestureDetector(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => FullscreenImageViewer(
-                            imageUrls: postPhoto != null && postPhoto.isNotEmpty ? [postPhoto] : const [],
-                            imageBytes: postBytes,
-                          ),
-                        ),
-                      );
-                    },
-                    child: WatermarkedImage(
-                      imageUrl: postPhoto ?? '',
-                      imageBytes: postBytes,
-                      height: 220,
-                      placeholderIcon: Icons.photo_library_outlined,
-                    ),
-                  ),
+                ResponsiveFeedPhotoCard(
+                  imageUrl: postPhoto ?? '',
+                  imageBytes: postBytes,
+                  maxHeight: 380,
+                  minHeight: 200,
+                  fit: BoxFit.cover,
+                  alignment: Alignment.topCenter,
                 ),
               ],
               const SizedBox(height: 12),
@@ -1251,7 +1106,7 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
               ),
               const SizedBox(height: 10),
               SizedBox(
-                height: 200,
+                height: 220,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: postItems.length,
@@ -1288,25 +1143,13 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
                           children: [
                           Expanded(
                             child: hasMedia
-                                ? GestureDetector(
-                                    onTap: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => FullscreenImageViewer(
-                                            imageUrls: mediaUrl != null && mediaUrl.isNotEmpty ? [mediaUrl] : const [],
-                                            imageBytes: postBytes,
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                    child: WatermarkedImage(
-                                      imageUrl: mediaUrl ?? '',
-                                      imageBytes: postBytes,
-                                      fit: BoxFit.cover,
-                                      width: double.infinity,
-                                      placeholderIcon: Icons.photo_library_outlined,
-                                    ),
+                                ? ResponsiveFeedPhotoCard(
+                                    imageUrl: mediaUrl ?? '',
+                                    imageBytes: postBytes,
+                                    maxHeight: 160,
+                                    minHeight: 120,
+                                    fit: BoxFit.cover,
+                                    alignment: Alignment.topCenter,
                                   )
                                 : Container(
                                     color: const Color(0xFF000080).withValues(alpha: 0.08),

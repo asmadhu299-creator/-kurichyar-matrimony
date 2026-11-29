@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../core/services/digipin_service.dart';
+import '../../../core/services/post_office_location_resolver.dart';
 import 'safe_dropdown.dart';
 import '../../../core/models/models.dart';
+import '../services/registration_localizer.dart';
 import 'package:kurichiyar_matrimony/l10n/app_localizations.dart';
 
 class Step3ReligionCaste extends StatefulWidget {
@@ -163,11 +165,11 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Instruction Subtitle
-            const Padding(
-              padding: EdgeInsets.only(bottom: 12.0),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12.0),
               child: Text(
-                "നിങ്ങളുടെ നിലവിലെ സ്ഥലവിവരങ്ങളും താമസ സൗകര്യത്തെക്കുറിച്ചുള്ള താല്പര്യങ്ങളും താഴെ നൽകുക.",
-                style: TextStyle(
+                RegistrationLocalizer.step3Subtitle(context),
+                style: const TextStyle(
                   fontSize: 14,
                   color: Colors.black87,
                   fontStyle: FontStyle.italic,
@@ -192,10 +194,10 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    "ഘട്ടം 3: ലൊക്കേഷൻ & താമസ സൗകര്യങ്ങൾ",
-                    style: TextStyle(
+                    RegistrationLocalizer.step3Header(context),
+                    style: const TextStyle(
                       fontSize: 19,
                       fontWeight: FontWeight.w800,
                       color: Color(0xFF0F172A),
@@ -207,9 +209,9 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
             ),
             const SizedBox(height: 24),
 
-            const Text(
-              "സ്മാർട്ട് ലൊക്കേഷൻ (Smart Location)",
-              style: TextStyle(
+            Text(
+              RegistrationLocalizer.smartLocationHeader(context),
+              style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
                 color: Color(0xFF0F172A),
@@ -225,10 +227,9 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
               textCapitalization: TextCapitalization.characters,
               maxLength: 12,
               decoration: InputDecoration(
-                labelText: 'ഡിജിപിൻ (DIGIPIN - ഓപ്ഷണൽ)',
-                hintText: 'ഉദാ: 4MP-K6P-J5L3',
-                helperText:
-                    'വീട്ടിലിരുന്നാണ് രജിസ്റ്റർ ചെയ്യുന്നതെങ്കിൽ GPS ബട്ടൺ അമർത്തുക, അല്ലെങ്കിൽ വീടിന്റെ DIGIPIN നൽകുക',
+                labelText: RegistrationLocalizer.digipinLabel(context),
+                hintText: '4MP-K6P-J5L3',
+                helperText: RegistrationLocalizer.digipinHelper(context),
                 helperMaxLines: 2,
                 border: const OutlineInputBorder(),
                 filled: true,
@@ -254,7 +255,7 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
                           Icons.my_location_rounded,
                           color: Color(0xFF0A1128),
                         ),
-                        tooltip: 'നിലവിലെ GPS ലൊക്കേഷൻ എടുക്കുക',
+                        tooltip: RegistrationLocalizer.tr(context, ml: 'നിലവിലെ GPS ലൊക്കേഷൻ എടുക്കുക', en: 'Get Current GPS Location'),
                         onPressed: () => _autoFetchDigipin(showSnackBar: true),
                       ),
               ),
@@ -268,11 +269,11 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
             TextFormField(
               key: const ValueKey('PINCODE_FIELD'),
               controller: widget.pincodeController,
-              decoration: const InputDecoration(
-                labelText: 'പിൻകോഡ് (Pincode) *',
-                hintText: '6 അക്ക പിൻകോഡ് നൽകുക',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.pin_drop_outlined),
+              decoration: InputDecoration(
+                labelText: RegistrationLocalizer.pincodeLabel(context),
+                hintText: RegistrationLocalizer.pincodeHint(context),
+                border: const OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.pin_drop_outlined),
               ),
               keyboardType: TextInputType.number,
               maxLength: 6,
@@ -280,7 +281,7 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
               validator: (v) {
                 final trimmed = v?.trim() ?? '';
                 if (trimmed.isEmpty || trimmed.length != 6) {
-                  return 'ശരിയായ 6 അക്ക പിൻകോഡ് നൽകുക';
+                  return RegistrationLocalizer.pincodeHint(context);
                 }
                 return null;
               },
@@ -291,10 +292,10 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
             if (widget.postOffices.isNotEmpty)
               SafeDropdown<String>(
                 key: const ValueKey('POST_OFFICE'),
-                decoration: const InputDecoration(
-                  labelText: 'പോസ്റ്റ് ഓഫീസ് / പ്രദേശം *',
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.location_city_outlined),
+                decoration: InputDecoration(
+                  labelText: RegistrationLocalizer.postOfficeLabel(context),
+                  border: const OutlineInputBorder(),
+                  prefixIcon: const Icon(Icons.location_city_outlined),
                 ),
                 initialValue: widget.postOffice,
                 items: widget.postOffices
@@ -306,18 +307,28 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
                     )
                     .toList(),
                 onChanged: (val) {
-                  _postOfficeController.text = val ?? '';
+                  final po = val ?? '';
+                  _postOfficeController.text = po;
                   widget.onPostOfficeChanged(val);
+                  if (po.isNotEmpty) {
+                    final resolvedPanch = PostOfficeLocationResolver.resolvePanchayath(postOffice: po);
+                    if (resolvedPanch.isNotEmpty) {
+                      setState(() {
+                        _panchayathController.text = resolvedPanch;
+                      });
+                      widget.onPanchayathChanged?.call(resolvedPanch);
+                    }
+                  }
                 },
                 validator: (v) =>
-                    v == null || v.isEmpty ? 'പോസ്റ്റ് ഓഫീസ് തിരഞ്ഞെടുക്കുക' : null,
+                    v == null || v.isEmpty ? RegistrationLocalizer.tr(context, ml: 'പോസ്റ്റ് ഓഫീസ് തിരഞ്ഞെടുക്കുക', en: 'Select Post Office') : null,
               )
             else
-              const Padding(
-                padding: EdgeInsets.only(bottom: 8.0),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8.0),
                 child: Text(
-                  "പോസ്റ്റ് ഓഫീസ് വിവരങ്ങൾ വരാൻ 6 അക്ക പിൻകോഡ് നൽകുക",
-                  style: TextStyle(
+                  RegistrationLocalizer.tr(context, ml: 'പോസ്റ്റ് ഓഫീസ് വിവരങ്ങൾ വരാൻ 6 അക്ക പിൻകോഡ് നൽകുക', en: 'Enter 6-digit Pincode to load Post Offices'),
+                  style: const TextStyle(
                     color: Colors.grey,
                     fontStyle: FontStyle.italic,
                     fontSize: 13,
@@ -327,18 +338,65 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
 
             const SizedBox(height: 14),
 
-            // 4. Panchayath Field (Auto-filled / Editable)
-            TextFormField(
-              key: const ValueKey('PANCHAYATH_FIELD'),
-              controller: _panchayathController,
-              decoration: const InputDecoration(
-                labelText: 'പഞ്ചായത്ത് (Grama Panchayath)',
-                hintText: 'പഞ്ചായത്ത് നൽകുക',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.location_on_outlined),
-              ),
-              onChanged: (val) {
-                widget.onPanchayathChanged?.call(val.trim());
+            // 4. Grama Panchayath Selectable Dropdown / Picker with Custom Input Fallback
+            Builder(
+              builder: (context) {
+                final currentPo = _postOfficeController.text.trim();
+                final availablePanchayaths = PostOfficeLocationResolver.getAvailablePanchayaths(
+                  postOffice: currentPo,
+                  allPostOffices: widget.postOffices,
+                );
+
+                if (availablePanchayaths.isNotEmpty) {
+                  final currentVal = _panchayathController.text.trim();
+                  final initialPanch = availablePanchayaths.contains(currentVal)
+                      ? currentVal
+                      : availablePanchayaths.first;
+
+                  if (_panchayathController.text.trim().isEmpty) {
+                    _panchayathController.text = initialPanch;
+                    widget.onPanchayathChanged?.call(initialPanch);
+                  }
+
+                  return SafeDropdown<String>(
+                    key: ValueKey('PANCHAYATH_DROPDOWN_${widget.postOffices.length}_${currentPo}_${_panchayathController.text}'),
+                    decoration: InputDecoration(
+                      labelText: RegistrationLocalizer.panchayathLabel(context),
+                      border: const OutlineInputBorder(),
+                      prefixIcon: const Icon(Icons.location_on_outlined),
+                    ),
+                    initialValue: availablePanchayaths.contains(_panchayathController.text.trim())
+                        ? _panchayathController.text.trim()
+                        : availablePanchayaths.first,
+                    items: availablePanchayaths
+                        .map((p) => DropdownMenuItem(value: p, child: Text(p, overflow: TextOverflow.ellipsis)))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null && val.isNotEmpty) {
+                        setState(() {
+                          _panchayathController.text = val;
+                        });
+                        widget.onPanchayathChanged?.call(val);
+                      }
+                    },
+                    validator: (v) => v == null || v.isEmpty
+                        ? RegistrationLocalizer.tr(context, ml: 'ഗ്രാമപഞ്ചായത്ത് തിരഞ്ഞെടുക്കുക', en: 'Select Grama Panchayath')
+                        : null,
+                  );
+                }
+
+                return TextFormField(
+                  key: const ValueKey('PANCHAYATH_FIELD'),
+                  controller: _panchayathController,
+                  decoration: InputDecoration(
+                    labelText: RegistrationLocalizer.panchayathLabel(context),
+                    border: const OutlineInputBorder(),
+                    prefixIcon: const Icon(Icons.location_on_outlined),
+                  ),
+                  onChanged: (val) {
+                    widget.onPanchayathChanged?.call(val.trim());
+                  },
+                );
               },
             ),
             const SizedBox(height: 14),
@@ -347,10 +405,10 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
             TextFormField(
               key: const ValueKey('TALUK_FIELD'),
               controller: _talukController,
-              decoration: const InputDecoration(
-                labelText: 'താലൂക്ക് / സബ് ഡിസ്ട്രിക്റ്റ് (Taluk)',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.map_outlined),
+              decoration: InputDecoration(
+                labelText: RegistrationLocalizer.talukLabel(context),
+                border: const OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.map_outlined),
               ),
               onChanged: (val) {
                 widget.onTalukChanged?.call(val.trim());
@@ -362,10 +420,10 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
             TextFormField(
               key: const ValueKey('DISTRICT_FIELD'),
               controller: _districtController,
-              decoration: const InputDecoration(
-                labelText: 'ജില്ല (District)',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.holiday_village_outlined),
+              decoration: InputDecoration(
+                labelText: RegistrationLocalizer.districtLabel(context),
+                border: const OutlineInputBorder(),
+                prefixIcon: const Icon(Icons.holiday_village_outlined),
               ),
               onChanged: (val) {
                 widget.onDistrictChanged?.call(val.trim());
@@ -373,9 +431,9 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
             ),
 
             const SizedBox(height: 24),
-            const Text(
-              "താമസ സൗകര്യ മുൻഗണനകൾ (Living Preferences)",
-              style: TextStyle(
+            Text(
+              RegistrationLocalizer.livingPrefHeader(context),
+              style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
                 color: Colors.black87,
@@ -402,19 +460,19 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
                   DropdownMenuItem(
                     value: 'YES',
                     child: Text(
-                      AppLocalizations.of(context)!.residencePrefWifeHouse,
+                      RegistrationLocalizer.yes(context),
                     ),
                   ),
                   DropdownMenuItem(
                     value: 'NO',
                     child: Text(
-                      AppLocalizations.of(context)!.residencePrefOwnHouse,
+                      RegistrationLocalizer.no(context),
                     ),
                   ),
                   DropdownMenuItem(
                     value: 'DEPENDS',
                     child: Text(
-                      AppLocalizations.of(context)!.residencePrefFlexible,
+                      RegistrationLocalizer.tr(context, ml: 'ചർച്ച ചെയ്യാം', en: 'Open to Discuss'),
                     ),
                   ),
                 ],
@@ -426,13 +484,13 @@ class _Step3ReligionCasteState extends State<Step3ReligionCaste> {
             if (widget.gender == Gender.female)
               SafeDropdown<String>(
                 key: const ValueKey('FEMALE_LIVING_PREFERENCE'),
-                decoration: const InputDecoration(
-                  labelText: "ഭർത്താവിന്റെ വീട്ടിൽ താമസിക്കാൻ താല്പര്യമുണ്ടോ?",
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: RegistrationLocalizer.brideStayLabel(context),
+                  border: const OutlineInputBorder(),
                 ),
                 initialValue: widget.brideHusbandStayHome,
                 items: ['YES', 'NO', 'PREFER INDEPENDENT LIVING']
-                    .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                    .map((c) => DropdownMenuItem(value: c, child: Text(RegistrationLocalizer.getOptionLabel(c, context))))
                     .toList(),
                 onChanged: widget.onBrideStayChanged,
                 validator: (v) => v == null ? 'Required' : null,

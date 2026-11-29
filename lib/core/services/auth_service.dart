@@ -143,19 +143,35 @@ class AuthService {
         return userCredential;
       } on FirebaseAuthException catch (e) {
         debugPrint('[AuthService Web] FirebaseAuthException: ${e.code} - ${e.message}');
+        if (e.code == 'popup-blocked' ||
+            e.code == 'web-storage-unsupported' ||
+            e.code.contains('cross-origin') ||
+            e.code.contains('coop')) {
+          debugPrint('[AuthService Web] Popup blocked or COOP policy, falling back to signInWithRedirect...');
+          try {
+            await _auth.signInWithRedirect(googleProvider);
+          } catch (_) {}
+          return null;
+        }
         if (e.code == 'popup-closed-by-user' ||
             e.code == 'cancelled-popup-request') {
           debugPrint('[AuthService Web] Popup closed by user.');
           return null;
         }
-        if (e.code == 'popup-blocked' || e.code == 'web-storage-unsupported') {
-          debugPrint('[AuthService Web] Popup blocked, falling back to signInWithRedirect...');
-          await _auth.signInWithRedirect(googleProvider);
-          return null;
-        }
         rethrow;
       } catch (e) {
         final str = e.toString().toLowerCase();
+        if (str.contains('cross-origin') ||
+            str.contains('coop') ||
+            str.contains('window.closed') ||
+            str.contains('opener') ||
+            str.contains('popup_blocked')) {
+          debugPrint('[AuthService Web] COOP / Popup error caught. Falling back to signInWithRedirect: $e');
+          try {
+            await _auth.signInWithRedirect(googleProvider);
+          } catch (_) {}
+          return null;
+        }
         if (str.contains('popup_closed') ||
             str.contains('popup-closed') ||
             str.contains('canceled') ||

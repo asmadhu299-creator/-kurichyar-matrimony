@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'notification_match_helper.dart';
 import '../utils/mock_data.dart';
 
 class AppNotificationItem {
@@ -111,23 +112,12 @@ class NotificationCenterService extends ChangeNotifier {
   }
 
   void _processFirestoreDocs(List<QueryDocumentSnapshot<Map<String, dynamic>>> docs) {
-    final currentUserId = MockData().currentUser?.id ??
-        FirebaseAuth.instance.currentUser?.uid ??
-        '';
-
     final List<AppNotificationItem> list = [];
 
     for (final doc in docs) {
       final data = doc.data();
-      final targetUserId = (data['user_id'] ?? data['userId'] ?? '').toString();
-      final isBroadcast = data['is_broadcast'] == true ||
-          data['isBroadcast'] == true ||
-          data['target'] == 'all' ||
-          data['target'] == 'guest' ||
-          targetUserId.isEmpty;
-
-      // Filter: user specific OR global broadcast
-      if (isBroadcast || (currentUserId.isNotEmpty && targetUserId == currentUserId)) {
+      // Filter: user specific (UID or normalized email or target_ids) OR global broadcast
+      if (NotificationMatchHelper.matchesCurrentUser(data, allowBroadcast: true)) {
         final id = doc.id;
         final title = (data['title'] ?? 'അറിയിപ്പ്').toString();
         final body = (data['body'] ?? data['message'] ?? '').toString();

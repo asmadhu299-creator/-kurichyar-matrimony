@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/registration_theme.dart';
+import '../services/registration_localizer.dart';
+import 'registration_language_dialog.dart';
 import 'package:kurichiyar_matrimony/core/widgets/logo_widget.dart';
 import 'package:kurichiyar_matrimony/l10n/app_localizations.dart';
 
@@ -136,7 +138,11 @@ class RegistrationProgressHeader extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'Kurichiyar Matrimony • Official Registration',
+                        RegistrationLocalizer.tr(
+                          context,
+                          ml: 'കുറിച്ച്യർ മാട്രിമോണി • ഔദ്യോഗിക രജിസ്ട്രേഷൻ',
+                          en: 'Kurichiyar Matrimony • Official Registration',
+                        ),
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w500,
@@ -146,17 +152,17 @@ class RegistrationProgressHeader extends StatelessWidget {
                     ],
                   ),
                 ),
-                // Support / Help Button
+                // Language Switcher Button (Top Right Header Action)
                 IconButton.filledTonal(
-                  onPressed: onSupportTap,
-                  icon: const Icon(Icons.help_outline_rounded, size: 20),
+                  onPressed: () => RegistrationLanguageDialog.show(context),
+                  icon: const Icon(Icons.language_rounded, size: 20),
                   style: IconButton.styleFrom(
                     backgroundColor: const Color(0xFFF1F5F9),
                     foregroundColor: RegistrationTheme.primaryNavy,
                     padding: const EdgeInsets.all(8),
                     minimumSize: const Size(36, 36),
                   ),
-                  tooltip: 'Help / Support',
+                  tooltip: 'Language / ഭാഷ',
                 ),
               ],
             ),
@@ -195,7 +201,7 @@ class RegistrationProgressHeader extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        'STEP ${currentStep + 1} OF $totalSteps',
+                        RegistrationLocalizer.stepProgress(context, currentStep + 1, totalSteps),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 11,
@@ -214,7 +220,7 @@ class RegistrationProgressHeader extends StatelessWidget {
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    '$percentage% Done',
+                    RegistrationLocalizer.percentDone(context, percentage),
                     style: const TextStyle(
                       color: RegistrationTheme.primaryNavy,
                       fontSize: 11,

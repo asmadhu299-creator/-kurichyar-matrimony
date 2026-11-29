@@ -1,12 +1,17 @@
-import 'package:flutter/material.dart';
 import 'dart:async';
-import 'dart:math' as math;
-import '../../core/widgets/logo_widget.dart';
-import '../../core/widgets/auth_wrapper.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/predictive_cache_service.dart';
 import '../../core/services/status_service.dart';
+import '../../core/widgets/auth_wrapper.dart';
 import '../clan_feed/tharavadu_list.dart';
 import '../dashboard/dashboard_shell.dart';
+import 'guest_page.dart';
+import 'widgets/splash_footer.dart';
+import 'widgets/splash_logo_content.dart';
+import 'widgets/traditional_pattern_painter.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -22,42 +27,63 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    // 1. Kick off parallel data pre-fetching while splash screen animates
+    _checkFirstOpenAndNavigate();
+  }
+
+  Future<void> _checkFirstOpenAndNavigate() async {
     _preloadAppData();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final bool hasSeenInitialSplash = prefs.getBool('has_seen_initial_splash') ?? false;
 
-    // 2. Prewarm assets and caches as soon as context is ready
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        PredictiveCacheService.instance.prewarmApp(context);
+      if (hasSeenInitialSplash && mounted) {
+        _navigateImmediately();
+        return;
       }
-    });
 
-    // 3. Start Logo Animation
+      await prefs.setBool('has_seen_initial_splash', true);
+    } catch (_) {}
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) PredictiveCacheService.instance.prewarmApp(context);
+    });
     Timer(const Duration(milliseconds: 100), () {
       if (mounted) setState(() => _isLogoAnimate = true);
     });
-
-    // 4. Start Text Animation after 500ms delay
     Timer(const Duration(milliseconds: 600), () {
       if (mounted) setState(() => _isTextAnimate = true);
     });
+    Timer(const Duration(milliseconds: 2600), _navigateFromSplash);
+  }
 
-    // 5. Seamlessly transition to the main profile card interface after splash animation completes
-    Timer(const Duration(milliseconds: 2600), () {
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          PageRouteBuilder(
-            pageBuilder: (context, animation, secondaryAnimation) =>
-                const AuthWrapper(child: DashboardShell()),
-            transitionsBuilder:
-                (context, animation, secondaryAnimation, child) {
-                  return FadeTransition(opacity: animation, child: child);
-                },
-            transitionDuration: const Duration(milliseconds: 800),
-          ),
-        );
-      }
-    });
+  void _navigateImmediately() {
+    if (!mounted) return;
+    final bool hasAuthUser = Firebase.apps.isNotEmpty &&
+        FirebaseAuth.instance.currentUser != null;
+    final Widget destination = hasAuthUser
+        ? const AuthWrapper(child: DashboardShell())
+        : const GuestScreen();
+
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => destination),
+    );
+  }
+
+  void _navigateFromSplash() {
+    if (!mounted) return;
+    final bool hasAuthUser = Firebase.apps.isNotEmpty &&
+        FirebaseAuth.instance.currentUser != null;
+    final Widget destination = hasAuthUser
+        ? const AuthWrapper(child: DashboardShell())
+        : const GuestScreen();
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        pageBuilder: (_, _, _) => destination,
+        transitionsBuilder: (_, anim, _, child) =>
+            FadeTransition(opacity: anim, child: child),
+        transitionDuration: const Duration(milliseconds: 600),
+      ),
+    );
   }
 
   void _preloadAppData() {
@@ -75,7 +101,6 @@ class _SplashScreenState extends State<SplashScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // 1. Rich Gradient Background (Dark Royal Blue to Deep Midnight Blue)
           Container(
             decoration: const BoxDecoration(
               gradient: LinearGradient(
@@ -85,167 +110,19 @@ class _SplashScreenState extends State<SplashScreen> {
               ),
             ),
           ),
-
-          // Subtle Traditional Watermark Pattern
           Positioned.fill(
             child: Opacity(
               opacity: 0.03,
               child: CustomPaint(painter: TraditionalPatternPainter()),
             ),
           ),
-
-          // Main Content
-          Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // 2. Animated Logo with 3D Flip and Scale
-                TweenAnimationBuilder<double>(
-                  tween: Tween<double>(
-                    begin: 0.0,
-                    end: _isLogoAnimate ? 1.0 : 0.0,
-                  ),
-                  duration: const Duration(milliseconds: 1800),
-                  curve: Curves.easeOutBack,
-                  builder: (context, value, child) {
-                    return Transform(
-                      alignment: Alignment.center,
-                      transform: Matrix4.identity()
-                        ..setEntry(3, 2, 0.0015) // Perspective
-                        ..rotateY((1 - value) * math.pi * 2) // Spinning flip
-                        ..scaleByDouble(value, value, value, 1.0), // Scale up
-                      child: child,
-                    );
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(22),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(
-                            0xFFFFD700,
-                          ).withValues(alpha: 0.25),
-                          blurRadius: 50,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                    ),
-                    child: const LogoWidget(width: 95, height: 95),
-                  ),
-                ),
-                const SizedBox(height: 45),
-
-                // 3. Elegant Text Appearance with Gold/White Palette
-                AnimatedOpacity(
-                  duration: const Duration(milliseconds: 1200),
-                  opacity: _isTextAnimate ? 1 : 0,
-                  curve: Curves.easeIn,
-                  child: Column(
-                    children: [
-                      ShaderMask(
-                        shaderCallback: (bounds) => const LinearGradient(
-                          colors: [
-                            Color(0xFFFBF5B7),
-                            Color(0xFFD4AF37),
-                            Color(0xFFFFD700),
-                            Color(0xFFD4AF37),
-                          ],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ).createShader(bounds),
-                        child: const Text(
-                          'KURICHIYAR MATRIMONY',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 26,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 4.5,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        'Preserving Heritage, Connecting Souls',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          fontSize: 15,
-                          fontWeight: FontWeight.w300,
-                          letterSpacing: 1.2,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          SplashLogoContent(
+            isLogoAnimate: _isLogoAnimate,
+            isTextAnimate: _isTextAnimate,
           ),
-
-          // 4. Circular Loading Indicator and Transition Footer
-          Positioned(
-            bottom: 70,
-            left: 0,
-            right: 0,
-            child: AnimatedOpacity(
-              duration: const Duration(milliseconds: 1500),
-              opacity: _isTextAnimate ? 1 : 0,
-              child: Column(
-                children: [
-                  const SizedBox(
-                    width: 28,
-                    height: 28,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.5,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        Color(0xFFD4AF37),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'TRUSTED COMMUNITY NETWORK',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.35),
-                      fontSize: 11,
-                      fontWeight: FontWeight.w400,
-                      letterSpacing: 2.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          SplashFooter(isTextAnimate: _isTextAnimate),
         ],
       ),
     );
   }
-}
-
-class TraditionalPatternPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.4;
-
-    const double spacing = 75.0;
-    for (double x = 0; x < size.width + spacing; x += spacing) {
-      for (double y = 0; y < size.height + spacing; y += spacing) {
-        final center = Offset(x, y);
-        final path = Path()
-          ..moveTo(center.dx, center.dy - 12)
-          ..lineTo(center.dx + 12, center.dy)
-          ..lineTo(center.dx, center.dy + 12)
-          ..lineTo(center.dx - 12, center.dy)
-          ..close();
-        canvas.drawPath(path, paint);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

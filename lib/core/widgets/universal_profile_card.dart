@@ -22,7 +22,8 @@ import 'clan_display_widget.dart';
 /// 2. Image Section (Top):
 ///    - ClipRRect(borderRadius: BorderRadius.vertical(top: Radius.circular(20)))
 ///    - AspectRatio: 3 / 4 (or 4 / 5)
-///    - WatermarkedImage / Image.network with fit: BoxFit.cover and alignment: Alignment.topCenter
+///    - WatermarkedImage / Image.network with fit: BoxFit.cover and alignment: Alignment(0.0, -0.85)
+///      so the image fills the full container width without side gaps while keeping faces intact
 ///    - Subtle dark top gradient overlay to make top action badges clearly legible without obscuring faces
 ///    - Customizable topLeadingBadge and topTrailingBadge (or default lock badge if isGuest: true)
 ///    - Interactive guest-friendly Heart / Favorite button overlay (❤️)
@@ -50,6 +51,7 @@ class UniversalProfileCard extends StatelessWidget {
   final Color backgroundColor;
   final bool showLikeOverlay;
   final bool showDefaultActionRow;
+  final BoxFit imageFit;
 
   const UniversalProfileCard({
     super.key,
@@ -58,6 +60,7 @@ class UniversalProfileCard extends StatelessWidget {
     this.isGuest = false,
     this.isGrid = false,
     this.aspectRatio = 3 / 4,
+    this.imageFit = BoxFit.cover,
     this.margin = const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
     this.topLeadingBadge,
     this.topTrailingBadge,
@@ -71,23 +74,23 @@ class UniversalProfileCard extends StatelessWidget {
     this.showLikeOverlay = true,
     this.showDefaultActionRow = true,
   }) : assert(
-          profile != null || rawProfileData != null,
-          'Either profile or rawProfileData must be provided',
-        );
+  profile != null || rawProfileData != null,
+  'Either profile or rawProfileData must be provided',
+  );
 
   bool get _isVipUser =>
       isVip ??
-      profile?.isVip ??
-      rawProfileData?['is_vip'] == true ||
-      rawProfileData?['is_vip']?.toString().toLowerCase() == 'true';
+          profile?.isVip ??
+          rawProfileData?['is_vip'] == true ||
+              rawProfileData?['is_vip']?.toString().toLowerCase() == 'true';
 
   String get _profileId {
     if (profile != null && profile!.id.isNotEmpty) return profile!.id;
     return (rawProfileData?['id'] ??
-            rawProfileData?['profile_id'] ??
-            rawProfileData?['user_id'] ??
-            rawProfileData?['uuid'] ??
-            '')
+        rawProfileData?['profile_id'] ??
+        rawProfileData?['user_id'] ??
+        rawProfileData?['uuid'] ??
+        '')
         .toString();
   }
 
@@ -134,8 +137,8 @@ class UniversalProfileCard extends StatelessWidget {
   }
 
   String get _age {
-    final candidateAge = profile?.age.toString() ??
-        rawProfileData?['age']?.toString();
+    final candidateAge =
+        profile?.age.toString() ?? rawProfileData?['age']?.toString();
 
     if (candidateAge != null &&
         candidateAge.trim().isNotEmpty &&
@@ -219,9 +222,9 @@ class UniversalProfileCard extends StatelessWidget {
     }
     return int.tryParse(
       rawProfileData?['clan_id']?.toString() ??
-      rawProfileData?['clanId']?.toString() ??
-      rawProfileData?['mother_clan_id']?.toString() ??
-      '',
+          rawProfileData?['clanId']?.toString() ??
+          rawProfileData?['mother_clan_id']?.toString() ??
+          '',
     );
   }
 
@@ -277,14 +280,15 @@ class UniversalProfileCard extends StatelessWidget {
   }
 
   String? get _location {
-    String? loc = (profile?.region.isNotEmpty == true ? profile?.region : null) ??
-        profile?.familyDetails.prefDistrict ??
-        rawProfileData?['district']?.toString() ??
-        rawProfileData?['native_district']?.toString() ??
-        rawProfileData?['location']?.toString() ??
-        rawProfileData?['region']?.toString() ??
-        rawProfileData?['native_place']?.toString() ??
-        rawProfileData?['place']?.toString();
+    String? loc =
+        (profile?.region.isNotEmpty == true ? profile?.region : null) ??
+            profile?.familyDetails.prefDistrict ??
+            rawProfileData?['district']?.toString() ??
+            rawProfileData?['native_district']?.toString() ??
+            rawProfileData?['location']?.toString() ??
+            rawProfileData?['region']?.toString() ??
+            rawProfileData?['native_place']?.toString() ??
+            rawProfileData?['place']?.toString();
 
     if (loc != null &&
         loc.trim().isNotEmpty &&
@@ -296,11 +300,6 @@ class UniversalProfileCard extends StatelessWidget {
   }
 
   String get _photoUrl {
-    final fromProfile = getSafePhotoUrl(
-      profile,
-      rawProfileData: rawProfileData ?? profile?.rawProfileData,
-    );
-    if (fromProfile.isNotEmpty) return fromProfile;
     if (rawProfileData != null) {
       final fromRaw = getSafePhotoUrl(rawProfileData);
       if (fromRaw.isNotEmpty) return fromRaw;
@@ -309,18 +308,12 @@ class UniversalProfileCard extends StatelessWidget {
       final fromProfRaw = getSafePhotoUrl(profile!.rawProfileData);
       if (fromProfRaw.isNotEmpty) return fromProfRaw;
     }
+    final fromProfile = getSafePhotoUrl(profile);
+    if (fromProfile.isNotEmpty) return fromProfile;
     return '';
   }
 
   Uint8List? get _photoBytes {
-    if (profile?.imageBytes != null && profile!.imageBytes!.isNotEmpty) {
-      return profile!.imageBytes;
-    }
-    final bytes = getSafePhotoBytes(
-      profile,
-      rawProfileData: rawProfileData ?? profile?.rawProfileData,
-    );
-    if (bytes != null && bytes.isNotEmpty) return bytes;
     if (rawProfileData != null) {
       final rawBytes = getSafePhotoBytes(rawProfileData);
       if (rawBytes != null && rawBytes.isNotEmpty) return rawBytes;
@@ -329,8 +322,19 @@ class UniversalProfileCard extends StatelessWidget {
       final profRawBytes = getSafePhotoBytes(profile!.rawProfileData);
       if (profRawBytes != null && profRawBytes.isNotEmpty) return profRawBytes;
     }
+    if (profile?.imageBytes != null && profile!.imageBytes!.isNotEmpty) {
+      return profile!.imageBytes;
+    }
+    final bytes = getSafePhotoBytes(profile);
+    if (bytes != null && bytes.isNotEmpty) return bytes;
     return null;
   }
+
+  /// Ensures the image fills the full card width and is strictly centered inside the container.
+  BoxFit get _effectiveFit =>
+      imageFit == BoxFit.contain ? BoxFit.cover : imageFit;
+
+  Alignment get _effectiveAlignment => Alignment.center;
 
   void _handleTap(BuildContext context) {
     if (onTap != null) {
@@ -393,7 +397,7 @@ class UniversalProfileCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   next
-                      ? '$_name താല്പര്യങ്ങളിൽ ചേർത്തു (Saved to Favorites ❤️)'
+                      ? '$_name താല്പര്യങ്ങളിൽ ചേർത്തു'
                       : '$_name താല്പര്യങ്ങളിൽ നിന്ന് ഒഴിവാക്കി',
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
@@ -402,7 +406,8 @@ class UniversalProfileCard extends StatelessWidget {
           ),
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
-          backgroundColor: next ? const Color(0xFFD81B60) : Colors.grey.shade800,
+          backgroundColor:
+          next ? const Color(0xFFD81B60) : Colors.grey.shade800,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -426,12 +431,18 @@ class UniversalProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (kDebugMode && (_name.toLowerCase().contains('maya') || _profileId.toLowerCase().contains('maya'))) {
+    if (kDebugMode &&
+        (_name.toLowerCase().contains('maya') ||
+            _profileId.toLowerCase().contains('maya'))) {
       final raw = rawProfileData ?? profile?.rawProfileData;
       debugPrint('=== [UniversalProfileCard DEBUG: MAYA] ===');
       debugPrint('Profile "$_name" (id: $_profileId):');
-      debugPrint('  _photoUrl: ${_photoUrl.isNotEmpty ? (_photoUrl.length > 80 ? "${_photoUrl.substring(0, 80)}... (len=${_photoUrl.length})" : _photoUrl) : "<EMPTY>"}');
-      debugPrint('  _photoBytes: ${_photoBytes != null ? "<len=${_photoBytes!.length}>" : null}');
+      debugPrint(
+        '  _photoUrl: ${_photoUrl.isNotEmpty ? (_photoUrl.length > 80 ? "${_photoUrl.substring(0, 80)}... (len=${_photoUrl.length})" : _photoUrl) : "<EMPTY>"}',
+      );
+      debugPrint(
+        '  _photoBytes: ${_photoBytes != null ? "<len=${_photoBytes!.length}>" : null}',
+      );
       debugPrint('  raw keys: ${raw?.keys.toList()}');
       debugPrint('=========================================');
     }
@@ -464,74 +475,81 @@ class UniversalProfileCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Top Image Section
+              // Top Image Section (Full-width cover + face-safe top alignment)
               ClipRRect(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                child: AspectRatio(
-                  aspectRatio: aspectRatio,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Photo
-                      WatermarkedImage(
-                        imageUrl: _photoUrl,
-                        imageBytes: _photoBytes,
-                        fit: BoxFit.cover,
-                        alignment: Alignment.topCenter,
-                        constraints: const BoxConstraints.expand(),
-                      ),
+                borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(20)),
+                child: Container(
+                  width: double.infinity,
+                  color: const Color(0xFF0F172A),
+                  child: AspectRatio(
+                    aspectRatio: aspectRatio,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        // Full-width Photo
+                        Positioned.fill(
+                          child: WatermarkedImage(
+                            imageUrl: _photoUrl,
+                            imageBytes: _photoBytes,
+                            fit: _effectiveFit,
+                            alignment: _effectiveAlignment,
+                            constraints: const BoxConstraints.expand(),
+                          ),
+                        ),
 
-                      // Subtle Dark Gradient Overlay at Top
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: 90,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.black.withValues(alpha: 0.65),
-                                Colors.black.withValues(alpha: 0.3),
-                                Colors.transparent,
-                              ],
+                        // Subtle Dark Gradient Overlay at Top
+                        Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: 90,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.black.withValues(alpha: 0.65),
+                                  Colors.black.withValues(alpha: 0.3),
+                                  Colors.transparent,
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
 
-                      // Top Leading Badge (e.g., Caste, Verification)
-                      if (topLeadingBadge != null)
-                        Positioned(
-                          top: 14,
-                          left: 14,
-                          child: topLeadingBadge!,
-                        ),
+                        // Top Leading Badge (e.g., Caste, Verification)
+                        if (topLeadingBadge != null)
+                          Positioned(
+                            top: 14,
+                            left: 14,
+                            child: topLeadingBadge!,
+                          ),
 
-                      // Top Trailing Badge (e.g., Match score, Tier badge, or Lock badge)
-                      if (topTrailingBadge != null)
-                        Positioned(
-                          top: 14,
-                          right: 14,
-                          child: topTrailingBadge!,
-                        )
-                      else if (isGuest)
-                        Positioned(
-                          top: 14,
-                          right: 14,
-                          child: _buildLockBadge(),
-                        ),
+                        // Top Trailing Badge (e.g., Match score, Tier badge, or Lock badge)
+                        if (topTrailingBadge != null)
+                          Positioned(
+                            top: 14,
+                            right: 14,
+                            child: topTrailingBadge!,
+                          )
+                        else if (isGuest)
+                          Positioned(
+                            top: 14,
+                            right: 14,
+                            child: _buildLockBadge(),
+                          ),
 
-                      // Heart overlay on bottom-right of photo
-                      if (showLikeOverlay && _profileId.isNotEmpty)
-                        Positioned(
-                          bottom: 12,
-                          right: 12,
-                          child: _buildFloatingHeartButton(context),
-                        ),
-                    ],
+                        // Heart overlay on bottom-right of photo
+                        if (showLikeOverlay && _profileId.isNotEmpty)
+                          Positioned(
+                            bottom: 12,
+                            right: 12,
+                            child: _buildFloatingHeartButton(context),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -567,7 +585,10 @@ class UniversalProfileCard extends StatelessWidget {
                               ),
                               const SizedBox(width: 8),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
                                 decoration: BoxDecoration(
                                   color: Colors.amber.shade100,
                                   borderRadius: BorderRadius.circular(10),
@@ -604,7 +625,7 @@ class UniversalProfileCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
 
-                    // Tharavadu & Sub-name with ClanDisplayWidget & Moiety badge
+                    // Tharavadu with ClanDisplayWidget & Moiety badge
                     Wrap(
                       crossAxisAlignment: WrapCrossAlignment.center,
                       spacing: 8,
@@ -615,43 +636,14 @@ class UniversalProfileCard extends StatelessWidget {
                           clanName: _mainTharavad,
                           subName: _subName,
                           showMoietyBadge: true,
-                          fallbackText: _clanOrTharavadu ?? 'രേഖപ്പെടുത്തിയിട്ടില്ല',
+                          fallbackText:
+                          _clanOrTharavadu ?? 'രേഖപ്പെടുത്തിയിട്ടില്ല',
                           style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             color: Color(0xFF000080),
                           ),
                         ),
-                        if (_subName != null && _subName!.isNotEmpty)
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF000080).withValues(alpha: 0.08),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0xFF000080).withValues(alpha: 0.25),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.account_tree_outlined,
-                                  size: 12,
-                                  color: Color(0xFF000080),
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  'ശാഖ: $_subName',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF000080),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
                       ],
                     ),
 
@@ -732,74 +724,87 @@ class UniversalProfileCard extends StatelessWidget {
             children: [
               Expanded(
                 child: ClipRRect(
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      WatermarkedImage(
-                        imageUrl: _photoUrl,
-                        imageBytes: _photoBytes,
-                        fit: BoxFit.cover,
-                        alignment: Alignment.topCenter,
-                        constraints: const BoxConstraints.expand(),
-                      ),
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: 60,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.black.withValues(alpha: 0.6),
-                                Colors.transparent,
-                              ],
-                            ),
+                  borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(20)),
+                  child: Container(
+                    width: double.infinity,
+                    color: const Color(0xFF0F172A),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Positioned.fill(
+                          child: WatermarkedImage(
+                            imageUrl: _photoUrl,
+                            imageBytes: _photoBytes,
+                            fit: _effectiveFit,
+                            alignment: _effectiveAlignment,
+                            constraints: const BoxConstraints.expand(),
                           ),
                         ),
-                      ),
-                      if (topLeadingBadge != null)
                         Positioned(
-                          top: 8,
-                          left: 8,
-                          child: topLeadingBadge!,
-                        ),
-                      if (topTrailingBadge != null)
-                        Positioned(
-                          top: 8,
-                          right: 8,
-                          child: topTrailingBadge!,
-                        )
-                      else if (isGuest)
-                        Positioned(
-                          top: 8,
-                          right: 8,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          height: 60,
+                          child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.6),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.3),
-                                width: 0.8,
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.black.withValues(alpha: 0.6),
+                                  Colors.transparent,
+                                ],
                               ),
                             ),
-                            child: const Text('🔒', style: TextStyle(fontSize: 11)),
                           ),
                         ),
-                      if (showLikeOverlay && _profileId.isNotEmpty)
-                        Positioned(
-                          bottom: 8,
-                          right: 8,
-                          child: _buildFloatingHeartButton(context, isCompact: true),
-                        ),
-                    ],
+                        if (topLeadingBadge != null)
+                          Positioned(
+                            top: 8,
+                            left: 8,
+                            child: topLeadingBadge!,
+                          ),
+                        if (topTrailingBadge != null)
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: topTrailingBadge!,
+                          )
+                        else if (isGuest)
+                          Positioned(
+                            top: 8,
+                            right: 8,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.6),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.3),
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: const Text(
+                                '🔒',
+                                style: TextStyle(fontSize: 11),
+                              ),
+                            ),
+                          ),
+                        if (showLikeOverlay && _profileId.isNotEmpty)
+                          Positioned(
+                            bottom: 8,
+                            right: 8,
+                            child: _buildFloatingHeartButton(
+                              context,
+                              isCompact: true,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -828,26 +833,14 @@ class UniversalProfileCard extends StatelessWidget {
                       clanName: _mainTharavad,
                       subName: _subName,
                       showMoietyBadge: true,
-                      fallbackText: _clanOrTharavadu ?? 'രേഖപ്പെടുത്തിയിട്ടില്ല',
+                      fallbackText:
+                      _clanOrTharavadu ?? 'രേഖപ്പെടുത്തിയിട്ടില്ല',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
                         color: Color(0xFF000080),
                       ),
                     ),
-                    if (_subName != null && _subName!.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        'ശാഖ: $_subName',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF000080),
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
                     if (actionFooter != null) ...[
                       const SizedBox(height: 8),
                       actionFooter!,
@@ -865,7 +858,10 @@ class UniversalProfileCard extends StatelessWidget {
     );
   }
 
-  Widget _buildFloatingHeartButton(BuildContext context, {bool isCompact = false}) {
+  Widget _buildFloatingHeartButton(
+      BuildContext context, {
+        bool isCompact = false,
+      }) {
     return ListenableBuilder(
       listenable: GuestFavoritesService.instance,
       builder: (context, _) {
@@ -913,13 +909,14 @@ class UniversalProfileCard extends StatelessWidget {
         final isLiked = GuestFavoritesService.instance.isFavorite(_profileId);
         return Row(
           children: [
-            // Like Button with active toggle state
+            // Like Button with active toggle state (spans full row width)
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: () => _handleFavoriteToggle(context),
                 icon: Icon(
                   isLiked ? Icons.favorite : Icons.favorite_border,
-                  color: isLiked ? const Color(0xFFD81B60) : Colors.grey.shade700,
+                  color:
+                  isLiked ? const Color(0xFFD81B60) : Colors.grey.shade700,
                   size: 18,
                 ),
                 label: Text(
@@ -927,7 +924,9 @@ class UniversalProfileCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.bold,
-                    color: isLiked ? const Color(0xFFD81B60) : Colors.grey.shade800,
+                    color: isLiked
+                        ? const Color(0xFFD81B60)
+                        : Colors.grey.shade800,
                   ),
                 ),
                 style: OutlinedButton.styleFrom(
@@ -935,7 +934,8 @@ class UniversalProfileCard extends StatelessWidget {
                       ? const Color(0xFFD81B60).withValues(alpha: 0.08)
                       : Colors.transparent,
                   side: BorderSide(
-                    color: isLiked ? const Color(0xFFD81B60) : Colors.grey.shade300,
+                    color:
+                    isLiked ? const Color(0xFFD81B60) : Colors.grey.shade300,
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   shape: RoundedRectangleBorder(
@@ -943,21 +943,6 @@ class UniversalProfileCard extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-
-            // Optional Share Button
-            IconButton.outlined(
-              onPressed: _handleShare,
-              icon: const Icon(Icons.share_outlined, size: 18),
-              color: const Color(0xFF1E3A8A),
-              style: IconButton.styleFrom(
-                side: BorderSide(color: Colors.grey.shade300),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              tooltip: 'പ്രൊഫൈൽ പങ്കിടുക (Share)',
             ),
           ],
         );
@@ -978,14 +963,19 @@ class UniversalProfileCard extends StatelessWidget {
                 onTap: () => _handleFavoriteToggle(context),
                 borderRadius: BorderRadius.circular(8),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 6),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 5,
+                    horizontal: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: isLiked
                         ? const Color(0xFFD81B60).withValues(alpha: 0.08)
                         : Colors.black.withValues(alpha: 0.04),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
-                      color: isLiked ? const Color(0xFFD81B60) : Colors.transparent,
+                      color: isLiked
+                          ? const Color(0xFFD81B60)
+                          : Colors.transparent,
                       width: 0.8,
                     ),
                   ),
@@ -994,7 +984,9 @@ class UniversalProfileCard extends StatelessWidget {
                     children: [
                       Icon(
                         isLiked ? Icons.favorite : Icons.favorite_border,
-                        color: isLiked ? const Color(0xFFD81B60) : Colors.grey.shade700,
+                        color: isLiked
+                            ? const Color(0xFFD81B60)
+                            : Colors.grey.shade700,
                         size: 14,
                       ),
                       const SizedBox(width: 4),
@@ -1003,28 +995,13 @@ class UniversalProfileCard extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: isLiked ? const Color(0xFFD81B60) : Colors.grey.shade800,
+                          color: isLiked
+                              ? const Color(0xFFD81B60)
+                              : Colors.grey.shade800,
                         ),
                       ),
                     ],
                   ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            InkWell(
-              onTap: _handleShare,
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                padding: const EdgeInsets.all(5),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.04),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  Icons.share_outlined,
-                  size: 14,
-                  color: Color(0xFF1E3A8A),
                 ),
               ),
             ),

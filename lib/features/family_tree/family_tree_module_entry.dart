@@ -5,10 +5,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/registration_route_helper.dart';
+import '../../core/services/feature_toggle_service.dart';
 import '../../core/widgets/matrimony_loading_screen.dart';
-import 'family_tree_constants.dart'; // Core constants and utility helpers
+import 'family_tree_constants.dart';
 import 'family_registration_screen.dart';
 import 'realtime_family_tree_screen.dart';
+import 'family_tree_disabled_view.dart';
 
 // ==========================================
 // 1. എൻട്രി പോയിന്റ് (MAIN GATEWAY SCREEN)
@@ -31,6 +33,10 @@ class _FamilyTreeModuleEntryState extends State<FamilyTreeModuleEntry> {
   @override
   void initState() {
     super.initState();
+    if (!FeatureToggleService.instance.isFamilyTreeEnabled) {
+      _isChecking = false;
+      return;
+    }
     try {
       _checkRegistrationStatus();
       _listenToAuthChanges();
@@ -222,6 +228,12 @@ class _FamilyTreeModuleEntryState extends State<FamilyTreeModuleEntry> {
 
   @override
   Widget build(BuildContext context) {
+    if (!FeatureToggleService.instance.isFamilyTreeEnabled) {
+      return FamilyTreeDisabledView(
+        showBackButton: !widget.hideAppBar,
+      );
+    }
+
     // 1. Initial Checking State - കസ്റ്റം ആനിമേഷൻ ലോഡർ
     if (_isChecking) {
       return const MatrimonyLoadingScreen(

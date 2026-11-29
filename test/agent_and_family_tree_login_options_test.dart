@@ -74,8 +74,8 @@ void main() {
       // 6. Verify Login view is now displayed
       expect(find.text('കുടുംബമാല ലോഗിൻ'), findsWidgets);
       expect(find.byType(FamilyTreeLoginView), findsOneWidget);
-      expect(find.text('📱 ഫോൺ നമ്പർ (Phone)'), findsOneWidget);
-      expect(find.text('✉️ ഇമെയിൽ (Email)'), findsOneWidget);
+      expect(find.text('✉️ ഇമെയിൽ ഒടിപി (Email OTP)'), findsOneWidget);
+      expect(find.text('🔑 പാസ്‌വേഡ് (Password)'), findsOneWidget);
 
       // 7. Tap Register button inside login view to switch back
       final registerBackBtn = find.text('കുടുംബമാല രജിസ്ട്രേഷൻ (Register Now)');

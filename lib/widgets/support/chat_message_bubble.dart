@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/enums.dart';
 import '../../core/widgets/chat_status_ticks.dart';
 import '../../core/widgets/person_profile_avatar.dart';
+import 'chat_message_media.dart';
 import 'tharavadu_cards_deck_widget.dart';
 
 /// Professional, ticketing-grade chat message bubble widget.
@@ -185,14 +186,16 @@ class ChatMessageBubble extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                       ],
-                      Text(
-                        text,
-                        style: TextStyle(
-                          color: isMe ? Colors.white : Colors.black87,
-                          fontSize: 14,
-                          height: 1.35,
+                      ChatMessageMedia(message: message),
+                      if (text.trim().isNotEmpty)
+                        Text(
+                          text,
+                          style: TextStyle(
+                            color: isMe ? Colors.white : Colors.black87,
+                            fontSize: 14,
+                            height: 1.35,
+                          ),
                         ),
-                      ),
                       if (!isMe &&
                           onLiveAdminCallTap != null &&
                           _shouldShowCallAdminButton(text)) ...[

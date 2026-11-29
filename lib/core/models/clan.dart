@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'enums.dart';
 
 class Clan {
@@ -302,6 +303,11 @@ class Clan {
 
   /// Formatted display label: delegates to displayName.
   String get displayLabel => displayName;
+
+  /// Returns authoritative Malayalam display label for Tharavadu names.
+  String getLabelForLocale([BuildContext? context]) {
+    return displayLabel;
+  }
 
   /// English-only display label for fallback/search indexing.
   String get displayLabelEn => nameEn.isNotEmpty ? nameEn.trim() : name;

@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import '../utils/mock_data.dart';
+import 'admin_profile_delete_coordinator.dart';
 import 'local_cache_service.dart';
 
 class ProfileDeletionService {
@@ -37,16 +38,15 @@ class ProfileDeletionService {
       debugPrint('[ProfileDeletionService] Local memory eviction warning: $e');
     }
 
-    // 2. Cascade delete from all Firestore profile collections
+    // 2. Cascade delete from all Firestore collections, email mappings, & caches
     try {
-      final batch = _firestore.batch();
-      batch.delete(_firestore.collection('kurichiyar_profiles').doc(userId));
-      batch.delete(_firestore.collection('users').doc(userId));
-      batch.delete(_firestore.collection('profiles').doc(userId));
-      await batch.commit();
-      debugPrint('[ProfileDeletionService] Purged primary profile documents.');
+      await AdminProfileDeleteCoordinator.deleteProfileCompletely(
+        userId: userId,
+        email: email,
+      );
+      debugPrint('[ProfileDeletionService] Purged profile and email mapping.');
     } catch (e) {
-      debugPrint('[ProfileDeletionService] Error deleting primary profile docs: $e');
+      debugPrint('[ProfileDeletionService] Error in coordinator purge: $e');
     }
 
     // 3. Cascade delete associated documents and references

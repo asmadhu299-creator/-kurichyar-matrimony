@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../registration/public_hub_cashfree_paywall_sheet.dart';
 import '../../core/services/registration_route_helper.dart';
+import '../../core/services/feature_toggle_service.dart';
 import '../family_tree/family_registration_screen.dart';
 import '../../core/services/first_use_helper_service.dart';
 import '../../core/widgets/one_time_malayalam_helper_card.dart';
@@ -12,6 +13,7 @@ import '../../core/widgets/one_time_malayalam_helper_card.dart';
 import '../moiety_checker/checker_screen.dart';
 import '../../core/models/models.dart';
 import '../../core/widgets/universal_profile_card.dart';
+import '../../core/widgets/responsive_feed_photo_card.dart';
 import '../../core/widgets/notification_bell_icon.dart';
 import '../settings/guest_settings_screen.dart';
 import '../../core/services/biometric_auth_service.dart';
@@ -23,6 +25,7 @@ import '../../core/widgets/watermarked_image.dart';
 import '../../core/widgets/fullscreen_image_viewer.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/utils/photo_helper.dart';
+import '../auth_splash/widgets/guest_profiles_fetcher.dart';
 import '../tharavadu_status/ui/screens/guest_status_page.dart';
 
 class PublicHubScreen extends StatefulWidget {
@@ -38,8 +41,6 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
   bool _isLoading = true;
   bool _isLoadingMore = false;
   bool _hasMore = true;
-  DocumentSnapshot? _lastFirestoreDoc;
-  static const int _pageSize = 10;
   final ScrollController _scrollController = ScrollController();
   Stream<QuerySnapshot>? _publicFeedPostsStream;
 
@@ -164,7 +165,6 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
       setState(() {
         _isLoading = true;
         _hasMore = true;
-        _lastFirestoreDoc = null;
       });
     } else {
       setState(() {
@@ -173,138 +173,15 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
     }
 
     try {
-      List<Map<String, dynamic>> newItems = [];
-      final getOptions = refresh
-          ? const GetOptions(source: Source.server)
-          : const GetOptions(source: Source.serverAndCache);
-
-      // 1. Primary query from kurichiyar_profiles collection (matching main app schema)
-      try {
-        Query kpQuery = FirebaseFirestore.instance
-            .collection('kurichiyar_profiles')
-            .limit(_pageSize);
-
-        if (_lastFirestoreDoc != null) {
-          kpQuery = kpQuery.startAfterDocument(_lastFirestoreDoc!);
-        }
-
-        QuerySnapshot snap;
-        try {
-          snap = await kpQuery.get(getOptions);
-        } catch (_) {
-          // Graceful fallback to cache if server is unreachable
-          snap = await kpQuery.get(const GetOptions(source: Source.cache));
-        }
-
-        if (snap.docs.isNotEmpty) {
-          _lastFirestoreDoc = snap.docs.last;
-          for (final doc in snap.docs) {
-            try {
-              final data = Map<String, dynamic>.from(doc.data() as Map);
-              data['id'] = data['id'] ?? doc.id;
-              final resolvedPhoto = getSafePhotoUrl(data);
-              if (resolvedPhoto.isNotEmpty) {
-                data['photo_url'] = resolvedPhoto;
-                data['photoUrl'] = resolvedPhoto;
-                data['imageUrl'] = resolvedPhoto;
-                data['image_url'] = resolvedPhoto;
-              }
-              if (_isApprovedProfile(data)) {
-                newItems.add(data);
-              }
-            } catch (_) {}
-          }
-        }
-      } catch (se) {
-        debugPrint('kurichiyar_profiles page notice: $se');
-      }
-
-      // 2. Fallback to profiles collection if kurichiyar_profiles returned empty
-      if (newItems.isEmpty) {
-        try {
-          Query firestoreQuery = FirebaseFirestore.instance
-              .collection('profiles')
-              .limit(_pageSize);
-
-          if (_lastFirestoreDoc != null) {
-            firestoreQuery = firestoreQuery.startAfterDocument(_lastFirestoreDoc!);
-          }
-
-          QuerySnapshot snap;
-          try {
-            snap = await firestoreQuery.get(getOptions);
-          } catch (_) {
-            snap = await firestoreQuery.get(const GetOptions(source: Source.cache));
-          }
-
-          if (snap.docs.isNotEmpty) {
-            _lastFirestoreDoc = snap.docs.last;
-            for (final doc in snap.docs) {
-              try {
-                final data = Map<String, dynamic>.from(doc.data() as Map);
-                data['id'] = data['id'] ?? doc.id;
-                final resolvedPhoto = getSafePhotoUrl(data);
-                if (resolvedPhoto.isNotEmpty) {
-                  data['photo_url'] = resolvedPhoto;
-                  data['photoUrl'] = resolvedPhoto;
-                  data['imageUrl'] = resolvedPhoto;
-                  data['image_url'] = resolvedPhoto;
-                }
-                if (_isApprovedProfile(data)) {
-                  newItems.add(data);
-                }
-              } catch (_) {}
-            }
-          }
-        } catch (fe) {
-          debugPrint('Firestore profiles page notice: $fe');
-        }
-      }
-
-      // 3. Fallback to users collection if still empty
-      if (newItems.isEmpty) {
-        try {
-          Query uQuery = FirebaseFirestore.instance
-              .collection('users')
-              .limit(_pageSize);
-
-          if (_lastFirestoreDoc != null) {
-            uQuery = uQuery.startAfterDocument(_lastFirestoreDoc!);
-          }
-
-          QuerySnapshot snap;
-          try {
-            snap = await uQuery.get(getOptions);
-          } catch (_) {
-            snap = await uQuery.get(const GetOptions(source: Source.cache));
-          }
-
-          if (snap.docs.isNotEmpty) {
-            _lastFirestoreDoc = snap.docs.last;
-            for (final doc in snap.docs) {
-              try {
-                final data = Map<String, dynamic>.from(doc.data() as Map);
-                data['id'] = data['id'] ?? doc.id;
-                final resolvedPhoto = getSafePhotoUrl(data);
-                if (resolvedPhoto.isNotEmpty) {
-                  data['photo_url'] = resolvedPhoto;
-                  data['photoUrl'] = resolvedPhoto;
-                  data['imageUrl'] = resolvedPhoto;
-                  data['image_url'] = resolvedPhoto;
-                }
-                if (_isApprovedProfile(data)) {
-                  newItems.add(data);
-                }
-              } catch (_) {}
-            }
-          }
-        } catch (ue) {
-          debugPrint('Firestore users page notice: $ue');
-        }
-      }
+      final rawMaps = await GuestProfilesFetcher.fetchApprovedMaps(
+        refresh: refresh,
+        limit: 40,
+      );
+      final List<Map<String, dynamic>> newItems =
+          rawMaps.where(_isApprovedProfile).toList();
 
       // Strictly rely on Firestore profiles; no mock fallbacks
-      _hasMore = newItems.length >= _pageSize;
+      _hasMore = false;
 
       final personalizedList =
           PersonalizedFeedService.instance.sortFeed(newItems);
@@ -496,25 +373,13 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
                           children: [
                           Expanded(
                             child: hasMedia
-                                ? GestureDetector(
-                                    onTap: () {
-                                      Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => FullscreenImageViewer(
-                                            imageUrls: mediaUrl != null && mediaUrl.isNotEmpty ? [mediaUrl] : const [],
-                                            imageBytes: postBytes,
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                    child: WatermarkedImage(
-                                      imageUrl: mediaUrl ?? '',
-                                      imageBytes: postBytes,
-                                      fit: BoxFit.cover,
-                                      width: double.infinity,
-                                      placeholderIcon: Icons.photo_library_outlined,
-                                    ),
+                                ? ResponsiveFeedPhotoCard(
+                                    imageUrl: mediaUrl ?? '',
+                                    imageBytes: postBytes,
+                                    maxHeight: 160,
+                                    minHeight: 120,
+                                    fit: BoxFit.cover,
+                                    alignment: Alignment.topCenter,
                                   )
                                 : Container(
                                     color: const Color(0xFF000080).withValues(alpha: 0.08),
@@ -608,17 +473,23 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
           ),
         ),
         actions: [
-          CircleAvatar(
-            radius: 16,
-            backgroundColor: Colors.amber.shade700,
-            child: const Icon(Icons.person, size: 20, color: Colors.white),
+          InkWell(
+            onTap: () async {
+              await RegistrationRouteHelper.handleRegisterNavigation(context);
+            },
+            borderRadius: BorderRadius.circular(20),
+            child: CircleAvatar(
+              radius: 16,
+              backgroundColor: Colors.amber.shade700,
+              child: const Icon(Icons.person, size: 20, color: Colors.white),
+            ),
           ),
           const SizedBox(width: 4),
           const NotificationBellIcon(),
           const SizedBox(width: 4),
           IconButton(
             icon: const Icon(Icons.settings_outlined, color: Colors.white),
-            tooltip: 'ക്രമീകരണങ്ങൾ (Settings)',
+            tooltip: 'ക്രമീകരണങ്ങൾ',
             onPressed: () => _openSettings(context),
           ),
           const SizedBox(width: 8),
@@ -685,15 +556,7 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
             // Top Feature Card (Register)
             InkWell(
               onTap: () async {
-                final status = await RegistrationRouteHelper.getUserVerificationStatus();
-                if (!context.mounted) return;
-                if (status == 'pending' || status == 'rejected') {
-                  Navigator.pushNamed(context, '/verification_pending');
-                } else if (status == 'approved') {
-                  Navigator.pushNamed(context, '/home');
-                } else {
-                  PublicHubCashfreePaywallSheet.show(context);
-                }
+                await RegistrationRouteHelper.handleRegisterNavigation(context);
               },
               borderRadius: BorderRadius.circular(16),
               child: Container(
@@ -826,15 +689,7 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
             // Register / Login Bar
             InkWell(
               onTap: () async {
-                final status = await RegistrationRouteHelper.getUserVerificationStatus();
-                if (!context.mounted) return;
-                if (status == 'pending' || status == 'rejected') {
-                  Navigator.pushNamed(context, '/verification_pending');
-                } else if (status == 'approved') {
-                  Navigator.pushNamed(context, '/home');
-                } else {
-                  PublicHubCashfreePaywallSheet.show(context);
-                }
+                await RegistrationRouteHelper.handleRegisterNavigation(context);
               },
               borderRadius: BorderRadius.circular(14),
               child: Container(
@@ -1099,43 +954,59 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
       ),
     ),
       bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
+        currentIndex: _currentIndex.clamp(0, (FeatureToggleService.instance.isFamilyTreeEnabled ? 4 : 3) - 1),
         selectedItemColor: const Color(0xFF1E3A8A),
         unselectedItemColor: Colors.grey,
         onTap: (idx) {
-          setState(() => _currentIndex = idx);
-          if (idx == 1) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const MoietyCheckerScreen(isGuest: true),
-              ),
-            ).then((_) {
-              if (mounted) setState(() => _currentIndex = 0);
-            });
-          } else if (idx == 2) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const FamilyRegistrationScreen(),
-              ),
-            ).then((_) {
-              if (mounted) setState(() => _currentIndex = 0);
-            });
+          if (FeatureToggleService.instance.isFamilyTreeEnabled) {
+            setState(() => _currentIndex = idx);
+            if (idx == 1) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const MoietyCheckerScreen(isGuest: true),
+                ),
+              ).then((_) {
+                if (mounted) setState(() => _currentIndex = 0);
+              });
+            } else if (idx == 2) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const FamilyRegistrationScreen(),
+                ),
+              ).then((_) {
+                if (mounted) setState(() => _currentIndex = 0);
+              });
+            }
+          } else {
+            if (idx == 1) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const MoietyCheckerScreen(isGuest: true),
+                ),
+              ).then((_) {
+                if (mounted) setState(() => _currentIndex = 0);
+              });
+            } else {
+              setState(() => _currentIndex = idx);
+            }
           }
         },
-        items: const [
-          BottomNavigationBarItem(
+        items: [
+          const BottomNavigationBarItem(
             icon: Icon(Icons.public),
             label: "Public Hub",
           ),
-          BottomNavigationBarItem(icon: Icon(Icons.search), label: "Checker"),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.account_tree_outlined),
-            activeIcon: Icon(Icons.account_tree),
-            label: "Family Tree",
-          ),
-          BottomNavigationBarItem(
+          const BottomNavigationBarItem(icon: Icon(Icons.search), label: "Checker"),
+          if (FeatureToggleService.instance.isFamilyTreeEnabled)
+            const BottomNavigationBarItem(
+              icon: Icon(Icons.account_tree_outlined),
+              activeIcon: Icon(Icons.account_tree),
+              label: "Family Tree",
+            ),
+          const BottomNavigationBarItem(
             icon: Icon(Icons.campaign_outlined),
             activeIcon: Icon(Icons.campaign),
             label: "Direct Ads",

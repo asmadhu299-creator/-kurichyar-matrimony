@@ -53,27 +53,24 @@ void main() {
   }
 
   group('Feature Toggle & Coming Soon Handler Tests', () {
-    test('1. FeatureToggleService defaults to enabled and properly overrides flags', () {
+    test('1. FeatureToggleService defaults to disabled for maintenance and properly overrides flags', () {
       final service = FeatureToggleService.instance;
 
       // Defaults
       expect(service.isAgentRegEnabled, isTrue);
-      expect(service.isFamilyTreeEnabled, isTrue);
+      expect(service.isFamilyTreeEnabled, isFalse);
 
-      // Disable agent registration
-      service.setFeatureOverride(FeatureToggleService.keyAgentRegEnabled, false);
-      expect(service.isAgentRegEnabled, isFalse);
+      // Enable family tree override
+      service.setFeatureOverride(FeatureToggleService.keyFamilyTreeEnabled, true);
       expect(service.isFamilyTreeEnabled, isTrue);
 
       // Disable family tree
       service.setFeatureOverride(FeatureToggleService.keyFamilyTreeEnabled, false);
-      expect(service.isAgentRegEnabled, isFalse);
       expect(service.isFamilyTreeEnabled, isFalse);
 
       // Reset
       service.clearTestOverrides();
-      expect(service.isAgentRegEnabled, isTrue);
-      expect(service.isFamilyTreeEnabled, isTrue);
+      expect(service.isFamilyTreeEnabled, isFalse);
     });
 
     test('2. FeatureToggleService flagsStream emits updates to subscribers', () async {

@@ -700,65 +700,8 @@ class ProfileDetailsSectionsWidget extends StatelessWidget {
               : null,
         ),
         const SizedBox(height: 16),
-        Builder(
-          builder: (context) {
-            String? currentUserId;
-            try {
-              currentUserId = FirebaseAuth.instance.currentUser?.uid;
-            } catch (_) {}
-            final bool isOwnProfile = (currentUserId != null && currentUserId == me.id) ||
-                                      (MockData().currentUser?.id == me.id);
-
-            final fullPhoneNumber = me.gender == Gender.female
-                ? (me.guardianPhone?.isNotEmpty == true
-                      ? me.guardianPhone!
-                      : (me.publicDisplayNumber ?? 'നമ്പർ ലഭ്യമല്ല'))
-                : (me.publicDisplayNumber?.isNotEmpty == true
-                      ? me.publicDisplayNumber!
-                      : (me.guardianPhone ?? 'നമ്പർ ലഭ്യമല്ല'));
-
-            // 1. സ്വന്തം പ്രൊഫൈൽ ആണെങ്കിൽ നമ്പർ നേരിട്ട് കാണിക്കുക:
-            if (isOwnProfile) {
-              return Card(
-                elevation: 2,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(color: Colors.green.shade200),
-                ),
-                color: const Color(0xFFF4FBF7),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.phone, color: Colors.green),
-                    title: const Text(
-                      'Contact Number',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.grey,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    subtitle: Text(
-                      fullPhoneNumber,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }
-
-            // 2. മറ്റുള്ളവരുടെ പ്രൊഫൈൽ ആണെങ്കിൽ മാത്രം ലോക്ക് കാർഡും അൺലോക്ക് ബട്ടണും കാണിക്കുക:
-            return LockedPhoneNumberWidget(
-              targetUserId: me.id,
-              phoneNumber: fullPhoneNumber,
-            );
-          },
-        ),
+        // Contact Number / Guardian Phone Suppressed Completely
+        const SizedBox.shrink(),
       ],
     );
   }

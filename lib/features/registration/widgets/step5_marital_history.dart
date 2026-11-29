@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:kurichiyar_matrimony/features/registration/widgets/safe_dropdown.dart';
 import 'package:kurichiyar_matrimony/l10n/app_localizations.dart';
 import 'package:kurichiyar_matrimony/core/models/models.dart';
+import '../services/registration_localizer.dart';
 
 class Step5MaritalHistory extends StatelessWidget {
   final GlobalKey<FormState> formKey;
@@ -233,12 +234,12 @@ class Step5MaritalHistory extends StatelessWidget {
               SafeDropdown<String>(
                 decoration: InputDecoration(
                   labelText: AppLocalizations.of(context)!.acceptChildrenStatus,
-                  border: OutlineInputBorder(),
+                  border: const OutlineInputBorder(),
                 ),
                 initialValue: acceptChildrenStatus,
                 items:
                     ['Living with me', 'Living with partner', 'Not applicable']
-                        .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                        .map((s) => DropdownMenuItem(value: s, child: Text(RegistrationLocalizer.getOptionLabel(s, context))))
                         .toList(),
                 onChanged: onAcceptChildrenStatusChanged,
               ),
@@ -246,11 +247,11 @@ class Step5MaritalHistory extends StatelessWidget {
               SafeDropdown<String>(
                 decoration: InputDecoration(
                   labelText: AppLocalizations.of(context)!.adoptionPreference,
-                  border: OutlineInputBorder(),
+                  border: const OutlineInputBorder(),
                 ),
                 initialValue: adoptionPreference,
                 items: ['Open to adopt', 'Not open to adopt', 'Maybe']
-                    .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                    .map((s) => DropdownMenuItem(value: s, child: Text(RegistrationLocalizer.getOptionLabel(s, context))))
                     .toList(),
                 onChanged: onAdoptionPreferenceChanged,
               ),
@@ -260,27 +261,23 @@ class Step5MaritalHistory extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(16.0),
                   child: Text(
-                    AppLocalizations.of(
-                      context,
-                    )!.noChildrenHistoryRequiredForFirstMarriage,
+                    RegistrationLocalizer.noChildrenHistoryMsg(context),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 16, color: Colors.grey),
+                    style: const TextStyle(fontSize: 15, color: Colors.grey, fontWeight: FontWeight.w500),
                   ),
                 ),
               ),
               const SizedBox(height: 24),
               SafeDropdown<String>(
-                decoration: const InputDecoration(
-                  labelText:
-                      'പുനർവിവാഹം ആലോചിക്കുന്നുണ്ടോ? (Open to Remarriage?)',
-                  border: OutlineInputBorder(),
-                  helperText:
-                      'വിവാഹമോചിതരോ പങ്കാളി മരിച്ചവരോ ആയ ആലോചനകൾ സ്വീകരിക്കാൻ താല്പര്യമുണ്ടോ എന്ന് വ്യക്തമാക്കുക.',
+                decoration: InputDecoration(
+                  labelText: RegistrationLocalizer.remarriageQuestionLabel(context),
+                  border: const OutlineInputBorder(),
+                  helperText: RegistrationLocalizer.remarriageHelper(context),
                   helperMaxLines: 3,
                 ),
                 initialValue: willingMarryRemarriage,
                 items: ['YES_WILLING', 'NO']
-                    .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                    .map((s) => DropdownMenuItem(value: s, child: Text(RegistrationLocalizer.getOptionLabel(s, context))))
                     .toList(),
                 onChanged: onWillingMarryRemarriageChanged,
               ),
@@ -291,11 +288,11 @@ class Step5MaritalHistory extends StatelessWidget {
                     labelText: AppLocalizations.of(
                       context,
                     )!.openToAdoptingChildren,
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
                   ),
                   initialValue: firstMarriageAdoptChildren,
                   items: ['YES_WILLING', 'NO']
-                      .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                      .map((s) => DropdownMenuItem(value: s, child: Text(RegistrationLocalizer.getOptionLabel(s, context))))
                       .toList(),
                   onChanged: onFirstMarriageAdoptChildrenChanged,
                 ),
@@ -306,7 +303,7 @@ class Step5MaritalHistory extends StatelessWidget {
                       labelText: AppLocalizations.of(
                         context,
                       )!.maxChildrenToAdopt,
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
                     ),
                     initialValue: firstMarriageMaxChildren,
                     items: ['1', '2', '3+']
@@ -320,11 +317,10 @@ class Step5MaritalHistory extends StatelessWidget {
 
             const SizedBox(height: 32),
             SafeDropdown<String>(
-              decoration: const InputDecoration(
-                labelText: 'വിവാഹം നടത്താൻ ഉദ്ദേശിക്കുന്ന സമയം',
-                border: OutlineInputBorder(),
-                helperText:
-                    'വിവാഹം എത്ര സമയത്തിനുള്ളിൽ നടത്താൻ ആഗ്രഹിക്കുന്നു എന്ന് തിരഞ്ഞെടുക്കുക.',
+              decoration: InputDecoration(
+                labelText: RegistrationLocalizer.marriageTimelineLabel(context),
+                border: const OutlineInputBorder(),
+                helperText: RegistrationLocalizer.marriageTimelineHelper(context),
                 helperMaxLines: 2,
               ),
               initialValue: timeline,
@@ -333,7 +329,7 @@ class Step5MaritalHistory extends StatelessWidget {
                 'Within 6 months',
                 'Within 1 year',
                 'Not decided',
-              ].map((s) => DropdownMenuItem(value: s, child: Text(s))).toList(),
+              ].map((s) => DropdownMenuItem(value: s, child: Text(RegistrationLocalizer.getOptionLabel(s, context)))).toList(),
               onChanged: onTimelineChanged,
             ),
             const SizedBox(height: 32),

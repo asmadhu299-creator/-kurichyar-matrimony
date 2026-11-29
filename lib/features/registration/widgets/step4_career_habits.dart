@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:kurichiyar_matrimony/features/registration/widgets/safe_dropdown.dart';
 import 'package:kurichiyar_matrimony/core/models/models.dart';
+import '../services/registration_localizer.dart';
+import 'job_role_selection_widget.dart';
 
 class Step4CareerHabits extends StatelessWidget {
   final GlobalKey<FormState> formKey;
@@ -52,48 +54,20 @@ class Step4CareerHabits extends StatelessWidget {
       careers.addAll(['Home Maker', 'Preparing for PSC / Competitive Exams']);
     }
 
-    // Mapping to Malayalam
-    final careerLabels = {
-      'Government Job': 'സർക്കാർ ജോലി',
-      'Private Job': 'സ്വകാര്യ മേഖല',
-      'Business': 'സ്വയം തൊഴിൽ / ബിസിനസ്സ്',
-      'Agriculture / Farming': 'കൃഷി',
-      'Unemployed': 'തൊഴിൽ ഇല്ല',
-      'Others': 'മറ്റുള്ളവ',
-      'Home Maker': 'വീട്ടമ്മ',
-      'Preparing for PSC / Competitive Exams':
-          'പി.എസ്.സി / പരീക്ഷകൾക്ക് തയ്യാറെടുക്കുന്നു',
-    };
-
-    final habitLabels = {
-      'Never': 'ഇല്ല',
-      'Occasionally': 'വല്ലപ്പോഴും',
-      'Regularly': 'സ്ഥിരമായി',
-    };
-
-    final hobbyLabels = {
-      'Travelling': 'യാത്രകൾ',
-      'Reading': 'വായന',
-      'Farming': 'കൃഷി',
-      'Sports': 'കായികം',
-      'Cooking': 'പാചകം',
-      'Music': 'സംഗീതം',
-    };
-
     return buildCard(
       child: Form(
         key: formKey,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'ജോലി & ശീലങ്ങൾ',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+            Text(
+              RegistrationLocalizer.step4Title(context),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
             ),
             Padding(
               padding: const EdgeInsets.only(top: 8.0, bottom: 24.0),
               child: Text(
-                'നിങ്ങൾക്ക് ഏറ്റവും അനുയോജ്യമായ ജീവിതപങ്കാളിയെ കണ്ടെത്താൻ നിങ്ങളുടെ തൊഴിൽ വിവരങ്ങളും ജീവിതശൈലിയും കൃത്യമായി രേഖപ്പെടുത്തേണ്ടത് നിർബന്ധമാണ്.',
+                RegistrationLocalizer.step4Subtitle(context),
                 style: const TextStyle(
                   fontSize: 13,
                   color: Colors.black87,
@@ -104,10 +78,9 @@ class Step4CareerHabits extends StatelessWidget {
             if (config['show_occupation'] != false) ...[
               SafeDropdown<String>(
                 decoration: InputDecoration(
-                  labelText: 'ജോലി മേഖല',
+                  labelText: RegistrationLocalizer.careerSectorLabel(context),
                   border: const OutlineInputBorder(),
-                  helperText:
-                      'നിങ്ങളുടെ നിലവിലെ തൊഴിലോ വരുമാനമാർഗ്ഗമോ വ്യക്തമാക്കുക.',
+                  helperText: RegistrationLocalizer.careerSectorHelper(context),
                   helperMaxLines: 2,
                 ),
                 initialValue: careerSector,
@@ -115,59 +88,47 @@ class Step4CareerHabits extends StatelessWidget {
                     .map(
                       (c) => DropdownMenuItem(
                         value: c,
-                        child: Text(careerLabels[c] ?? c),
+                        child: Text(RegistrationLocalizer.getOptionLabel(c, context)),
                       ),
                     )
                     .toList(),
                 onChanged: onCareerSectorChanged,
                 validator: (v) => v == null ? 'Required' : null,
               ),
-              if (careerSector == 'Business') ...[
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: careerDetailController,
-                  decoration: InputDecoration(
-                    labelText: 'ഏത് തരം ബിസിനസ്സ്?',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Required' : null,
-                ),
-              ] else if (careerSector == 'Others') ...[
-                const SizedBox(height: 16),
-                TextFormField(
-                  controller: careerDetailController,
-                  decoration: InputDecoration(
-                    labelText: 'ഏത് തരം ജോലി?',
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'Required' : null,
-                ),
-              ],
+              const SizedBox(height: 16),
+              // Role Suggestions & Always-Present Custom Job Typing Box
+              JobRoleSelectionWidget(
+                careerSector: careerSector,
+                careerDetailController: careerDetailController,
+                onRoleSelected: (role) {
+                  careerDetailController.text = role;
+                  onCustomHobbyChanged();
+                },
+                onChanged: onCustomHobbyChanged,
+              ),
               const SizedBox(height: 32),
             ],
-            const Text(
-              'ശീലങ്ങൾ',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            Text(
+              RegistrationLocalizer.habitsTitle(context),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 4),
             Text(
-              'പരസ്പര വിശ്വാസത്തിനും സുതാര്യതയ്ക്കുമായി നിങ്ങളുടെ ശീലങ്ങൾ സത്യസന്ധമായി രേഖപ്പെടുത്തുക.',
+              RegistrationLocalizer.habitsSubtitle(context),
               style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
             ),
             const SizedBox(height: 16),
             SafeDropdown<String>(
               decoration: InputDecoration(
-                labelText: 'പുകവലി',
-                border: OutlineInputBorder(),
+                labelText: RegistrationLocalizer.smokingLabel(context),
+                border: const OutlineInputBorder(),
               ),
               initialValue: smokingHabit,
               items: ['Never', 'Occasionally', 'Regularly']
                   .map(
                     (c) => DropdownMenuItem(
                       value: c,
-                      child: Text(habitLabels[c] ?? c),
+                      child: Text(RegistrationLocalizer.getOptionLabel(c, context)),
                     ),
                   )
                   .toList(),
@@ -177,15 +138,15 @@ class Step4CareerHabits extends StatelessWidget {
             const SizedBox(height: 16),
             SafeDropdown<String>(
               decoration: InputDecoration(
-                labelText: 'മദ്യപാനം',
-                border: OutlineInputBorder(),
+                labelText: RegistrationLocalizer.drinkingLabel(context),
+                border: const OutlineInputBorder(),
               ),
               initialValue: drinkingHabit,
               items: ['Never', 'Occasionally', 'Regularly']
                   .map(
                     (c) => DropdownMenuItem(
                       value: c,
-                      child: Text(habitLabels[c] ?? c),
+                      child: Text(RegistrationLocalizer.getOptionLabel(c, context)),
                     ),
                   )
                   .toList(),
@@ -195,13 +156,13 @@ class Step4CareerHabits extends StatelessWidget {
 
             if (config['show_hobbies'] != false) ...[
               const SizedBox(height: 32),
-              const Text(
-                'ഹോബികൾ (ഓപ്ഷണൽ)',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              Text(
+                RegistrationLocalizer.hobbiesTitle(context),
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 4),
               Text(
-                'നിങ്ങളുടെ ഇഷ്ടങ്ങളും താല്പര്യങ്ങളും പങ്കുവെക്കുന്നത് സമാന ചിന്താഗതിയുള്ളവരെ കണ്ടെത്താൻ സഹായിക്കും.',
+                RegistrationLocalizer.hobbiesSubtitle(context),
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
               ),
               const SizedBox(height: 12),
@@ -219,7 +180,7 @@ class Step4CareerHabits extends StatelessWidget {
                     ].map((hobby) {
                       final isSelected = selectedHobbies.contains(hobby);
                       return FilterChip(
-                        label: Text(hobbyLabels[hobby] ?? hobby),
+                        label: Text(RegistrationLocalizer.getOptionLabel(hobby, context)),
                         selected: isSelected,
                         selectedColor: Theme.of(
                           context,
@@ -235,9 +196,9 @@ class Step4CareerHabits extends StatelessWidget {
               TextFormField(
                 controller: customHobbyController,
                 decoration: InputDecoration(
-                  labelText: 'മറ്റു ഹോബികൾ',
-                  hintText: 'e.g. Photography, Gardening',
-                  border: OutlineInputBorder(),
+                  labelText: RegistrationLocalizer.otherHobbiesLabel(context),
+                  hintText: RegistrationLocalizer.otherHobbiesHint(context),
+                  border: const OutlineInputBorder(),
                 ),
                 onChanged: (v) {
                   onCustomHobbyChanged();

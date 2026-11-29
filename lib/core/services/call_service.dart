@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:record/record.dart';
@@ -11,9 +12,11 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import '../../features/calls/incoming_call_dialog.dart';
-import '../../main.dart' show appNavigatorKey;
+import '../utils/mock_data.dart';
+import '../widgets/kurichiyar_matrimony_app.dart';
 import '../widgets/voiceover_player.dart';
 import 'notification_manager.dart';
+import 'profile_email_lookup_helper.dart';
 
 /// Centralized In-App Audio & Video Call Service for Mediated Safe Call.
 /// Manages WebRTC signaling, `call_sessions` database records, and High-Priority VoIP/Push alerts.
@@ -29,28 +32,36 @@ class CallService {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _incomingCallSub;
   String? _activeRingingCallId;
 
+  final List<StreamSubscription> _incomingCallSubs = [];
+
   /// Global Realtime Listener for Incoming Calls on recipient device
-  void listenForIncomingCalls(String userId) {
-    if (Firebase.apps.isEmpty || userId.isEmpty) return;
-    _incomingCallSub?.cancel();
-    _incomingCallSub = _firestore
-        .collection('incoming_call_signals')
-        .doc(userId)
-        .snapshots()
-        .listen((docSnap) {
-      if (!docSnap.exists || docSnap.data() == null) return;
-      final data = docSnap.data()!;
-      final status = data['status']?.toString() ?? '';
-      final callId = data['call_id']?.toString() ?? '';
-      final callerId = data['caller_id']?.toString() ?? '';
-      final callerName = data['caller_name']?.toString() ?? 'കുറിച്ച്യർ ഉപയോക്താവ്';
-      final callType = data['call_type']?.toString() ?? 'audio';
+  void listenForIncomingCalls(String userId, [String? email]) {
+    if (Firebase.apps.isEmpty) return;
+    stopListeningForIncomingCalls();
+
+    final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
+      email ?? MockData().currentUser?.email ?? FirebaseAuth.instance.currentUser?.email,
+    );
+    final fbUid = FirebaseAuth.instance.currentUser?.uid.trim() ?? '';
+    final targetIds = <String>{
+      if (userId.trim().isNotEmpty) userId.trim(),
+      if (fbUid.isNotEmpty) fbUid,
+      if (cleanEmail.isNotEmpty) cleanEmail,
+    };
+
+    void handleSignalData(Map<String, dynamic>? data, String activeKey) {
+      if (data == null) return;
+      final status = data['status']?.toString().toLowerCase() ?? '';
+      final callId = (data['call_id'] ?? data['callId'] ?? '').toString();
+      final callerId = (data['caller_id'] ?? data['callerId'] ?? '').toString();
+      final callerName = (data['caller_name'] ?? data['callerName'] ?? 'കുറിച്ച്യർ ഉപയോക്താവ്').toString();
+      final callType = (data['call_type'] ?? 'audio').toString();
+      final isWebRtc = data['is_webrtc'] == true || callType == 'webrtc_voip';
 
       if (status == 'calling' && callId.isNotEmpty) {
         if (_activeRingingCallId == callId) return;
         _activeRingingCallId = callId;
 
-        // Play system ringtone
         try {
           FlutterRingtonePlayer().playRingtone(looping: true);
         } catch (_) {}
@@ -63,7 +74,8 @@ class CallService {
             callerId: callerId,
             callerName: callerName,
             callType: callType,
-            currentUserId: userId,
+            currentUserId: activeKey,
+            isWebRtcVoip: isWebRtc,
           );
         }
       } else if (status == 'ended' || status == 'rejected' || status == 'timeout') {
@@ -72,12 +84,30 @@ class CallService {
           FlutterRingtonePlayer().stop();
         } catch (_) {}
       }
-    }, onError: (e) {
-      debugPrint('[CALL_SERVICE] Incoming call listener notice: $e');
-    });
+    }
+
+    for (final docId in targetIds) {
+      _incomingCallSubs.add(
+        _firestore
+            .collection('incoming_call_signals')
+            .doc(docId)
+            .snapshots()
+            .listen((docSnap) {
+          if (docSnap.exists && docSnap.data() != null) {
+            handleSignalData(docSnap.data(), docId);
+          }
+        }, onError: (e) {
+          debugPrint('[CALL_SERVICE] Incoming call listener notice: $e');
+        }),
+      );
+    }
   }
 
   void stopListeningForIncomingCalls() {
+    for (final sub in _incomingCallSubs) {
+      sub.cancel();
+    }
+    _incomingCallSubs.clear();
     _incomingCallSub?.cancel();
     _incomingCallSub = null;
     _activeRingingCallId = null;
@@ -133,22 +163,33 @@ class CallService {
         debugPrint('[CALL_SERVICE] Realtime signal notice: $rtErr');
       }
 
-      // 3. Broadcast to incoming_call_signals so receiver in-app listener triggers
+      // 3. Broadcast to incoming_call_signals across target UID & normalized Email ID
       try {
-        await _firestore.collection('incoming_call_signals').doc(targetUserId).set({
-          'call_id': callId,
-          'caller_id': callerId,
-          'caller_name': callerName,
-          'target_user_id': targetUserId,
-          'target_user_name': targetUserName,
-          'call_type': callType,
-          'channel_name': callId,
-          'status': 'calling',
-          'priority': 'high',
-          'duration_minutes': durationMinutes,
-          'timestamp': FieldValue.serverTimestamp(),
-        });
-        debugPrint('[CALL_SERVICE] Successfully broadcasted incoming_call_signals/$targetUserId');
+        final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(targetUserId);
+        final targetDocIds = <String>{
+          if (targetUserId.trim().isNotEmpty) targetUserId.trim(),
+          if (cleanEmail.isNotEmpty) cleanEmail,
+        };
+
+        for (final docId in targetDocIds) {
+          try {
+            await _firestore.collection('incoming_call_signals').doc(docId).set({
+              'call_id': callId,
+              'caller_id': callerId,
+              'caller_name': callerName,
+              'target_user_id': targetUserId,
+              'target_user_email': cleanEmail,
+              'target_user_name': targetUserName,
+              'call_type': callType,
+              'channel_name': callId,
+              'status': 'calling',
+              'priority': 'high',
+              'duration_minutes': durationMinutes,
+              'timestamp': FieldValue.serverTimestamp(),
+            });
+          } catch (_) {}
+        }
+        debugPrint('[CALL_SERVICE] Successfully broadcasted incoming_call_signals for $targetDocIds');
       } catch (sigErr) {
         debugPrint('[CALL_SERVICE] Error writing incoming_call_signals: $sigErr');
       }
@@ -238,13 +279,17 @@ class CallService {
       updateData['end_reason'] = endReason;
     }
 
-    try {
-      await _firestore.collection('call_sessions').doc(callId).set(updateData, SetOptions(merge: true));
-    } catch (_) {}
-
-    try {
-      await _firestore.collection('call_requests').doc(callId).set(updateData, SetOptions(merge: true));
-    } catch (_) {}
+    for (final col in [
+      'call_sessions',
+      'call_requests',
+      'webrtc_calls',
+      'direct_calls',
+      'calls',
+    ]) {
+      try {
+        await _firestore.collection(col).doc(callId).set(updateData, SetOptions(merge: true));
+      } catch (_) {}
+    }
 
     try {
       final roomData = <String, dynamic>{'status': status};
@@ -252,21 +297,28 @@ class CallService {
       await _firestore.collection('call_rooms').doc(callId).set(roomData, SetOptions(merge: true));
     } catch (_) {}
 
-    // Update incoming_call_signals to dismiss ringing on recipient device
+    // Update incoming_call_signals across UID and normalized email to dismiss ringing everywhere
     try {
       String? tId = targetUserId;
-      if (tId == null) {
+      if (tId == null || tId.isEmpty) {
         final roomSnap = await _firestore.collection('call_rooms').doc(callId).get();
         tId = roomSnap.data()?['target_user_id']?.toString();
       }
-      if (tId != null && tId.isNotEmpty) {
-        final signalData = <String, dynamic>{
-          'status': status,
-          'call_id': callId,
-          'updated_at': FieldValue.serverTimestamp(),
-        };
-        if (endReason != null) signalData['end_reason'] = endReason;
-        await _firestore.collection('incoming_call_signals').doc(tId).set(signalData, SetOptions(merge: true));
+      final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
+        MockData().currentUser?.email ?? FirebaseAuth.instance.currentUser?.email,
+      );
+      final signalTargets = <String>{
+        if (tId != null && tId.trim().isNotEmpty) tId.trim(),
+        if (cleanEmail.isNotEmpty) cleanEmail,
+      };
+      final signalData = <String, dynamic>{
+        'status': status,
+        'call_id': callId,
+        'updated_at': FieldValue.serverTimestamp(),
+        if (endReason != null) 'end_reason': endReason,
+      };
+      for (final docId in signalTargets) {
+        await _firestore.collection('incoming_call_signals').doc(docId).set(signalData, SetOptions(merge: true));
       }
     } catch (_) {}
 

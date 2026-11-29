@@ -148,68 +148,54 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       // Immediately persist local path and step so user state is never wiped out
       _saveDraft();
 
-      // OCR & AI Validation (Only on non-web, gracefully non-fatal)
-      if (!kIsWeb) {
-        try {
-          if (isProfile) {
-            await ImageValidationService.validateProfileImage(img.path);
-          } else {
-            try {
-              await ImageValidationService.validateIdDocument(img.path);
-            } catch (valErr) {
-              debugPrint('ID document keyword notice: $valErr');
-            }
-
-            final inputImage = InputImage.fromFilePath(img.path);
-            final textRecognizer = TextRecognizer(
-              script: TextRecognitionScript.latin,
+      // HARD BLOCKING Photo Quality & AI Validation
+      if (isProfile) {
+        final valResult = await PhotoQualityValidatorService.instance.validateProfilePhoto(File(img.path));
+        if (!valResult.isValid) {
+          final errMsg = valResult.getLocalizedMessage(context);
+          if (mounted) {
+            setState(() {
+              _profilePhotoError = errMsg;
+              _profilePhotoBytes = null;
+              _profilePhotoLocalPath = null;
+              _profilePhotoUrl = null;
+              _isUploadingProfile = false;
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(errMsg),
+                backgroundColor: Colors.red.shade800,
+                duration: const Duration(seconds: 4),
+              ),
             );
-            final recognizedText = await textRecognizer.processImage(inputImage);
-            final extractedText = recognizedText.text.toUpperCase();
-
-            String? extractedNumber;
-            if (_idType == 'Aadhaar Card') {
-              final reg = RegExp(r'\d{4}\s?\d{4}\s?\d{4}');
-              final match = reg.firstMatch(extractedText);
-              if (match != null) {
-                extractedNumber = match.group(0)?.replaceAll(' ', '');
-              }
-            } else if (_idType == 'PAN Card') {
-              final reg = RegExp(r'[A-Z]{5}[0-9]{4}[A-Z]{1}');
-              final match = reg.firstMatch(extractedText);
-              if (match != null) extractedNumber = match.group(0);
-            } else if (_idType == 'Voter ID') {
-              final reg = RegExp(r'[A-Z]{3}[0-9]{7}');
-              final match = reg.firstMatch(extractedText);
-              if (match != null) extractedNumber = match.group(0);
-            } else if (_idType == 'Driving Licence') {
-              final reg = RegExp(r'[A-Z]{2}[0-9]{13}');
-              final match = reg.firstMatch(extractedText);
-              if (match != null) extractedNumber = match.group(0);
-            } else if (_idType == 'Passport') {
-              final reg = RegExp(r'[A-Z]{1}[0-9]{7}');
-              final match = reg.firstMatch(extractedText);
-              if (match != null) extractedNumber = match.group(0);
-            }
-
-            if (extractedNumber != null && _idNumberController.text.trim().isEmpty) {
-              setState(() {
-                _idNumberController.text = extractedNumber!;
-              });
-              _saveDraft();
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('ID Number Extracted via AI ✨'),
-                    backgroundColor: Colors.indigo,
-                  ),
-                );
-              }
-            }
-            textRecognizer.close();
           }
+          return; // HARD STOP! Do NOT upload to storage, do NOT save to database!
+        }
+      } else if (!kIsWeb) {
+        try {
+          final inputImage = InputImage.fromFilePath(img.path);
+          final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
+          final recognizedText = await textRecognizer.processImage(inputImage);
+          final extractedText = recognizedText.text.toUpperCase();
+          final extractedNumber = IdDocumentOcrExtractor.extractIdNumber(extractedText, _idType);
+
+          if (extractedNumber != null && extractedNumber.isNotEmpty && _idNumberController.text.trim().isEmpty) {
+            setState(() {
+              _idNumberController.text = extractedNumber;
+            });
+            _saveDraft();
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('ID Number Extracted via AI ✨'),
+                  backgroundColor: Colors.indigo,
+                ),
+              );
+            }
+          }
+          textRecognizer.close();
         } catch (e) {
-          debugPrint('Image validation notice: $e');
+          debugPrint('ID document OCR notice: $e');
         }
       }
 
@@ -231,6 +217,32 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
             }
           });
         }
+
+        // Persist photo URL into database record for normalized email & UID
+        if (isProfile && url.isNotEmpty) {
+          final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(_emailController.text.trim());
+          final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+          final targetDocIds = <String>{
+            if (uid.isNotEmpty) uid,
+            if (cleanEmail.isNotEmpty) cleanEmail,
+          };
+          for (final docId in targetDocIds) {
+            try {
+              await FirebaseFirestore.instance
+                  .collection('kurichiyar_profiles')
+                  .doc(docId)
+                  .set({
+                'photo_url': url,
+                'photoUrl': url,
+                'profile_photo_url': url,
+                'updated_at': FieldValue.serverTimestamp(),
+              }, SetOptions(merge: true));
+            } catch (fsErr) {
+              debugPrint('Firestore photo sync notice: $fsErr');
+            }
+          }
+        }
+
         _saveDraft();
 
         if (mounted) {
@@ -650,22 +662,28 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
   }
 
   void _debouncedUpsert(String tid) {
-    if (_nameController.text.trim().isEmpty &&
-        _phoneController.text.trim().isEmpty) {
+    final trimmedName = _nameController.text.trim();
+    if (trimmedName.length < 2) {
       return;
     }
     _debounceTimer?.cancel();
     _debounceTimer = Timer(const Duration(seconds: 2), () async {
       try {
+        final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
+          _emailController.text,
+        );
         await FirebaseFirestore.instance
             .collection('draft_registrations')
             .doc(tid)
             .set({
               'id': tid,
-              'registration_status': 'pending',
-              'full_name': _nameController.text.trim().isNotEmpty
-                  ? _nameController.text.trim()
-                  : 'Anonymous',
+              'is_draft': true,
+              'is_submitted': false,
+              'status': 'DRAFT',
+              'registration_status': 'draft',
+              'full_name': trimmedName,
+              'name': trimmedName,
+              if (cleanEmail.isNotEmpty) 'email': cleanEmail,
               'phone': _phoneController.text.trim(),
               'updated_at': FieldValue.serverTimestamp(),
             }, SetOptions(merge: true));
@@ -872,10 +890,15 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
     }
   }
 
-  Future<void> _clearDraft() async {
+  Future<void> _clearDraft({String? uid, String? email}) async {
+    _debounceTimer?.cancel();
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('registration_wizard_draft');
+      await RegistrationDraftCleanupHelper.clearAllDraftAndLeadRecords(
+        uid: uid,
+        email: email,
+        incompleteId: incompleteRegistrationId,
+      );
+      incompleteRegistrationId = null;
     } catch (e) {
       debugPrint('Error clearing registration draft: $e');
     }
@@ -1095,48 +1118,18 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
 
         setState(() => _isUploadingProfile = true);
         try {
-          final q = await FirebaseFirestore.instance
-              .collection('kurichiyar_profiles')
-              .where('phone', isEqualTo: phone)
-              .limit(1)
-              .get();
-
-          if (q.docs.isNotEmpty) {
-            final existingProfile = q.docs.first.data();
-            final status = existingProfile['approval_status']
-                ?.toString()
-                .toUpperCase();
-            if (status == 'PENDING') {
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Your account is awaiting approval. Please login to enter your OTP.',
-                    ),
-                  ),
-                );
-                Navigator.pushReplacementNamed(context, '/login');
-                return;
-              }
-            } else if (status == 'APPROVED') {
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Your account is already approved. Please login.',
-                    ),
-                  ),
-                );
-                Navigator.pushReplacementNamed(context, '/login');
-                return;
-              }
-            } else {
-              _showError('This phone number is already registered.');
-              ok = false;
-            }
+          final prefs = await SharedPreferences.getInstance();
+          final canProceed = await Step1EmailCheckHelper.canProceedToStep2(
+            context: context,
+            prefs: prefs,
+            rawEmail: _emailController.text,
+          );
+          if (!canProceed) {
+            ok = false;
+            return;
           }
         } catch (e) {
-          debugPrint('Duplicate check error: $e');
+          debugPrint('Step 1 email check error: $e');
         } finally {
           if (mounted) setState(() => _isUploadingProfile = false);
         }
@@ -1258,18 +1251,31 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         ok = true;
       }
     } else if (_currentStep == 7) {
-      if (!hasSelectedPhoto) {
+      if (_isUploadingProfile) {
+        _showError(RegistrationLocalizer.tr(context, ml: 'ഫോട്ടോ ഡാറ്റാബേസിലേക്ക് സേവ് ചെയ്തു വരുന്നു. ദയവായി കാത്തിരിക്കുക...', en: 'Photo is uploading to database. Please wait...'));
+        ok = false;
+      } else if (!hasSelectedPhoto || _profilePhotoUrl == null || _profilePhotoUrl!.isEmpty) {
+        final errMsg = RegistrationLocalizer.tr(context, ml: 'തുടരുന്നതിന് മുൻപ് പ്രൊഫൈൽ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്ത് ഡാറ്റാബേസിൽ ഉറപ്പുവരുത്തുക', en: 'Please upload and confirm a profile photo before proceeding.');
         setState(() {
-          _profilePhotoError = 'ദയവായി തുടരുന്നതിന് ഒരു പ്രൊഫൈൽ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക';
-
+          _profilePhotoError = errMsg;
         });
-        _showError('ദയവായി തുടരുന്നതിന് ഒരു പ്രൊഫൈൽ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക');
+        _showError(errMsg);
         ok = false;
       } else {
         ok = _formKeyStep8.currentState?.validate() ?? false;
       }
     } else if (_currentStep == 8) {
       ok = _formKeyStep9.currentState?.validate() ?? false;
+      if (ok &&
+          !(_legalCheck1 &&
+              _legalCheck2 &&
+              _legalCheck3 &&
+              _legalCheck4)) {
+        _showError(
+          'ദയവായി എല്ലാ സത്യവാങ്മൂലങ്ങളും നിബന്ധനകളും അംഗീകരിക്കുക (Please accept all legal declarations)',
+        );
+        ok = false;
+      }
     }
 
     if (!ok) {
@@ -1309,15 +1315,15 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
     debugPrint('\n=======================================');
     debugPrint('--- SUBMIT FINAL STARTED ---');
     final phone = _phoneController.text.trim();
-    final rawEmail = _emailController.text.trim();
+    final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(_emailController.text);
     final bool hasRealEmail =
-        rawEmail.isNotEmpty &&
-        rawEmail.contains('@') &&
-        !isSyntheticEmail(rawEmail);
+        cleanEmail.isNotEmpty &&
+        cleanEmail.contains('@') &&
+        !isSyntheticEmail(cleanEmail);
 
     // Synthetic auth email used only as fallback for password authentication
-    final authEmail = hasRealEmail ? rawEmail : '$phone@auth.kurichiyar.com';
-    final profileEmail = hasRealEmail ? rawEmail : '';
+    final authEmail = hasRealEmail ? cleanEmail : '$phone@auth.kurichiyar.com';
+    final profileEmail = hasRealEmail ? cleanEmail : '';
 
     String password = _passwordController.text;
     if (password.isEmpty) {
@@ -1399,25 +1405,32 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
     }
 
     try {
-      debugPrint('CHECKING EXISTING PROFILES...');
-      final existingDocs = await FirebaseFirestore.instance
-          .collection('kurichiyar_profiles')
-          .where('phone', isEqualTo: phone)
-          .limit(1)
-          .get();
-      if (existingDocs.docs.isNotEmpty) {
-        final p = existingDocs.docs.first.data();
-        if (p['full_name'] == _nameController.text.trim()) {
-          debugPrint('PROFILE ALREADY EXISTS. ABORTING.');
-          return _showError('Profile exists');
-        }
+      debugPrint('CHECKING EXISTING PROFILES FOR CONFLICTS...');
+      final validation = await Step9SubmissionHelper.validateSubmission(
+        db: FirebaseFirestore.instance,
+        rawEmail: _emailController.text,
+        phone: phone,
+        currentUid: uid,
+      );
+      if (!validation.canProceed) {
+        setState(() => _isSubmitting = false);
+        return _showError(validation.errorMessage ?? 'Profile exists');
       }
     } catch (e) {
       debugPrint('EXISTING PROFILE CHECK ERROR (NON-FATAL): $e');
     }
     debugPrint('FINAL UID: $uid');
 
-    // Ensure Profile Photo is uploaded to Firebase Storage and has a real download URL
+    final trimmedName = _nameController.text.trim();
+    if (trimmedName.length < 2) {
+      _showError(
+        'ദയവായി ശരിയായ പേര് നൽകുക (Please enter your full name)',
+      );
+      setState(() => _isSubmitting = false);
+      return;
+    }
+
+    // Ensure Profile Photo is uploaded to Firebase Storage and has a real HTTPS download URL
     if (_profilePhotoUrl == null || !_profilePhotoUrl!.startsWith('http')) {
       Uint8List? bytesToUpload = _profilePhotoBytes;
       if (bytesToUpload == null && !kIsWeb && _profilePhotoLocalPath != null) {
@@ -1443,9 +1456,12 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       }
     }
 
-    if (hasSelectedPhoto && (_profilePhotoUrl == null || !_profilePhotoUrl!.startsWith('http'))) {
+    final resolvedSubmitPhoto = (_profilePhotoUrl != null && _profilePhotoUrl!.trim().isNotEmpty)
+        ? resolveGsUrl(_profilePhotoUrl!.trim())
+        : '';
+    if (!resolvedSubmitPhoto.startsWith('https://')) {
       _showError(
-        'പ്രൊഫൈൽ ഫോട്ടോ അപ്‌ലോഡ് പൂർത്തിയായില്ല. ദയവായി നെറ്റ്‌വർക്ക് പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.',
+        'ദയവായി പ്രൊഫൈൽ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക (Valid profile photo upload is required before submission).',
       );
       setState(() => _isSubmitting = false);
       return;
@@ -1504,11 +1520,12 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
           ? _primaryTharavaduController.text.trim()
           : (_primaryTharavaduClan?.name ?? (_houseNameController.text.trim().isNotEmpty ? _houseNameController.text.trim() : ''));
       final fatherTharavadu = _fatherClan?.name ?? _fatherClanController.text.trim();
-      final motherTharavadu = _motherClan?.name ?? _motherClanController.text.trim();
+      final motherTharavadu = _motherClan?.name ??
+          (_motherClanController.text.trim().isNotEmpty
+              ? _motherClanController.text.trim()
+              : _mothersTarawadController.text.trim());
       final houseName = _houseNameController.text.trim();
-      final finalPhotoUrl = (_profilePhotoUrl != null && _profilePhotoUrl!.startsWith('http'))
-          ? _profilePhotoUrl!
-          : '';
+      final finalPhotoUrl = resolvedSubmitPhoto;
       final finalIdUrl = _idDocumentUrl!;
 
       final fatherClanId = _fatherClan?.id ??
@@ -1516,254 +1533,221 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
               ? getClanByName(_fatherClanController.text.trim())?.id ?? 1
               : 1);
       final motherClanId = _motherClan?.id ??
-          (_motherClanController.text.isNotEmpty
-              ? getClanByName(_motherClanController.text.trim())?.id ?? 1
+          (motherTharavadu.isNotEmpty
+              ? getClanByName(motherTharavadu)?.id ?? 1
               : 1);
 
+      final bool mIsBandhuInit = _motherClan?.isBandhu ?? false;
+      final panthiClanInit = mIsBandhuInit ? fatherTharavadu : motherTharavadu;
+      final bandhuClanInit = mIsBandhuInit ? motherTharavadu : fatherTharavadu;
+
+      int computedAge = int.tryParse(ageController.text.trim()) ?? (_exactAge ?? 0);
+      if (_dob != null) {
+        final now = DateTime.now();
+        int calc = now.year - _dob!.year;
+        if (now.month < _dob!.month ||
+            (now.month == _dob!.month && now.day < _dob!.day)) {
+          calc--;
+        }
+        if (calc > 0) computedAge = calc;
+      }
+
       debugPrint('BUILDING PAYLOAD...');
-      final data = {
-        'id': uid,
-        'uid': uid,
-        'email': profileEmail,
-        'phone': phone,
-        'phone_number': phone,
-        'phoneNumber': phone,
-        'name': _nameController.text.trim(),
-        'full_name': _nameController.text.trim(),
-        'fullName': _nameController.text.trim(),
-        'age': _dob != null ? (DateTime.now().year - _dob!.year) : 0,
-        'exact_age': _dob != null ? (DateTime.now().year - _dob!.year) : 0,
-        'dob': _dob != null
-            ? '${_dob!.year}-${_dob!.month.toString().padLeft(2, '0')}-${_dob!.day.toString().padLeft(2, '0')}'
-            : null,
-        'date_of_birth': _dob != null
-            ? '${_dob!.year}-${_dob!.month.toString().padLeft(2, '0')}-${_dob!.day.toString().padLeft(2, '0')}'
-            : null,
-        // Profile Photo aliases (guaranteed valid Firebase Storage download URLs)
-        'photo_url': finalPhotoUrl,
-        'photoUrl': finalPhotoUrl,
-        'profile_photo_url': finalPhotoUrl,
-        'profilePhotoUrl': finalPhotoUrl,
-        'profile_photo': finalPhotoUrl,
-        'profilePhoto': finalPhotoUrl,
-        'imageUrl': finalPhotoUrl,
-        'image_url': finalPhotoUrl,
-        'profile_image': finalPhotoUrl,
-        'profileImage': finalPhotoUrl,
-        'profile_picture': finalPhotoUrl,
-        'profilePicture': finalPhotoUrl,
-        'avatar': finalPhotoUrl,
-        'avatar_url': finalPhotoUrl,
-        'avatarUrl': finalPhotoUrl,
-        'user_photo': finalPhotoUrl,
-        'user_avatar': finalPhotoUrl,
-        'gender': _gender == Gender.female ? 'Female' : 'Male',
-        'marital_status': _maritalStatus.name,
+      String deviceId = LocalCacheService.instance.getOrCreateDeviceId();
+      final pinVal = _pincodeController.text.trim().isNotEmpty
+          ? _pincodeController.text.trim()
+          : (_pincode ?? '');
+      final distVal = _districtController.text.trim().isNotEmpty
+          ? _districtController.text.trim()
+          : (_district ?? '');
+      final talukVal = _talukController.text.trim().isNotEmpty
+          ? _talukController.text.trim()
+          : (_taluk ?? '');
+      final panchVal = _panchayathController.text.trim().isNotEmpty
+          ? _panchayathController.text.trim()
+          : (_panchayath ?? '');
+      final postVal = _postOfficeController.text.trim().isNotEmpty
+          ? _postOfficeController.text.trim()
+          : (_postOffice ?? '');
+      final digiVal = _digipinController.text.trim().isNotEmpty
+          ? _digipinController.text.trim().toUpperCase()
+          : (_digipin?.toUpperCase() ?? '');
+      final guardianPhone = _gender == Gender.female
+          ? (_publicDisplayNumberController.text.trim().isNotEmpty
+              ? _publicDisplayNumberController.text.trim()
+              : phone)
+          : phone;
 
-        // Primary Tharavadu (distinct and separate)
-        'tharavadu': primaryTharavadu,
-        'primary_tharavadu': primaryTharavadu,
-        'primaryTharavadu': primaryTharavadu,
-        'tharavadu_name': primaryTharavadu,
-
-        // Mother's Tharavadu (distinct and separate)
-        'mother_tharavadu': motherTharavadu,
-        'motherTharavadu': motherTharavadu,
-        'mother_clan': motherTharavadu,
-        'mothers_tarawad': motherTharavadu,
-        'motherClan': motherTharavadu,
-        'mother_clan_id': motherClanId,
-
-        // Father's Tharavadu (distinct and separate)
-        'father_tharavadu': fatherTharavadu,
-        'fatherTharavadu': fatherTharavadu,
-        'father_clan': fatherTharavadu,
-        'fathers_tarawad': fatherTharavadu,
-        'fatherClan': fatherTharavadu,
-        'father_clan_id': fatherClanId,
-
-        // House Name (distinct and separate)
-        'house_name': houseName,
-        'houseName': houseName,
-
-        // ID / KYC / PAN Card aliases (guaranteed valid Firebase Storage download URLs)
-        'id_document_url': finalIdUrl,
-        'idDocumentUrl': finalIdUrl,
-        'id_doc_url': finalIdUrl,
-        'idDocUrl': finalIdUrl,
-        'kyc_document_url': finalIdUrl,
-        'kycDocumentUrl': finalIdUrl,
-        'kyc_url': finalIdUrl,
-        'kycUrl': finalIdUrl,
-        'pan_card_url': finalIdUrl,
-        'panCardUrl': finalIdUrl,
-        'pan_card': finalIdUrl,
-        'id_type': _idType,
-        'idType': _idType,
-        'id_number': _idNumberController.text.trim(),
-        'idNumber': _idNumberController.text.trim(),
-
-        'is_out_of_caste': out,
-        'has_family_restriction': _hasFamilyRestriction,
-        'restricted_tharavads': _selectedRestrictedFamilies.map((c) => c.id).toList(),
-        'restricted_families': _selectedRestrictedFamilies.map((c) => c.name).toList(),
-        'ready_to_accept_children': _readyToAcceptChildren ?? false,
-        'father_name': _fatherNameController.text.trim(),
-        'fatherName': _fatherNameController.text.trim(),
-        'father_full_name': _fatherNameController.text.trim(),
-        'mother_name': _motherNameController.text.trim(),
-        'motherName': _motherNameController.text.trim(),
-        'mother_full_name': _motherNameController.text.trim(),
-        'is_father_deceased': _isFatherDeceased,
-        'is_mother_deceased': _isMotherDeceased,
-        'guardian_phone': _gender == Gender.female
-            ? _publicDisplayNumberController.text.trim()
-            : phone,
-        'public_display_number': _gender == Gender.female
-            ? _publicDisplayNumberController.text.trim()
-            : phone,
-        'height': _height,
-        'height_cm': int.tryParse(_height ?? ''),
-        'weight': _weight,
-        'blood_group': _bloodGroup,
-        'physical_status': _physicalStatus ?? 'Normal / Fit',
-        'education_level': _educationLevel,
-        'education_sub_class': _educationSubClass,
-        'education_other_text': _educationOtherController.text.trim(),
-        'career_sector': _careerSector,
-        'job': _careerDetailController.text.trim(),
-        'career': _careerDetailController.text.trim(),
-        'smoking_habit': _smokingHabit,
-        'drinking_habit': _drinkingHabit,
-        'hobbies': [
-          ..._selectedHobbies,
-          if (_customHobbyController.text.trim().isNotEmpty)
-            _customHobbyController.text.trim(),
-        ],
-        'marriage_timeline': _timeline,
-        'has_children': _hasChildren ?? false,
-        'children_count':
-            (int.tryParse(_boysCountController.text) ?? 0) +
-            (int.tryParse(_girlsCountController.text) ?? 0),
-        'boys_count': int.tryParse(_boysCountController.text) ?? 0,
-        'girls_count': int.tryParse(_girlsCountController.text) ?? 0,
-        'children_details': _childrenGenders.map((g) => {'gender': g}).toList(),
-        'pref_age_min': _prefAgeMin.toInt(),
-        'pref_age_max': _prefAgeMax.toInt(),
-        'pref_education': _prefEducation,
-        'pref_career': _prefCareer,
-        'pref_district': _prefDistrict,
-        'pref_habits': _prefHabits,
-        'pref_relocate_to_bride_home': _prefRelocateToBrideHome,
-        'residence_preference': _residencePreference,
-        'parent_care_preference': _parentCarePreference,
-        'pref_income': _prefIncome,
-        'agent_code': hasA ? _agentCodeController.text.trim() : null,
-        'verification_status': 'pending',
-        'is_verified': false,
-        'face_match_score': _idDocumentUrl != null
-            ? (DateTime.now().millisecondsSinceEpoch % 40) +
-                  60 // Simulated score 60-99%
-            : null,
-        'mother_tongue': _motherTongue,
-        'languages_known': _languagesKnown,
-        'core_values': _coreValues,
-        'pincode': _pincodeController.text.trim().isNotEmpty
-            ? _pincodeController.text.trim()
-            : (_pincode ?? ''),
-        'district': _districtController.text.trim().isNotEmpty
-            ? _districtController.text.trim()
-            : (_district ?? ''),
-        'taluk': _talukController.text.trim().isNotEmpty
-            ? _talukController.text.trim()
-            : (_taluk ?? ''),
-        'panchayath': _panchayathController.text.trim().isNotEmpty
-            ? _panchayathController.text.trim()
-            : (_panchayath ?? ''),
-        'grama_panchayath': _panchayathController.text.trim().isNotEmpty
-            ? _panchayathController.text.trim()
-            : (_panchayath ?? ''),
-        'post_office': _postOfficeController.text.trim().isNotEmpty
-            ? _postOfficeController.text.trim()
-            : (_postOffice ?? ''),
-        'digipin': _digipinController.text.trim().isNotEmpty
-            ? _digipinController.text.trim().toUpperCase()
-            : (_digipin?.toUpperCase() ?? ''),
-        'bio': _aboutMeController.text.trim(),
-        'registration_status': hasA ? 'AGENTREVIEW' : 'ADMINREVIEW',
-        'account_status': 'pending',
-        'status': 'pending',
-        'accept_children_status': _acceptChildrenStatus,
-        'adoption_preference': _adoptionPreference,
-        'groom_staying_at_wifes_house_preference': _gender == Gender.male
-            ? _groomStayWifeHouse
-            : null,
-        'bride_husband_staying_at_home_preference': _gender == Gender.female
-            ? _brideHusbandStayHome
-            : null,
-        'first_marriage_open_to_remarriage_preference':
-            _maritalStatus == MaritalStatus.first
-            ? _willingMarryRemarriage
-            : null,
-        'first_marriage_adopt_children_preference':
-            (_maritalStatus == MaritalStatus.first &&
-                _willingMarryRemarriage == 'YES_WILLING')
-            ? _firstMarriageAdoptChildren
-            : null,
-        'first_marriage_max_children_count':
-            (_maritalStatus == MaritalStatus.first &&
-                _willingMarryRemarriage == 'YES_WILLING' &&
-                _firstMarriageAdoptChildren == 'YES_WILLING')
-            ? _firstMarriageMaxChildren
-            : null,
-        'is_profile_hidden': isHidden,
-        'privacy_expiry_date': privacyExpiry?.toIso8601String(),
-        'is_auto_renewal_enabled': _isAutoRenewalEnabled,
-        'hide_contact_info': _hideContactInfo,
-        'is_marketing_allowed': _isMarketingAllowed,
-        'promotional_consent': _isMarketingAllowed,
-        'is_promotional_opt_in': _isPromotionalOptIn,
-        'promotional_opt_in': _isPromotionalOptIn,
-        'createdAt': Timestamp.now(),
-        'created_at': DateTime.now().toIso8601String(),
+      final data = <String, dynamic>{
+        ...RegistrationPayloadBuilder.buildCoreProfileData(
+          uid: uid,
+          profileEmail: profileEmail,
+          phone: phone,
+          fullName: trimmedName,
+          age: computedAge,
+          dob: _dob,
+          photoUrl: finalPhotoUrl,
+          idDocumentUrl: finalIdUrl,
+          idType: _idType,
+          idNumber: _idNumberController.text.trim(),
+          gender: _gender == Gender.female ? 'Female' : 'Male',
+          maritalStatus: _maritalStatus.name,
+          primaryTharavadu: primaryTharavadu,
+          motherTharavadu: motherTharavadu,
+          fatherTharavadu: fatherTharavadu,
+          motherClanId: motherClanId,
+          fatherClanId: fatherClanId,
+          houseName: houseName,
+          fatherName: _fatherNameController.text.trim(),
+          motherName: _motherNameController.text.trim(),
+          isFatherDeceased: _isFatherDeceased,
+          isMotherDeceased: _isMotherDeceased,
+          isOutOfCaste: out,
+          hasFamilyRestriction: _hasFamilyRestriction,
+          restrictedClanIds: _selectedRestrictedFamilies.map((c) => c.id).toList(),
+          restrictedClanNames: _selectedRestrictedFamilies.map((c) => c.name).toList(),
+          bandhuList: [if (bandhuClanInit.isNotEmpty) bandhuClanInit],
+          panthiList: [if (panthiClanInit.isNotEmpty) panthiClanInit],
+          guardianPhone: guardianPhone,
+          height: _height,
+          weight: _weight,
+          bloodGroup: _bloodGroup,
+          physicalStatus: _physicalStatus ?? 'Normal / Fit',
+          educationLevel: _educationLevel,
+          educationSubClass: _educationSubClass,
+          educationOther: _educationOtherController.text.trim(),
+          careerSector: _careerSector,
+          careerDetail: _careerDetailController.text.trim(),
+          pincode: pinVal,
+          district: distVal,
+          taluk: talukVal,
+          panchayath: panchVal,
+          postOffice: postVal,
+          digipin: digiVal,
+        ),
+        ...RegistrationPreferencesPayload.buildExtraData(
+          smokingHabit: _smokingHabit,
+          drinkingHabit: _drinkingHabit,
+          hobbies: [
+            ..._selectedHobbies,
+            if (_customHobbyController.text.trim().isNotEmpty)
+              _customHobbyController.text.trim(),
+          ],
+          timeline: _timeline,
+          hasChildren: _hasChildren,
+          readyToAcceptChildren: _readyToAcceptChildren,
+          boysCount: int.tryParse(_boysCountController.text) ?? 0,
+          girlsCount: int.tryParse(_girlsCountController.text) ?? 0,
+          childrenGenders: _childrenGenders,
+          prefAgeMin: _prefAgeMin.toInt(),
+          prefAgeMax: _prefAgeMax.toInt(),
+          prefEducation: _prefEducation,
+          prefCareer: _prefCareer,
+          prefDistrict: _prefDistrict,
+          prefHabits: _prefHabits,
+          prefRelocateToBrideHome: _prefRelocateToBrideHome,
+          residencePreference: _residencePreference,
+          parentCarePreference: _parentCarePreference,
+          prefIncome: _prefIncome,
+          agentCode: hasA ? _agentCodeController.text.trim() : null,
+          motherTongue: _motherTongue,
+          languagesKnown: _languagesKnown,
+          coreValues: _coreValues,
+          bio: _aboutMeController.text.trim(),
+          acceptChildrenStatus: _acceptChildrenStatus,
+          adoptionPreference: _adoptionPreference,
+          groomStayWifeHouse: _gender == Gender.male ? _groomStayWifeHouse : null,
+          brideHusbandStayHome:
+              _gender == Gender.female ? _brideHusbandStayHome : null,
+          willingMarryRemarriage:
+              _maritalStatus == MaritalStatus.first ? _willingMarryRemarriage : null,
+          firstMarriageAdoptChildren:
+              (_maritalStatus == MaritalStatus.first &&
+                      _willingMarryRemarriage == 'YES_WILLING')
+                  ? _firstMarriageAdoptChildren
+                  : null,
+          firstMarriageMaxChildren:
+              (_maritalStatus == MaritalStatus.first &&
+                      _willingMarryRemarriage == 'YES_WILLING' &&
+                      _firstMarriageAdoptChildren == 'YES_WILLING')
+                  ? _firstMarriageMaxChildren
+                  : null,
+          isHidden: isHidden,
+          privacyExpiry: privacyExpiry,
+          isAutoRenewalEnabled: _isAutoRenewalEnabled,
+          hideContactInfo: _hideContactInfo,
+          isMarketingAllowed: _isMarketingAllowed,
+          isPromotionalOptIn: _isPromotionalOptIn,
+          legalCheck1: _legalCheck1,
+          legalCheck2: _legalCheck2,
+          legalCheck3: _legalCheck3,
+          legalCheck4: _legalCheck4,
+          deviceId: deviceId,
+        ),
       };
       debugPrint('PAYLOAD BUILT SUCCESSFULLY.');
 
-      String deviceId = LocalCacheService.instance.getOrCreateDeviceId();
-      data['device_id'] = deviceId;
-      debugPrint('DEVICE ID ADDED: $deviceId');
-
-      // Enforce Unique Mobile Number
+      // Enforce Unique Mobile Number across active accounts
       debugPrint('CHECKING MOBILE NUMBER UNIQUENESS...');
       final phoneToCheck =
           data['phone']?.toString().trim() ?? _phoneController.text.trim();
-      try {
-        final existingFs = await FirebaseFirestore.instance
-            .collection('users')
-            .where('phone', isEqualTo: phoneToCheck)
-            .limit(1)
-            .get();
-        if (existingFs.docs.isNotEmpty && existingFs.docs.first.id != uid) {
-          throw Exception('MOBILE_IN_USE');
-        }
-      } catch (e) {
-        if (e.toString().contains('MOBILE_IN_USE')) rethrow;
-        debugPrint('Firestore uniqueness check notice: $e');
-      }
+      if (phoneToCheck.isNotEmpty && phoneToCheck != '0000000000' && phoneToCheck != '9999999999') {
+        try {
+          final existingFs = await FirebaseFirestore.instance
+              .collection('users')
+              .where('phone', isEqualTo: phoneToCheck)
+              .get();
+          for (final doc in existingFs.docs) {
+            final docData = doc.data();
+            final docEmail = ProfileEmailLookupHelper.normalizeEmail(docData['email']?.toString());
+            final isDeleted = ProfileEmailLookupHelper.isDeletedMap(docData) ||
+                docData['approval_status'] == 'deleted' ||
+                docData['status'] == 'deleted';
+            final isOrphanOrDraft = doc.id.startsWith('u_') ||
+                doc.id.startsWith('lead_') ||
+                doc.id.startsWith('draft_') ||
+                doc.id.startsWith('anon_') ||
+                docData['is_submitted'] != true;
 
-      try {
-        final existingKp = await FirebaseFirestore.instance
-            .collection('kurichiyar_profiles')
-            .where('phone', isEqualTo: phoneToCheck)
-            .limit(1)
-            .get();
-
-        if (existingKp.docs.isNotEmpty && existingKp.docs.first.id != uid) {
-          throw Exception('MOBILE_IN_USE');
+            if (isDeleted || isOrphanOrDraft || docEmail == profileEmail || doc.id == uid) {
+              try { await doc.reference.delete(); } catch (_) {}
+            } else {
+              throw Exception('MOBILE_IN_USE');
+            }
+          }
+        } catch (e) {
+          if (e.toString().contains('MOBILE_IN_USE')) rethrow;
+          debugPrint('Firestore uniqueness check notice: $e');
         }
-      } catch (e) {
-        if (e.toString().contains('MOBILE_IN_USE')) rethrow;
-        debugPrint('Firestore kurichiyar_profiles uniqueness check notice: $e');
+
+        try {
+          final existingKp = await FirebaseFirestore.instance
+              .collection('kurichiyar_profiles')
+              .where('phone', isEqualTo: phoneToCheck)
+              .get();
+
+          for (final doc in existingKp.docs) {
+            final docData = doc.data();
+            final docEmail = ProfileEmailLookupHelper.normalizeEmail(docData['email']?.toString());
+            final isDeleted = ProfileEmailLookupHelper.isDeletedMap(docData) ||
+                docData['approval_status'] == 'deleted' ||
+                docData['status'] == 'deleted';
+            final isOrphanOrDraft = doc.id.startsWith('u_') ||
+                doc.id.startsWith('lead_') ||
+                doc.id.startsWith('draft_') ||
+                doc.id.startsWith('anon_') ||
+                docData['is_submitted'] != true;
+
+            if (isDeleted || isOrphanOrDraft || docEmail == profileEmail || doc.id == uid) {
+              try { await doc.reference.delete(); } catch (_) {}
+            } else {
+              throw Exception('MOBILE_IN_USE');
+            }
+          }
+        } catch (e) {
+          if (e.toString().contains('MOBILE_IN_USE')) rethrow;
+          debugPrint('Firestore kurichiyar_profiles uniqueness check notice: $e');
+        }
       }
 
       debugPrint('===========================================================');
@@ -1778,7 +1762,14 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       debugPrint('===========================================================');
       debugPrint('SAVING PROFILE TO FIRESTORE (PRIMARY SOURCE OF TRUTH)...');
       try {
-        // Admin Approval Workflow: status PENDING and is_approved false
+        // Primary Document ID & Canonical Fields: Email is single primary user ID
+        final primaryDocId = profileEmail.isNotEmpty ? profileEmail : (uid.isNotEmpty ? uid : FirebaseFirestore.instance.collection('kurichiyar_profiles').doc().id);
+        uid = primaryDocId;
+        data['id'] = primaryDocId;
+        data['uid'] = primaryDocId;
+        data['user_id'] = primaryDocId;
+        if (profileEmail.isNotEmpty) data['email'] = profileEmail;
+
         data['status'] = 'PENDING';
         data['approval_status'] = 'pending';
         data['is_approved'] = false;
@@ -1789,13 +1780,6 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         data['is_deleted'] = false;
         data['created_at'] = FieldValue.serverTimestamp();
         data['updated_at'] = FieldValue.serverTimestamp();
-
-        // 1. Direct write to Firebase Firestore collection 'kurichiyar_profiles'
-        if (uid.isEmpty) {
-          final docRef = FirebaseFirestore.instance.collection('kurichiyar_profiles').doc();
-          uid = docRef.id;
-          data['id'] = uid;
-        }
 
         final bool mIsBandhuForData = _motherClan?.isBandhu ?? false;
         final motherNameForData = _motherClan?.displayName ??
@@ -1812,13 +1796,20 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         data['panthi_list'] = [panthiClanForData];
 
         final batch = FirebaseFirestore.instance.batch();
-        final kurichiyarRef = FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(uid);
-        final usersRef = FirebaseFirestore.instance.collection('users').doc(uid);
-        final profilesRef = FirebaseFirestore.instance.collection('profiles').doc(uid);
+        final kurichiyarRef = FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(primaryDocId);
+        final usersRef = FirebaseFirestore.instance.collection('users').doc(primaryDocId);
+        final profilesRef = FirebaseFirestore.instance.collection('profiles').doc(primaryDocId);
 
         batch.set(kurichiyarRef, data, SetOptions(merge: true));
         batch.set(usersRef, data, SetOptions(merge: true));
         batch.set(profilesRef, data, SetOptions(merge: true));
+
+        final authUid = FirebaseAuth.instance.currentUser?.uid;
+        if (authUid != null && authUid.isNotEmpty && authUid != primaryDocId) {
+          batch.set(FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(authUid), data, SetOptions(merge: true));
+          batch.set(FirebaseFirestore.instance.collection('users').doc(authUid), data, SetOptions(merge: true));
+          batch.set(FirebaseFirestore.instance.collection('profiles').doc(authUid), data, SetOptions(merge: true));
+        }
 
         // 2. Auto-sync matrimony registration directly to ft_members (Family Tree module) in atomic batch
         final effectiveFtUid = uid.isNotEmpty
@@ -1893,6 +1884,17 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         }
 
         await batch.commit();
+        await LocalCacheService.instance.unmarkProfileDeleted(uid);
+        await AdminProfileApprovalService.syncEmailLookup(
+          db: FirebaseFirestore.instance,
+          uid: uid,
+          email: profileEmail,
+          fields: {
+            'approval_status': 'pending',
+            'is_approved': false,
+            'is_verified': false,
+          },
+        );
         debugPrint('ATOMIC FIRESTORE BATCH SAVE COMPLETE.');
 
         // 1. In the registration form submit function, ensure that after await batch.commit(),
@@ -1921,19 +1923,6 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         debugPrint('FIRESTORE SAVE FAILED: $fsErr');
       }
 
-      debugPrint('INSERT CONFIRMED. DELETING TEMP LEAD...');
-      if (incompleteRegistrationId != null) {
-        try {
-          await FirebaseFirestore.instance
-              .collection('incomplete_registrations')
-              .doc(incompleteRegistrationId!)
-              .delete();
-          debugPrint('TEMP LEAD DELETED.');
-        } catch (e) {
-          debugPrint('Failed to delete incomplete registration: $e');
-        }
-      }
-
       debugPrint('CLEARING DRAFT & TRIGGERING NAVIGATION...');
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('registration_submitted', true);
@@ -1944,7 +1933,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         await prefs.setString('pending_user_email', authEmail);
         await prefs.setString('pending_user_password', password);
       }
-      _clearDraft();
+      await _clearDraft(uid: currentUserId, email: profileEmail);
 
       // Trigger Instant High-Priority Admin Notification with Sound
       try {
@@ -2297,8 +2286,10 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
 
   bool get hasSelectedPhoto =>
       _profilePhotoBytes != null ||
-      _profilePhotoLocalPath != null ||
-      (_profilePhotoUrl != null && _profilePhotoUrl!.isNotEmpty);
+      (!kIsWeb &&
+          _profilePhotoLocalPath != null &&
+          _profilePhotoLocalPath!.isNotEmpty) ||
+      (_profilePhotoUrl != null && _profilePhotoUrl!.trim().startsWith('http'));
 
   bool get hasSelectedIdDocument =>
       _idDocumentBytes != null ||

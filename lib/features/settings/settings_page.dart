@@ -445,7 +445,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   if (context.mounted) {
                     Navigator.pushNamedAndRemoveUntil(
                       context,
-                      '/login',
+                      '/guest',
                       (route) => false,
                     );
                   }

@@ -79,9 +79,9 @@ class Step7DocumentVerification extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 20),
-                const Text(
-                  'തിരിച്ചറിയൽ രേഖയുടെ തരം തിരഞ്ഞെടുക്കുക',
-                  style: TextStyle(
+                Text(
+                  RegistrationLocalizer.selectIdDocType(context),
+                  style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     color: Color(0xFF0F172A),
                     fontSize: 14,
@@ -103,7 +103,10 @@ class Step7DocumentVerification extends StatelessWidget {
                             'Passport',
                           ]
                           .map(
-                            (t) => DropdownMenuItem(value: t, child: Text(t)),
+                            (t) => DropdownMenuItem(
+                              value: t,
+                              child: Text(RegistrationLocalizer.getOptionLabel(t, context)),
+                            ),
                           )
                           .toList(),
                   onChanged: (v) {
@@ -114,9 +117,9 @@ class Step7DocumentVerification extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  'തിരിച്ചറിയൽ നമ്പർ നൽകുക',
-                  style: TextStyle(
+                Text(
+                  RegistrationLocalizer.enterIdNumberLabel(context),
+                  style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     color: Color(0xFF0F172A),
                     fontSize: 14,
@@ -134,19 +137,18 @@ class Step7DocumentVerification extends StatelessWidget {
                       : null,
                   maxLength: state._idType == 'Aadhaar Card' ? 12 : null,
                   textCapitalization: TextCapitalization.characters,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    hintText:
-                        'Enter exact ID number or use upload to auto-scan',
+                  decoration: InputDecoration(
+                    border: const OutlineInputBorder(),
+                    hintText: RegistrationLocalizer.enterIdNumberHint(context),
                     counterText: "",
                   ),
                   validator: (v) {
                     if (v == null || v.trim().isEmpty) {
-                      return 'നമ്പറുകൾ മാത്രം നൽകുക. ശരിയായ തിരിച്ചറിയൽ നമ്പർ രേഖപ്പെടുത്തുക.';
+                      return RegistrationLocalizer.enterIdNumberHint(context);
                     }
                     if (state._idType == 'Aadhaar Card' &&
                         v.trim().length != 12) {
-                      return 'നമ്പറുകൾ മാത്രം നൽകുക. ശരിയായ തിരിച്ചറിയൽ നമ്പർ രേഖപ്പെടുത്തുക.';
+                      return RegistrationLocalizer.enterIdNumberHint(context);
                     }
                     return null;
                   },
@@ -173,9 +175,7 @@ class Step7DocumentVerification extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    (state._idDocumentUrl != null && state._idDocumentUrl!.startsWith('http'))
-                        ? 'Document Uploaded ✓'
-                        : 'Document Attached ✓',
+                    RegistrationLocalizer.docAttachedSuccess(context),
                     style: const TextStyle(
                       color: Colors.green,
                       fontWeight: FontWeight.bold,
@@ -198,11 +198,11 @@ class Step7DocumentVerification extends StatelessWidget {
                         )
                       : const Icon(Icons.upload_file),
                   label: Text(
-                    state._isUploadingID
-                        ? 'Uploading...'
-                        : (!state.hasSelectedIdDocument)
-                        ? '📄 തിരിച്ചറിയൽ രേഖ അപ്ലോഡ് ചെയ്യുക'
-                        : 'Change / Re-upload',
+                    RegistrationLocalizer.uploadIdButton(
+                      context,
+                      state.hasSelectedIdDocument,
+                      state._isUploadingID,
+                    ),
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: (!state.hasSelectedIdDocument)

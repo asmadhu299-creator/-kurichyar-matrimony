@@ -4,10 +4,15 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/widgets/matrimony_loading_screen.dart';
+import '../../../core/services/network_sync_engine.dart';
+import '../../../core/services/feature_toggle_service.dart';
 import '../branch_navigation_node.dart';
 import '../controllers/family_tree_controller.dart';
+import '../services/family_link_service.dart';
+import '../services/family_parent_name_resolver.dart';
 import 'family_tree_node_card.dart';
 import 'family_tree_dialogs.dart';
+import 'family_tree_network_banner.dart';
 import '../../../models/person_model.dart';
 
 /// 🌿 പ്രധാന കുടുംബവൃക്ഷ കണ്ടന്റ് വിജറ്റ് (Family Tree Content View)
@@ -406,20 +411,24 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
               runSpacing: 10,
               children: widget.siblingsList.map((sibling) {
                 final sibName = sibling['name']?.toString() ?? 'സഹോദരി/സഹോദരൻ';
-                final sibGender = sibling['gender']?.toString() ?? (isUserMale ? 'female' : 'male');
+                final rawG = (sibling['gender'] ?? '').toString().toLowerCase();
+                final rawR = (sibling['role'] ?? sibling['relation'] ?? '').toString().toLowerCase();
+                final bool isSibFemale = rawG == 'female' ||
+                    rawR.contains('പെങ്ങൾ') ||
+                    rawR.contains('ചേച്ചി') ||
+                    rawR.contains('അനിയത്തി') ||
+                    rawR.contains('sister');
+                final sibGender = isSibFemale ? 'female' : 'male';
                 final sibTharavadu = sibling['tharavadu']?.toString() ?? widget.selfData['tharavadu'];
                 final sibPhoto = sibling['image_url']?.toString();
 
                 return InkWell(
                   onTap: () {
-                    final isFemale = (sibling['gender'] ?? 'female').toString().toLowerCase() == 'female' ||
-                        (sibling['role'] ?? '').toString().contains('പെങ്ങൾ') ||
-                        (sibling['relation'] ?? '').toString().contains('പെങ്ങൾ');
                     widget.onNavigateToBranch(
                       context,
                       sibling,
                       depth: 1,
-                      relationshipTitle: isFemale ? 'പെങ്ങൾ' : 'ആങ്ങള',
+                      relationshipTitle: isSibFemale ? 'പെങ്ങൾ' : 'ആങ്ങള',
                     );
                   },
                   borderRadius: BorderRadius.circular(12),
@@ -448,7 +457,7 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                               ? NetworkImage(sibPhoto)
                               : null,
                           child: (sibPhoto == null)
-                              ? Icon(sibGender == 'female' ? Icons.woman : Icons.man, color: const Color(0xFF8C6D32))
+                              ? Icon(isSibFemale ? Icons.woman : Icons.man, color: const Color(0xFF8C6D32))
                               : null,
                         ),
                         const SizedBox(height: 6),
@@ -474,31 +483,85 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                                 targetName: sibName,
                               );
                             } else {
-                              sibKinship = (sibling['kinship_title'] != null && sibling['kinship_title'].toString().isNotEmpty)
-                                  ? sibling['kinship_title'].toString()
-                                  : ((sibGender == 'female' || (sibling['role'] ?? '').toString().contains('പെങ്ങൾ'))
-                                      ? (sibling['relative_rank'] == 'younger' ? 'അനിയത്തി' : 'ചേച്ചി')
-                                      : (sibling['relative_rank'] == 'younger' ? 'അനിയൻ' : 'ചേട്ടൻ'));
+                              final storedTitle = sibling['kinship_title']?.toString();
+                              final isInvalidTitle = storedTitle == null ||
+                                  storedTitle.isEmpty ||
+                                  (isSibFemale && (storedTitle == 'ചേട്ടൻ' || storedTitle == 'അനിയൻ' || storedTitle == 'ആങ്ങള')) ||
+                                  (!isSibFemale && (storedTitle == 'ചേച്ചി' || storedTitle == 'അനിയത്തി' || storedTitle == 'പെങ്ങൾ'));
+
+                              if (!isInvalidTitle) {
+                                sibKinship = storedTitle!;
+                              } else {
+                                sibKinship = FamilyLinkService.resolveExactSiblingLabel(
+                                  isSiblingFemale: isSibFemale,
+                                  siblingAgeOrDob: sibling['dob'] ?? sibling['age'],
+                                  viewerAgeOrDob: widget.selfData['dob'] ?? widget.selfData['age'],
+                                  relativeRank: sibling['relative_rank'] ?? sibling['relativeRank'],
+                                );
+                              }
                             }
-                            return Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                              margin: const EdgeInsets.only(top: 2, bottom: 2),
-                              decoration: BoxDecoration(
-                                color: isExternalViewer ? const Color(0xFFE8F5E9) : const Color(0xFF0F1E36),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: isExternalViewer ? const Color(0xFF2E7D32) : const Color(0xFFF7D070),
-                                  width: 0.8,
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  margin: const EdgeInsets.only(top: 2, bottom: 2),
+                                  decoration: BoxDecoration(
+                                    color: isExternalViewer ? const Color(0xFFE8F5E9) : const Color(0xFF0F1E36),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: isExternalViewer ? const Color(0xFF2E7D32) : const Color(0xFFF7D070),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    isExternalViewer ? 'വിളിപ്പേര്: $sibKinship' : sibKinship,
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: isExternalViewer ? const Color(0xFF1B5E20) : const Color(0xFFF7D070),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              child: Text(
-                                isExternalViewer ? 'വിളിപ്പേര്: $sibKinship' : sibKinship,
-                                style: TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: isExternalViewer ? const Color(0xFF1B5E20) : const Color(0xFFF7D070),
+                                // 🟢 Lineage Verification Status Indicator
+                                Builder(
+                                  builder: (context) {
+                                    final lineageStatus = sibling['lineage_status']?.toString();
+                                    final isVerified = lineageStatus == 'verified' || sibling['is_lineage_verified'] == true;
+                                    return Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                      margin: const EdgeInsets.only(bottom: 2),
+                                      decoration: BoxDecoration(
+                                        color: isVerified ? Colors.green.shade50 : Colors.amber.shade50,
+                                        borderRadius: BorderRadius.circular(4),
+                                        border: Border.all(
+                                          color: isVerified ? Colors.green.shade300 : Colors.amber.shade400,
+                                          width: 0.6,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            isVerified ? Icons.verified : Icons.hourglass_top_rounded,
+                                            size: 9,
+                                            color: isVerified ? Colors.green.shade700 : Colors.amber.shade800,
+                                          ),
+                                          const SizedBox(width: 2),
+                                          Text(
+                                            isVerified ? 'ശരിവച്ച പാരമ്പര്യം' : 'പരിശോധനയിൽ',
+                                            style: TextStyle(
+                                              fontSize: 8,
+                                              fontWeight: FontWeight.w600,
+                                              color: isVerified ? Colors.green.shade800 : Colors.amber.shade900,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
                                 ),
-                              ),
+                              ],
                             );
                           },
                         ),
@@ -1971,7 +2034,9 @@ class _FamilyTreeRealtimeBodyState extends State<FamilyTreeRealtimeBody> {
   }
 
   void _initStreams(String uid) {
-    if (Firebase.apps.isEmpty || uid.isEmpty) {
+    if (Firebase.apps.isEmpty ||
+        uid.isEmpty ||
+        !FeatureToggleService.instance.isFamilyTreeEnabled) {
       _treeStream = null;
       _userStream = null;
       _ftStream = null;
@@ -2050,18 +2115,7 @@ class _FamilyTreeRealtimeBodyState extends State<FamilyTreeRealtimeBody> {
                 combined['name'] = combinedName;
               }
 
-              final combinedFatherName = FamilyTreeController.findFirstValidString([
-                uDoc['father_name'],
-                uDoc['fatherName'],
-                uDoc['father_full_name'],
-                uDoc['fatherFullName'],
-                ftDoc['father_name'],
-                ftDoc['fatherName'],
-                ftDoc['father_full_name'],
-                ftDoc['fatherFullName'],
-                if (uDoc['father'] is Map) uDoc['father']['name'],
-                if (ftDoc['father'] is Map) ftDoc['father']['name'],
-              ]);
+              final combinedFatherName = FamilyParentNameResolver.resolveFatherName(user: combined);
               if (combinedFatherName.isNotEmpty &&
                   combinedFatherName != 'അച്ഛൻ' &&
                   combinedFatherName != 'N/A' &&
@@ -2071,18 +2125,7 @@ class _FamilyTreeRealtimeBodyState extends State<FamilyTreeRealtimeBody> {
                 combined['father_full_name'] = combinedFatherName;
               }
 
-              final combinedMotherName = FamilyTreeController.findFirstValidString([
-                uDoc['mother_name'],
-                uDoc['motherName'],
-                uDoc['mother_full_name'],
-                uDoc['motherFullName'],
-                ftDoc['mother_name'],
-                ftDoc['motherName'],
-                ftDoc['mother_full_name'],
-                ftDoc['motherFullName'],
-                if (uDoc['mother'] is Map) uDoc['mother']['name'],
-                if (ftDoc['mother'] is Map) ftDoc['mother']['name'],
-              ]);
+              final combinedMotherName = FamilyParentNameResolver.resolveMotherName(user: combined);
               if (combinedMotherName.isNotEmpty &&
                   combinedMotherName != 'അമ്മ' &&
                   combinedMotherName != 'N/A' &&
@@ -2196,29 +2239,40 @@ class _FamilyTreeRealtimeBodyState extends State<FamilyTreeRealtimeBody> {
   Widget _buildContent(BuildContext ctx, String uid, Map<String, dynamic> tree, Map<String, dynamic> user, Map<String, dynamic> lM, Map<String, dynamic> lF, {Map<String, dynamic>? lS, required bool isLive, bool? isWife}) {
     final isW = isWife ?? FamilyTreeController.determineIsWifePerspective(tree, user, viewPerspective: widget.viewPerspective, currentUserRole: widget.currentUserRole, isMotherAccount: widget.isMotherAccount, effectiveUserId: uid);
     final self = FamilyTreeController.resolveSelfData(tree, user, isWifePerspective: isW, localOverride: isW ? widget.localWifeOverride : widget.localSelfOverride);
-    return FamilyTreeContent(
-      uid: uid,
-      selfData: self,
-      fatherData: FamilyTreeController.resolveFatherData(tree, user, linkedFather: lF, isWifePerspective: isW, localOverride: isW ? widget.localWifeFatherOverride : widget.localFatherOverride),
-      motherData: FamilyTreeController.resolveMotherData(tree, user, linkedMother: lM, isWifePerspective: isW, localOverride: isW ? widget.localWifeMotherOverride : widget.localMotherOverride),
-      stepMotherData: FamilyTreeController.resolveStepMotherData(tree, user, isWifePerspective: isW, localOverride: widget.localStepMotherOverride),
-      spouseData: FamilyTreeController.resolveSpouseData(tree, user, linkedSpouse: lS, isWifePerspective: isW, localSelfOverride: widget.localSelfOverride, localWifeOverride: widget.localWifeOverride),
-      childrenList: FamilyTreeController.resolveChildrenList(tree, user, linkedSpouse: lS, isWifePerspective: isW, localOverride: widget.localChildrenOverride),
-      siblingsList: FamilyTreeController.resolveSiblingsList(tree, user, linkedFather: lF, linkedMother: lM, isWifePerspective: isW, localOverride: widget.localSiblingsOverride),
-      isLive: isLive,
-      isWifePerspective: isW,
-      isViewingRelativeUnit: widget.isViewingRelativeUnit,
-      branchNavigationStack: widget.branchNavigationStack,
-      viewedSiblingData: widget.viewedSiblingData,
-      viewPerspective: widget.viewPerspective,
-      viewingUser: widget.viewingUser,
-      onPerspectiveChanged: widget.onPerspectiveChanged,
-      onOpenEditSheet: widget.onOpenEditSheet,
-      onNavigateToBranch: widget.onNavigateToBranch,
-      onPopBranchNavigation: widget.onPopBranchNavigation,
-      onJumpToBranchLevel: widget.onJumpToBranchLevel,
-      onAddSibling: (aCtx) => widget.onAddSibling(aCtx, self, self['gender'] == 'male'),
-      onAddChild: widget.onAddChild,
+    final isOffline = !NetworkSyncEngine.instance.isOnline;
+    return Column(
+      children: [
+        FamilyTreeNetworkBanner(
+          isOffline: isOffline,
+          onRefresh: () => setState(() => _initStreams(uid)),
+        ),
+        Expanded(
+          child: FamilyTreeContent(
+            uid: uid,
+            selfData: self,
+            fatherData: FamilyTreeController.resolveFatherData(tree, user, linkedFather: lF, isWifePerspective: isW, localOverride: isW ? widget.localWifeFatherOverride : widget.localFatherOverride),
+            motherData: FamilyTreeController.resolveMotherData(tree, user, linkedMother: lM, isWifePerspective: isW, localOverride: isW ? widget.localWifeMotherOverride : widget.localMotherOverride),
+            stepMotherData: FamilyTreeController.resolveStepMotherData(tree, user, isWifePerspective: isW, localOverride: widget.localStepMotherOverride),
+            spouseData: FamilyTreeController.resolveSpouseData(tree, user, linkedSpouse: lS, isWifePerspective: isW, localSelfOverride: widget.localSelfOverride, localWifeOverride: widget.localWifeOverride),
+            childrenList: FamilyTreeController.resolveChildrenList(tree, user, linkedSpouse: lS, isWifePerspective: isW, localOverride: widget.localChildrenOverride),
+            siblingsList: FamilyTreeController.resolveSiblingsList(tree, user, linkedFather: lF, linkedMother: lM, isWifePerspective: isW, localOverride: widget.localSiblingsOverride),
+            isLive: isLive,
+            isWifePerspective: isW,
+            isViewingRelativeUnit: widget.isViewingRelativeUnit,
+            branchNavigationStack: widget.branchNavigationStack,
+            viewedSiblingData: widget.viewedSiblingData,
+            viewPerspective: widget.viewPerspective,
+            viewingUser: widget.viewingUser,
+            onPerspectiveChanged: widget.onPerspectiveChanged,
+            onOpenEditSheet: widget.onOpenEditSheet,
+            onNavigateToBranch: widget.onNavigateToBranch,
+            onPopBranchNavigation: widget.onPopBranchNavigation,
+            onJumpToBranchLevel: widget.onJumpToBranchLevel,
+            onAddSibling: (aCtx) => widget.onAddSibling(aCtx, self, self['gender'] == 'male'),
+            onAddChild: widget.onAddChild,
+          ),
+        ),
+      ],
     );
   }
 }

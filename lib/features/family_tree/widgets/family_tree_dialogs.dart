@@ -810,6 +810,7 @@ void showAddSiblingDialog(
   final nameCtrl = TextEditingController();
   final tharavaduCtrl = TextEditingController(text: selfData['tharavadu'] ?? '');
   bool isDeceased = false;
+  String selectedGender = isUserMale ? 'female' : 'male';
 
   showDialog(
     context: context,
@@ -846,6 +847,65 @@ void showAddSiblingDialog(
                 ),
               ),
               const SizedBox(height: 10),
+              // 👦👧 ലിംഗം തിരഞ്ഞെടുക്കൽ ടോഗിൾ (Male / Female Toggle)
+              const Text('ലിംഗം (Gender):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => setDState(() => selectedGender = 'male'),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: BoxDecoration(
+                          color: selectedGender == 'male' ? const Color(0xFF0F1E36) : Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: selectedGender == 'male' ? const Color(0xFF0F1E36) : Colors.grey.shade300,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          '👨‍🦱 ആൺ',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: selectedGender == 'male' ? const Color(0xFFF7D070) : Colors.black87,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => setDState(() => selectedGender = 'female'),
+                      borderRadius: BorderRadius.circular(8),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        decoration: BoxDecoration(
+                          color: selectedGender == 'female' ? const Color(0xFF0F1E36) : Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: selectedGender == 'female' ? const Color(0xFF0F1E36) : Colors.grey.shade300,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          '👩‍🦱 പെൺ',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: selectedGender == 'female' ? const Color(0xFFF7D070) : Colors.black87,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
               const Text('ഫോൺ നമ്പർ:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
               const SizedBox(height: 4),
               TextField(
@@ -879,46 +939,64 @@ void showAddSiblingDialog(
                       ),
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          '⚠️ തറവാട് മാറ്റാൻ അഡ്മിൻ അപ്പ്രൂവൽ ആവശ്യമാണ്.',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.redAccent,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        onPressed: () {
-                          showDialog(
-                            context: ctx,
-                            builder: (reqDlgCtx) => TharavaduApprovalRequestDialog(
-                              currentTharavadu: tharavaduCtrl.text.trim(),
-                              userId: selfData['id']?.toString() ?? '',
-                              memberName: nameCtrl.text.trim(),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.red.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.red.shade100),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('⚠️ ', style: TextStyle(fontSize: 12)),
+                            Expanded(
+                              child: Text(
+                                'തറവാട് മാറ്റാൻ അഡ്മിൻ അപ്പ്രൂവൽ ആവശ്യമാണ്.',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: Colors.redAccent,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.3,
+                                ),
+                              ),
                             ),
-                          );
-                        },
-                        child: const Text(
-                          'അഡ്മിൻ അപ്പ്രൂവലിനായി അപേക്ഷിക്കുക',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0F1E36),
-                            decoration: TextDecoration.underline,
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: InkWell(
+                            onTap: () {
+                              showDialog(
+                                context: ctx,
+                                builder: (reqDlgCtx) => TharavaduApprovalRequestDialog(
+                                  currentTharavadu: tharavaduCtrl.text.trim(),
+                                  userId: selfData['id']?.toString() ?? '',
+                                  memberName: nameCtrl.text.trim(),
+                                ),
+                              );
+                            },
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                              child: Text(
+                                'അഡ്മിൻ അപ്പ്രൂവലിനായി അപേക്ഷിക്കുക',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF0F1E36),
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -974,78 +1052,84 @@ void showAddSiblingDialog(
 
               if (sName.isEmpty) return;
 
+              final isSibMale = selectedGender == 'male';
+              final relation = isSibMale ? 'ആങ്ങള' : 'പെങ്ങൾ';
+              final exactLabel = FamilyLinkService.resolveExactSiblingLabel(
+                isSiblingFemale: !isSibMale,
+                siblingAgeOrDob: null,
+                viewerAgeOrDob: selfData['dob'] ?? selfData['age'],
+              );
+
               final newSibling = {
                 'id': 'sib_${DateTime.now().millisecondsSinceEpoch}',
                 'name': sName,
                 'phone': sPhone,
                 'tharavadu': sTharavadu.isNotEmpty ? sTharavadu : 'തറവാട് ചേർത്തിട്ടില്ല',
-                'gender': isUserMale ? 'female' : 'male',
-                'relation': isUserMale ? 'പെങ്ങൾ' : 'ആങ്ങള',
+                'gender': selectedGender,
+                'relation': relation,
+                'role': relation,
+                'kinship_title': exactLabel,
                 'is_deceased': isDeceased,
                 'isDeceased': isDeceased,
               };
 
               onSiblingAdded(newSibling);
 
-            if (userId.isNotEmpty) {
-              try {
-                await FirebaseFirestore.instance
-                    .collection('users')
-                    .doc(userId)
-                    .collection('family_tree')
-                    .doc('tree_data')
-                    .set({
-                  'siblings': FieldValue.arrayUnion([newSibling])
-                }, SetOptions(merge: true));
-              } catch (e) {
-                debugPrint('Error adding sibling: $e');
+              if (userId.isNotEmpty) {
+                try {
+                  await FirebaseFirestore.instance
+                      .collection('users')
+                      .doc(userId)
+                      .collection('family_tree')
+                      .doc('tree_data')
+                      .set({
+                    'siblings': FieldValue.arrayUnion([newSibling])
+                  }, SetOptions(merge: true));
+                } catch (e) {
+                  debugPrint('Error adding sibling: $e');
+                }
               }
-            }
 
-            if (sPhone.replaceAll(RegExp(r'\D'), '').length >= 10) {
-              try {
-                final cleanPh = sPhone.replaceAll(RegExp(r'\D'), '');
-                final myName = selfData['name']?.toString() ?? (isUserMale ? 'ആങ്ങള' : 'പെങ്ങൾ');
-                final myTharavadu = selfData['tharavadu']?.toString() ?? '';
-                await FamilyLinkService().sendLinkRequest(
-                  senderUid: userId,
-                  senderName: myName,
-                  senderTharavadu: myTharavadu,
-                  senderGender: isUserMale ? 'male' : 'female',
-                  senderPhone: cachedPhone,
-                  receiverPhone: cleanPh,
-                  relationshipType: 'sibling',
-                  relationshipTitle: isUserMale ? 'പെങ്ങൾ / സഹോദരി' : 'ആങ്ങള / സഹോദരൻ',
-                  senderData: {
-                    'name': myName,
-                    'tharavadu': myTharavadu,
-                    'gender': isUserMale ? 'male' : 'female',
-                    'phone': cachedPhone,
-                  },
+              String resultMsg = '$sName കുടുംബവൃക്ഷത്തിലേക്ക് ബന്ധിപ്പിച്ചു.';
+
+              final cleanPh = sPhone.replaceAll(RegExp(r'\D'), '');
+              if (cleanPh.length >= 10) {
+                try {
+                  final myName = selfData['name']?.toString() ?? (isUserMale ? 'ആങ്ങള' : 'പെങ്ങൾ');
+                  final myTharavadu = selfData['tharavadu']?.toString() ?? '';
+                  final res = await FamilyLinkService().processSiblingLinkByPhone(
+                    senderUid: userId,
+                    senderName: myName,
+                    senderTharavadu: myTharavadu,
+                    isUserMale: isUserMale,
+                    selectedSiblingGender: selectedGender,
+                    receiverPhone: cleanPh,
+                    cachedPhone: cachedPhone,
+                  );
+                  if (res['message'] != null) {
+                    resultMsg = res['message'].toString();
+                  }
+                } catch (e) {
+                  debugPrint('Error processing sibling link: $e');
+                }
+              }
+
+              if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(resultMsg),
+                    backgroundColor: const Color(0xFF0F1E36),
+                  ),
                 );
-              } catch (e) {
-                debugPrint('Error sending link request on sibling add: $e');
               }
-            }
-
-            if (dialogCtx.mounted) Navigator.pop(dialogCtx);
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(sPhone.replaceAll(RegExp(r'\D'), '').length >= 10
-                      ? '$sName കുടുംബവൃക്ഷത്തിൽ ചേർത്തു, ലിങ്കിംഗ് അഭ്യർത്ഥനയും അയച്ചു!'
-                      : '$sName കുടുംബവൃക്ഷത്തിലേക്ക് ബന്ധിപ്പിച്ചു.'),
-                  backgroundColor: const Color(0xFF0F1E36),
-                ),
-              );
-            }
-          },
-          child: const Text('ബന്ധിപ്പിക്കുക'),
-        ),
-      ],
+            },
+            child: const Text('ബന്ധിപ്പിക്കുക'),
+          ),
+        ],
+      ),
     ),
-  ),
-);
+  );
 }
 
 /// ── മക്കളെ ചേർക്കാനുള്ള ഡയലോഗ് (Add Child Dialog) ───────────────────────────

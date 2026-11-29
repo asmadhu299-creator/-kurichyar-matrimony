@@ -10,9 +10,12 @@ import 'package:kurichiyar_matrimony/core/widgets/ad_banner_widget.dart';
 import 'package:kurichiyar_matrimony/core/widgets/native_ad_card.dart';
 import 'package:kurichiyar_matrimony/core/services/notification_manager.dart';
 import 'package:kurichiyar_matrimony/core/services/registration_route_helper.dart';
+import 'package:kurichiyar_matrimony/core/services/feature_toggle_service.dart';
 import 'package:kurichiyar_matrimony/core/services/approval_audio_notification_service.dart';
 import 'package:kurichiyar_matrimony/core/services/firebase_auth_service.dart';
+import 'package:kurichiyar_matrimony/core/services/profile_email_lookup_helper.dart';
 import 'package:kurichiyar_matrimony/core/utils/mock_data.dart';
+import 'package:kurichiyar_matrimony/features/registration/services/pending_status_watcher.dart';
 
 typedef PendingApprovalScreen = VerificationPendingScreen;
 
@@ -35,6 +38,7 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
   StreamSubscription<DocumentSnapshot>? _firestoreProfilesSub;
   StreamSubscription<DocumentSnapshot>? _firestoreFtSub;
   Timer? _fallbackPollingTimer;
+  final PendingStatusWatcher _statusWatcher = PendingStatusWatcher();
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
 
@@ -71,10 +75,8 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
 
   @override
   void dispose() {
-    _firestoreUsersSub?.cancel();
-    _firestoreProfilesSub?.cancel();
+    _statusWatcher.dispose();
     _firestoreFtSub?.cancel();
-    _fallbackPollingTimer?.cancel();
     _pulseController.dispose();
     super.dispose();
   }
@@ -122,52 +124,36 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
   }
 
   /// Evaluates whether the user document satisfies the approval condition
-  bool _isDocumentApproved(Map<String, dynamic> data) {
-    debugPrint('[VerificationPendingScreen] Evaluating approval data mapping: $data');
+  bool _isDocumentApproved(Map<String, dynamic> data) =>
+      ProfileEmailLookupHelper.isApprovedMap(data);
 
-    // 1. Boolean approval flags
-    final bool isApprovedBool = data['isApproved'] == true ||
-        data['isApproved']?.toString().toLowerCase() == 'true' ||
-        data['isApproved'] == 1 ||
-        data['is_approved'] == true ||
-        data['is_approved']?.toString().toLowerCase() == 'true' ||
-        data['is_approved'] == 1 ||
-        data['admin_approved'] == true ||
-        data['approved'] == true ||
-        data['verified'] == true;
+  bool _isDocumentDeleted(Map<String, dynamic> data) =>
+      ProfileEmailLookupHelper.isDeletedMap(data);
 
-    if (isApprovedBool) return true;
+  void _navigateToGuest() async {
+    if (_hasRedirected) return;
+    _hasRedirected = true;
 
-    // 2. String status values
-    final rawStatus = (data['approval_status'] ??
-            data['approvalStatus'] ??
-            data['status'] ??
-            data['registration_status'] ??
-            data['account_status'] ??
-            '')
-        .toString()
-        .toLowerCase()
-        .trim();
+    try { _pulseController.stop(); } catch (_) {}
+    _statusWatcher.dispose();
+    _firestoreFtSub?.cancel();
+    _firestoreFtSub = null;
 
-    return rawStatus == 'approved' ||
-        rawStatus == 'verified' ||
-        rawStatus == 'live' ||
-        rawStatus == 'active';
+    await RegistrationRouteHelper.clearStaleSession();
+
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, '/guest', (route) => false);
   }
 
   /// Triggers automatic transition to the Main Home Dashboard securely
   void _navigateToHome() async {
-    if (_hasRedirected || !mounted) return;
+    if (_hasRedirected) return;
     _hasRedirected = true;
 
-    _firestoreUsersSub?.cancel();
-    _firestoreUsersSub = null;
-    _firestoreProfilesSub?.cancel();
-    _firestoreProfilesSub = null;
+    try { _pulseController.stop(); } catch (_) {}
+    _statusWatcher.dispose();
     _firestoreFtSub?.cancel();
     _firestoreFtSub = null;
-    _fallbackPollingTimer?.cancel();
-    _fallbackPollingTimer = null;
 
     final uid = _currentUserId ?? FirebaseAuth.instance.currentUser?.uid;
 
@@ -177,6 +163,7 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
         await prefs.setString('approval_status', 'approved');
         await prefs.setBool('is_approved', true);
         await prefs.setBool('isApproved', true);
+        await prefs.setBool('is_verified', true);
         await prefs.setBool('registration_submitted', false);
         await RegistrationRouteHelper.persistWebSession(
           uid: uid,
@@ -194,119 +181,60 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
 
     debugPrint('[VerificationPendingScreen] User approved! Navigating to /home in real-time...');
 
-    // Automatically play success audio alert using audioplayers
     try {
-      ApprovalAudioNotificationService.instance.playApprovalSuccessTune();
+      final user = FirebaseAuth.instance.currentUser;
+      final uid = user?.uid ?? _currentUserId ?? '';
+      final email = ProfileEmailLookupHelper.normalizeEmail(user?.email);
+      ApprovalAudioNotificationService.instance.playApprovalSuccessTuneOnce(uid: uid, email: email);
     } catch (e) {
       debugPrint('Approval audio trigger error: $e');
     }
 
     if (!mounted) return;
-
-    // Safe PostFrame navigation routing to clear pending stack completely
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
-      }
-    });
+    Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
   }
 
   /// Sets up the direct real-time Firestore stream listener
   Future<void> _initializeRealtimeListener() async {
     if (Firebase.apps.isEmpty) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isLoading = false);
       return;
     }
+
+    final user = FirebaseAuth.instance.currentUser;
+    final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails(user);
+    if (!mounted) return;
+
+    if (!regResult.isRegistered || regResult.isDeleted || regResult.status == 'unregistered' || regResult.status == 'deleted') {
+      _navigateToGuest();
+      return;
+    }
+
+    if (regResult.isApproved) {
+      _navigateToHome();
+      return;
+    }
+
     final uid = await _resolveUserId();
     _currentUserId = uid;
 
     if (uid != null && uid.isNotEmpty) {
-      // Register FCM Token in background
       try {
         await NotificationManager.instance.registerFCMToken(uid);
       } catch (_) {}
 
-      // 1. REALTIME FIRESTORE STREAM: collection('users').doc(currentUserId).snapshots()
-      _firestoreUsersSub?.cancel();
-      _firestoreUsersSub = FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .snapshots()
-          .listen((snapshot) {
-        if (snapshot.exists && snapshot.data() != null) {
-          final data = snapshot.data()!;
-          if (_isDocumentApproved(data)) {
+      await _statusWatcher.start(
+        uid: uid,
+        onData: (data) {
+          if (_isDocumentDeleted(data)) {
+            _navigateToGuest();
+          } else if (_isDocumentApproved(data)) {
             _navigateToHome();
           }
-        }
-      }, onError: (err) {
-        debugPrint('[VerificationPendingScreen] Firestore users stream error: $err');
-      });
-
-      // 2. REALTIME FIRESTORE STREAM: collection('kurichiyar_profiles').doc(currentUserId).snapshots()
-      _firestoreProfilesSub?.cancel();
-      _firestoreProfilesSub = FirebaseFirestore.instance
-          .collection('kurichiyar_profiles')
-          .doc(uid)
-          .snapshots()
-          .listen((snapshot) {
-        if (snapshot.exists && snapshot.data() != null) {
-          final data = snapshot.data()!;
-          if (_isDocumentApproved(data)) {
-            _navigateToHome();
-          }
-        }
-      }, onError: (err) {
-        debugPrint('[VerificationPendingScreen] Firestore kurichiyar_profiles stream error: $err');
-      });
-
-      // 3. REALTIME FIRESTORE STREAM: collection('ft_members').doc(currentUserId).snapshots()
-      _firestoreFtSub?.cancel();
-      _firestoreFtSub = FirebaseFirestore.instance
-          .collection('ft_members')
-          .doc(uid)
-          .snapshots()
-          .listen((snapshot) {
-        if (snapshot.exists && snapshot.data() != null) {
-          final data = snapshot.data()!;
-          if (_isDocumentApproved(data)) {
-            _navigateToHome();
-          }
-        }
-      }, onError: (err) {
-        debugPrint('[VerificationPendingScreen] Firestore ft_members stream error: $err');
-      });
-
-      // 4. Periodic polling fallback
-      _fallbackPollingTimer?.cancel();
-      _fallbackPollingTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
-        if (_hasRedirected || !mounted) return;
-        try {
-          final doc = await FirebaseFirestore.instance
-              .collection('kurichiyar_profiles')
-              .doc(uid)
-              .get(const GetOptions(source: Source.serverAndCache));
-          if (doc.exists && doc.data() != null && _isDocumentApproved(doc.data()!)) {
-            _navigateToHome();
-            return;
-          }
-
-          final userDoc = await FirebaseFirestore.instance
-              .collection('users')
-              .doc(uid)
-              .get(const GetOptions(source: Source.serverAndCache));
-          if (userDoc.exists && userDoc.data() != null) {
-            if (_isDocumentApproved(userDoc.data()!)) {
-              _navigateToHome();
-              return;
-            }
-          }
-        } catch (_) {}
-      });
+        },
+        onApproved: _navigateToHome,
+        onDeleted: _navigateToGuest,
+      );
     }
 
     if (mounted) {
@@ -320,36 +248,43 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
     setState(() => _isCheckingStatus = true);
 
     try {
+      final user = FirebaseAuth.instance.currentUser;
       final uid = _currentUserId ?? await _resolveUserId();
-      if (uid == null || uid.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Session expired. Please log in again.'),
-              backgroundColor: Colors.red,
-            ),
-          );
-        }
-        return;
-      }
+      final prefs = await SharedPreferences.getInstance();
+      final email = user?.email ?? prefs.getString('pending_user_email') ?? prefs.getString('auth_user_email');
 
       bool approved = false;
 
-      // 1. Direct fetch from Firestore 'users'
-      try {
-        final doc = await FirebaseFirestore.instance
-            .collection('users')
-            .doc(uid)
-            .get(const GetOptions(source: Source.server));
-        if (doc.exists && doc.data() != null && _isDocumentApproved(doc.data()!)) {
-          approved = true;
-        }
-      } catch (e) {
-        debugPrint('Manual check Firestore users: $e');
+      // 1. Comprehensive RegistrationRouteHelper check (checks UID & normalized email across all collections)
+      final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails(user);
+      if (regResult.isDeleted || !regResult.isRegistered) {
+        if (mounted) _navigateToGuest();
+        return;
+      }
+      if (regResult.isApproved ||
+          regResult.status == 'approved' ||
+          regResult.status == 'verified' ||
+          regResult.status == 'live') {
+        approved = true;
       }
 
-      // 2. Direct fetch from Firestore 'kurichiyar_profiles'
-      if (!approved) {
+      // 2. Direct fetch from Firestore 'users'
+      if (!approved && uid != null && uid.isNotEmpty) {
+        try {
+          final doc = await FirebaseFirestore.instance
+              .collection('users')
+              .doc(uid)
+              .get(const GetOptions(source: Source.server));
+          if (doc.exists && doc.data() != null && _isDocumentApproved(doc.data()!)) {
+            approved = true;
+          }
+        } catch (e) {
+          debugPrint('Manual check Firestore users: $e');
+        }
+      }
+
+      // 3. Direct fetch from Firestore 'kurichiyar_profiles' by UID
+      if (!approved && uid != null && uid.isNotEmpty) {
         try {
           final doc = await FirebaseFirestore.instance
               .collection('kurichiyar_profiles')
@@ -360,6 +295,49 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
           }
         } catch (e) {
           debugPrint('Manual check Firestore kurichiyar_profiles: $e');
+        }
+      }
+
+      // 4. Direct fetch from Firestore 'kurichiyar_profiles', 'users', 'profiles' by case-insensitive email
+      if (!approved && email != null && email.trim().isNotEmpty) {
+        final cleanEmail = email.trim().toLowerCase();
+        try {
+          final snap = await FirebaseFirestore.instance
+              .collection('kurichiyar_profiles')
+              .where('email', isEqualTo: cleanEmail)
+              .limit(1)
+              .get(const GetOptions(source: Source.server));
+          if (snap.docs.isNotEmpty && _isDocumentApproved(snap.docs.first.data())) {
+            approved = true;
+          }
+        } catch (e) {
+          debugPrint('Manual check Firestore email: $e');
+        }
+
+        if (!approved) {
+          try {
+            final snap2 = await FirebaseFirestore.instance
+                .collection('users')
+                .where('email', isEqualTo: cleanEmail)
+                .limit(1)
+                .get(const GetOptions(source: Source.server));
+            if (snap2.docs.isNotEmpty && _isDocumentApproved(snap2.docs.first.data())) {
+              approved = true;
+            }
+          } catch (_) {}
+        }
+
+        if (!approved) {
+          try {
+            final snap3 = await FirebaseFirestore.instance
+                .collection('profiles')
+                .where('email', isEqualTo: cleanEmail)
+                .limit(1)
+                .get(const GetOptions(source: Source.server));
+            if (snap3.docs.isNotEmpty && _isDocumentApproved(snap3.docs.first.data())) {
+              approved = true;
+            }
+          } catch (_) {}
         }
       }
 
@@ -838,6 +816,9 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
 
   /// Family Tree Details registration prompt while waiting for approval
   Widget _buildFamilyRegistrationPrompt() {
+    if (!FeatureToggleService.instance.isFamilyTreeEnabled) {
+      return const SizedBox.shrink();
+    }
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),

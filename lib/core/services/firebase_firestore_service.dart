@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'local_cache_service.dart';
+import 'notification_manager.dart';
 
 class CacheEntry<T> {
   final T data;
@@ -66,8 +67,22 @@ class FirestoreService {
     data['is_deleted'] ??= false;
     data['created_at'] ??= FieldValue.serverTimestamp();
 
-    // Spark Optimization: Single authoritative write to primary collection and local Hive cache
-    await kurichiyarProfiles.doc(userId).set(data, SetOptions(merge: true));
+    final batch = _db.batch();
+    batch.set(kurichiyarProfiles.doc(userId), data, SetOptions(merge: true));
+    batch.set(users.doc(userId), data, SetOptions(merge: true));
+    batch.set(profiles.doc(userId), data, SetOptions(merge: true));
+    await batch.commit();
+
+    final email = (data['email'] ?? '').toString().toLowerCase().trim();
+    if (email.isNotEmpty) {
+      try {
+        await _db.collection('email_lookup').doc(email).set(
+          {'uid': userId, 'email': email, 'updated_at': FieldValue.serverTimestamp()},
+          SetOptions(merge: true),
+        );
+      } catch (_) {}
+    }
+
     try {
       await LocalCacheService.instance.cacheUserProfile(userId, data);
     } catch (_) {}
@@ -222,6 +237,70 @@ class FirestoreService {
     }
 
     await chatRooms.doc(roomId).collection('messages').add(messageData);
+
+    // Dispatch FCM Push Notification to Recipient
+    try {
+      final roomSnap = await chatRooms.doc(roomId).get();
+      if (roomSnap.exists && roomSnap.data() != null) {
+        final roomData = roomSnap.data() as Map<String, dynamic>;
+        final String? user1 =
+            roomData['user1']?.toString() ?? roomData['user_1']?.toString();
+        final String? user2 =
+            roomData['user2']?.toString() ?? roomData['user_2']?.toString();
+
+        String? recipientId;
+        if (user1 != null && user1.isNotEmpty && user1 != senderId) {
+          recipientId = user1;
+        } else if (user2 != null && user2.isNotEmpty && user2 != senderId) {
+          recipientId = user2;
+        } else if (roomData['participants'] is List) {
+          final parts = (roomData['participants'] as List)
+              .map((p) => p.toString())
+              .toList();
+          recipientId =
+              parts.firstWhere((p) => p != senderId, orElse: () => '');
+        }
+
+        if (recipientId != null && recipientId.isNotEmpty) {
+          final recipientToken = await NotificationManager.instance
+              .getUserFcmToken(recipientId);
+          if (recipientToken != null && recipientToken.isNotEmpty) {
+            String senderName = 'കുറിച്ച്യർ ചാറ്റ് സന്ദേശം';
+            try {
+              final senderDoc =
+                  await _db.collection('kurichiyar_profiles').doc(senderId).get();
+              if (senderDoc.exists && senderDoc.data() != null) {
+                senderName =
+                    senderDoc.data()?['name']?.toString().trim() ?? senderName;
+              }
+            } catch (_) {}
+
+            final String notificationBody = type == 'audio' || type == 'voice'
+                ? '🎙️ പുതിയ വോയ്‌സ് സന്ദേശം ലഭിച്ചു'
+                : (type == 'image' || type == 'photo'
+                    ? '📷 പുതിയ ചിത്രം ലഭിച്ചു'
+                    : text);
+
+            await NotificationManager.instance.sendPush(
+              tokens: [recipientToken],
+              title: senderName,
+              body: notificationBody,
+              data: {
+                'type': 'chat',
+                'sender_id': senderId,
+                'room_id': roomId,
+                'sound': 'notification_sound',
+                'sound_name': 'notification_sound',
+                'channel_id': 'kurichiyar_chat_channel_v2',
+                'icon': 'ic_launcher',
+              },
+            );
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('[FirebaseFirestoreService] Error sending chat push: $e');
+    }
   }
 
   // ── Admin & Governance ───────────────────────────────────────────────────

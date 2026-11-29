@@ -20,6 +20,9 @@ class PersonalDetailsSection extends StatelessWidget {
   final TextEditingController occupationController;
   final TextEditingController phoneController;
   final TextEditingController publicDisplayNumberController;
+  final TextEditingController fatherNameController;
+  final TextEditingController motherNameController;
+  final TextEditingController houseNameController;
 
   const PersonalDetailsSection({
     super.key,
@@ -39,18 +42,24 @@ class PersonalDetailsSection extends StatelessWidget {
     required this.occupationController,
     required this.phoneController,
     required this.publicDisplayNumberController,
+    required this.fatherNameController,
+    required this.motherNameController,
+    required this.houseNameController,
   });
 
   InputDecoration _buildInputDecoration(
-    String label,
+    BuildContext context,
+    String labelMl,
+    String labelEn,
     IconData icon, {
     bool isReadOnly = false,
   }) {
+    final isMl = Localizations.localeOf(context).languageCode.toLowerCase() == 'ml';
     return InputDecoration(
-      labelText: label,
+      labelText: isMl ? labelMl : labelEn,
       prefixIcon: Icon(
         icon,
-        color: isReadOnly ? Colors.grey.shade400 : const Color(0xFFD4AF37),
+        color: isReadOnly ? Colors.grey.shade500 : const Color(0xFFD4AF37),
       ),
       filled: true,
       fillColor: isReadOnly ? Colors.grey.shade100 : Colors.white,
@@ -72,69 +81,41 @@ class PersonalDetailsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isMl = Localizations.localeOf(context).languageCode.toLowerCase() == 'ml';
     final profile = user.toMap();
 
-    // 1. Resolve Father's Tharavad display (dynamically synced with profile page)
-    final rawFather = (user.fatherTharavadu ??
-            profile['father_tharavadu'] ??
-            profile['father_clan'] ??
-            profile['father_tharavad'] ??
-            profile['fathers_tarawad'] ??
-            '')
-        .toString()
-        .trim();
-    final fClanFromName = rawFather.isNotEmpty ? TharavaduService.getClanByName(rawFather) : null;
+    final rawFather = (user.fatherTharavadu ?? profile['father_tharavadu'] ?? '').toString().trim();
     final fClanFromId = (selectedFatherClanId != null && selectedFatherClanId! > 0)
         ? getClanById(selectedFatherClanId!)
         : null;
+    final fatherDisplay = rawFather.isNotEmpty
+        ? rawFather
+        : (fClanFromId?.displayName ?? 'ലഭ്യമല്ല');
 
-    String fatherDisplay = '';
-    if (rawFather.isNotEmpty && (fClanFromId == null || fClanFromName?.id == fClanFromId.id)) {
-      fatherDisplay = rawFather;
-    } else if (fClanFromId != null) {
-      fatherDisplay = fClanFromId.displayName;
-    } else if (fClanFromName != null) {
-      fatherDisplay = fClanFromName.displayName;
-    } else {
-      fatherDisplay = rawFather;
-    }
-
-    // 2. Resolve Mother's Tharavad display (dynamically synced with profile page)
-    final rawMother = (user.motherTharavadu ??
-            profile['mother_tharavadu'] ??
-            profile['mother_clan'] ??
-            profile['mother_tharavad'] ??
-            profile['mothers_tarawad'] ??
-            '')
-        .toString()
-        .trim();
-    final mClanFromName = rawMother.isNotEmpty ? TharavaduService.getClanByName(rawMother) : null;
+    final rawMother = (user.motherTharavadu ?? profile['mother_tharavadu'] ?? '').toString().trim();
     final mClanFromId = (selectedMotherClanId != null && selectedMotherClanId! > 0)
         ? getClanById(selectedMotherClanId!)
         : null;
-
-    String motherDisplay = '';
-    if (rawMother.isNotEmpty && (mClanFromId == null || mClanFromName?.id == mClanFromId.id)) {
-      motherDisplay = rawMother;
-    } else if (mClanFromId != null) {
-      motherDisplay = mClanFromId.displayName;
-    } else if (mClanFromName != null) {
-      motherDisplay = mClanFromName.displayName;
-    } else {
-      motherDisplay = rawMother;
-    }
+    final motherDisplay = rawMother.isNotEmpty
+        ? rawMother
+        : (mClanFromId?.displayName ?? 'ലഭ്യമല്ല');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            const Text(
-              'LOCKED CRITICAL DETAILS',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF5C3E00),
+            Expanded(
+              child: Text(
+                isMl
+                    ? 'അഡ്മിൻ അപ്രൂവൽ ആവശ്യമുള്ള നിർണ്ണായക വിവരങ്ങൾ'
+                    : 'LOCKED CRITICAL DETAILS',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF5C3E00),
+                ),
+                softWrap: true,
               ),
             ),
             const SizedBox(width: 6),
@@ -144,13 +125,14 @@ class PersonalDetailsSection extends StatelessWidget {
                 color: Colors.amber.shade100,
                 borderRadius: BorderRadius.circular(4),
               ),
-              child: const Row(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.lock, size: 12, color: Color(0xFF5C3E00)),
-                  SizedBox(width: 4),
+                  const Icon(Icons.lock, size: 12, color: Color(0xFF5C3E00)),
+                  const SizedBox(width: 4),
                   Text(
-                    'REQUIRES ADMIN APPROVAL',
-                    style: TextStyle(
+                    isMl ? 'ലോക്ക്ഡ്' : 'LOCKED',
+                    style: const TextStyle(
                       fontSize: 9,
                       fontWeight: FontWeight.bold,
                       color: Color(0xFF5C3E00),
@@ -168,7 +150,24 @@ class PersonalDetailsSection extends StatelessWidget {
           controller: nameController,
           readOnly: true,
           decoration: _buildInputDecoration(
+            context,
+            'പൂർണ്ണ നാമം',
             'Full Name (Locked)',
+            Icons.lock,
+            isReadOnly: true,
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Locked Email Address Field
+        TextFormField(
+          controller: emailController,
+          readOnly: true,
+          enableInteractiveSelection: false,
+          decoration: _buildInputDecoration(
+            context,
+            'ഇമെയിൽ വിലാസം',
+            'Email Address (Locked)',
             Icons.lock,
             isReadOnly: true,
           ),
@@ -183,6 +182,8 @@ class PersonalDetailsSection extends StatelessWidget {
                 controller: dobController,
                 readOnly: true,
                 decoration: _buildInputDecoration(
+                  context,
+                  'ജനനത്തീയതി',
                   'Date of Birth (Locked)',
                   Icons.lock,
                   isReadOnly: true,
@@ -193,215 +194,109 @@ class PersonalDetailsSection extends StatelessWidget {
             Expanded(
               child: TextFormField(
                 controller: ageController,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: 'വയസ്സ് (Age)',
-                  hintText: 'നിങ്ങളുടെ വയസ്സ് നൽകുക',
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                readOnly: true,
+                decoration: _buildInputDecoration(
+                  context,
+                  'വയസ്സ്',
+                  'Age (Locked)',
+                  Icons.lock,
+                  isReadOnly: true,
                 ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'ദയവായി വയസ്സ് നൽകുക';
-                  }
-                  return null;
-                },
               ),
             ),
           ],
         ),
         const SizedBox(height: 12),
 
-        // Locked Gender Dropdown with tap-to-request
-        InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => AdminRequestDialog.show(
+        // Locked Guardian Phone & Public Display Number
+        TextFormField(
+          controller: phoneController,
+          readOnly: true,
+          decoration: _buildInputDecoration(
             context,
-            user,
-            onRefresh,
-            nameController,
-            dobController,
-            selectedGender,
-            selectedFatherClanId,
-            selectedMotherClanId,
-            initialField: 'Gender',
-          ),
-          child: IgnorePointer(
-            child: DropdownButtonFormField<Gender>(
-              initialValue: selectedGender,
-              decoration: _buildInputDecoration(
-                'Gender (Locked - ക്ലിക്ക് ചെയ്ത് മാറ്റാം)',
-                Icons.lock,
-                isReadOnly: true,
-              ),
-              items: const [
-                DropdownMenuItem(value: Gender.male, child: Text('Male')),
-                DropdownMenuItem(value: Gender.female, child: Text('Female')),
-              ],
-              onChanged: null,
-            ),
+            'രക്ഷിതാവിന്റെ ഫോൺ നമ്പർ',
+            'Guardian Phone (Locked)',
+            Icons.lock,
+            isReadOnly: true,
           ),
         ),
+        const SizedBox(height: 12),
 
-        // ⚠️ Notice & direct "Request Change to Admin" action underneath Gender
-        Container(
-          margin: const EdgeInsets.only(top: 6, bottom: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.grey.shade100,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.grey.shade300),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.info_outline_rounded, size: 16, color: Colors.orange),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'ലിംഗഭേദം മാറ്റം വരുത്തണമെങ്കിൽ അഡ്മിൻ അപ്രൂവൽ (Admin Approval) ആവശ്യമാണ്.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.black87,
-                    fontStyle: FontStyle.italic,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              TextButton(
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                onPressed: () => AdminRequestDialog.show(
-                  context,
-                  user,
-                  onRefresh,
-                  nameController,
-                  dobController,
-                  selectedGender,
-                  selectedFatherClanId,
-                  selectedMotherClanId,
-                  initialField: 'Gender',
-                ),
-                child: const Text(
-                  'അഡ്മിൻ അപ്പ്രൂവലിനായി അപേക്ഷിക്കുക',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF000080),
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ),
-            ],
+        TextFormField(
+          controller: publicDisplayNumberController,
+          readOnly: true,
+          decoration: _buildInputDecoration(
+            context,
+            'പബ്ലിക് ഡിസ്‌പ്ലേ നമ്പർ',
+            'Public Display Number (Locked)',
+            Icons.lock,
+            isReadOnly: true,
           ),
         ),
+        const SizedBox(height: 12),
 
-        const SizedBox(height: 16),
+        // Locked Father's & Mother's Name
+        TextFormField(
+          controller: fatherNameController,
+          readOnly: true,
+          decoration: _buildInputDecoration(
+            context,
+            'അച്ഛന്റെ പേര്',
+            'Father\'s Name (Locked)',
+            Icons.lock,
+            isReadOnly: true,
+          ),
+        ),
+        const SizedBox(height: 12),
 
-        // Locked Primary Tharavadu (സ്വന്തം തറവാട് / കുലം)
+        TextFormField(
+          controller: motherNameController,
+          readOnly: true,
+          decoration: _buildInputDecoration(
+            context,
+            'അമ്മയുടെ പേര്',
+            'Mother\'s Name (Locked)',
+            Icons.lock,
+            isReadOnly: true,
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Locked House Name & Tharavadu
+        TextFormField(
+          controller: houseNameController,
+          readOnly: true,
+          decoration: _buildInputDecoration(
+            context,
+            'വീട്ടുപേര് / തറവാട്',
+            'House Name / Tharavadu (Locked)',
+            Icons.lock,
+            isReadOnly: true,
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        // Locked Primary Tharavadu
         InputDecorator(
           decoration: _buildInputDecoration(
-            'Tharavadu / Clan (തറവാട് / കുലം - Locked)',
+            context,
+            'തറവാട് / കുലം',
+            'Tharavadu / Clan (Locked)',
             Icons.lock,
             isReadOnly: true,
           ),
           child: Text(
-            motherDisplay.isNotEmpty
-                ? motherDisplay
-                : (fatherDisplay.isNotEmpty ? fatherDisplay : 'ലഭ്യമല്ല'),
+            motherDisplay.isNotEmpty ? motherDisplay : (fatherDisplay.isNotEmpty ? fatherDisplay : 'ലഭ്യമല്ല'),
             style: TextStyle(
               color: Colors.grey.shade800,
-              fontSize: 16,
+              fontSize: 15,
               fontWeight: FontWeight.w600,
             ),
           ),
         ),
         const SizedBox(height: 12),
 
-        // Locked Father's & Mother's Tharavad UI widgets
-        InputDecorator(
-          decoration: _buildInputDecoration(
-            'Father\'s Tharavad (Locked)',
-            Icons.lock,
-            isReadOnly: true,
-          ),
-          child: Text(
-            fatherDisplay.isNotEmpty ? fatherDisplay : 'ലഭ്യമല്ല',
-            style: TextStyle(color: Colors.grey.shade700, fontSize: 16),
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        InputDecorator(
-          decoration: _buildInputDecoration(
-            'Mother\'s Tharavad (Locked)',
-            Icons.lock,
-            isReadOnly: true,
-          ),
-          child: Text(
-            motherDisplay.isNotEmpty ? motherDisplay : 'ലഭ്യമല്ല',
-            style: TextStyle(color: Colors.grey.shade700, fontSize: 16),
-          ),
-        ),
-        const SizedBox(height: 8),
-
-        // ⚠️ Notice & direct "Request Change to Admin" action underneath Tharavadu
-        Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: Colors.grey.shade100,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.grey.shade300),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.info_outline_rounded, size: 16, color: Colors.orange),
-              const SizedBox(width: 8),
-              const Expanded(
-                child: Text(
-                  'തറവാട് മാറ്റം വരുത്തണമെങ്കിൽ അഡ്മിൻ അപ്രൂവൽ (Admin Approval) ആവശ്യമാണ്.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.black87,
-                    fontStyle: FontStyle.italic,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              TextButton(
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                onPressed: () => AdminRequestDialog.show(
-                  context,
-                  user,
-                  onRefresh,
-                  nameController,
-                  dobController,
-                  selectedGender,
-                  selectedFatherClanId,
-                  selectedMotherClanId,
-                  initialField: 'Tharavadu / Clan',
-                ),
-                child: const Text(
-                  'അഡ്മിൻ അപ്പ്രൂവലിനായി അപേക്ഷിക്കുക',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF000080),
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        // Lock Note & Request Change to Admin Button
+        // Lock Notice Box
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -409,15 +304,17 @@ class PersonalDetailsSection extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: Colors.amber.shade400),
           ),
-          child: const Row(
+          child: Row(
             children: [
-              Icon(Icons.lock_clock, color: Color(0xFF5C3E00), size: 20),
-              SizedBox(width: 8),
+              const Icon(Icons.lock_clock, color: Color(0xFF5C3E00), size: 20),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'ലോക്ക് ചെയ്ത ഫീൽഡ്. തിരുത്താൻ അഡ്മിൻ അനുമതി ആവശ്യമാണ്. (LOCKED FIELD. REQUIRES ADMIN APPROVAL TO EDIT.)',
-                  style: TextStyle(
-                    fontSize: 11,
+                  isMl
+                      ? 'ലോക്ക് ചെയ്ത വിവരങ്ങൾ. തിരുത്താൻ അഡ്മിൻ അനുമതി ആവശ്യമാണ്.'
+                      : 'LOCKED CRITICAL FIELDS. REQUIRES ADMIN APPROVAL TO EDIT.',
+                  style: const TextStyle(
+                    fontSize: 11.5,
                     color: Color(0xFF5C3E00),
                     fontWeight: FontWeight.bold,
                   ),
@@ -427,6 +324,7 @@ class PersonalDetailsSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
+
         ElevatedButton.icon(
           onPressed: () => AdminRequestDialog.show(
             context,
@@ -442,9 +340,11 @@ class PersonalDetailsSection extends StatelessWidget {
             Icons.mark_email_unread_outlined,
             color: Colors.white,
           ),
-          label: const Text(
-            'അഡ്മിൻ മാറ്റത്തിനായി അപേക്ഷിക്കുക (Request Change to Admin)',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+          label: Text(
+            isMl
+                ? 'അഡ്മിൻ അനുമതിക്കായി അപേക്ഷിക്കുക'
+                : 'Request Change to Admin',
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
           ),
           style: ElevatedButton.styleFrom(
             backgroundColor: const Color(0xFF000080),
@@ -456,87 +356,48 @@ class PersonalDetailsSection extends StatelessWidget {
         ),
 
         const SizedBox(height: 24),
-        const Text(
-          'EDITABLE PERSONAL DETAILS',
-          style: TextStyle(
+        Text(
+          isMl ? 'എഡിറ്റ് ചെയ്യാവുന്ന വിവരങ്ങൾ' : 'EDITABLE PERSONAL DETAILS',
+          style: const TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.bold,
             color: Color(0xFF5C3E00),
           ),
         ),
         const SizedBox(height: 8),
-        TextFormField(
-          controller: emailController,
-          keyboardType: TextInputType.emailAddress,
-          decoration: _buildInputDecoration('Email Address (Optional)', Icons.email),
-        ),
-        const SizedBox(height: 12),
         TextFormField(
           controller: bioController,
           maxLines: 3,
           textCapitalization: TextCapitalization.sentences,
           decoration: _buildInputDecoration(
+            context,
+            'എന്നെക്കുറിച്ച്',
             'Bio / About Me',
             Icons.description,
           ),
         ),
-
-        const SizedBox(height: 24),
-
-        const Text(
-          'LOCATION & CONTACT INFO',
-          style: TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF5C3E00),
-          ),
-        ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         TextFormField(
           controller: locationController,
           textCapitalization: TextCapitalization.words,
           decoration: _buildInputDecoration(
+            context,
+            'സ്ഥലം (ജില്ല/സിറ്റി)',
             'Location (District/City)',
             Icons.location_on,
           ),
-          validator: (val) =>
-              val == null || val.trim().isEmpty ? 'Location is required' : null,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         TextFormField(
           controller: educationController,
           textCapitalization: TextCapitalization.words,
-          decoration: _buildInputDecoration('Education Level', Icons.school),
-          validator: (val) => val == null || val.trim().isEmpty
-              ? 'Education is required'
-              : null,
+          decoration: _buildInputDecoration(context, 'വിദ്യാഭ്യാസ യോഗ്യത', 'Education Level', Icons.school),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         TextFormField(
           controller: occupationController,
           textCapitalization: TextCapitalization.words,
-          decoration: _buildInputDecoration('Occupation', Icons.work),
-          validator: (val) => val == null || val.trim().isEmpty
-              ? 'Occupation is required'
-              : null,
-        ),
-        const SizedBox(height: 16),
-        TextFormField(
-          controller: phoneController,
-          keyboardType: TextInputType.phone,
-          decoration: _buildInputDecoration('Guardian Phone', Icons.phone),
-          validator: (val) => val == null || val.trim().isEmpty
-              ? 'Phone number is required'
-              : null,
-        ),
-        const SizedBox(height: 16),
-        TextFormField(
-          controller: publicDisplayNumberController,
-          keyboardType: TextInputType.phone,
-          decoration: _buildInputDecoration(
-            'Public Display Number',
-            Icons.phone_android,
-          ),
+          decoration: _buildInputDecoration(context, 'തൊഴിൽ മേഖല', 'Occupation', Icons.work),
         ),
       ],
     );

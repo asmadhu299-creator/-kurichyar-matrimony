@@ -4,9 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'profile_email_lookup_helper.dart';
 
 /// Service that monitors profile approval status in real-time
-/// and plays an audio notification when the profile transitions
+/// and plays an audio notification ONCE when the profile transitions
 /// from 'pending' to 'approved'.
 class ApprovalAudioNotificationService {
   ApprovalAudioNotificationService._();
@@ -21,9 +23,8 @@ class ApprovalAudioNotificationService {
   String? _monitoredUid;
   String? _lastKnownStatus;
   bool? _lastKnownIsApproved;
-  final Set<String> _playedUids = {};
+  final Set<String> _playedKeys = {};
 
-  /// Initialize global listener attached to Firebase Auth
   void init() {
     _authSubscription?.cancel();
     _authSubscription =
@@ -41,7 +42,6 @@ class ApprovalAudioNotificationService {
     }
   }
 
-  /// Start monitoring a specific user's Firestore profile for approval
   void startListening(String uid) {
     if (uid.isEmpty || _monitoredUid == uid) return;
 
@@ -50,9 +50,6 @@ class ApprovalAudioNotificationService {
     _lastKnownStatus = null;
     _lastKnownIsApproved = null;
 
-    debugPrint('🔔 [ApprovalAudio] Started monitoring approval stream for UID: $uid');
-
-    // 1. Listen to 'kurichiyar_profiles' collection in real-time
     _profileSubscription = FirebaseFirestore.instance
         .collection('kurichiyar_profiles')
         .doc(uid)
@@ -61,11 +58,8 @@ class ApprovalAudioNotificationService {
       if (snapshot.exists && snapshot.data() != null) {
         _handleStatusUpdate(uid, snapshot.data()!);
       }
-    }, onError: (e) {
-      debugPrint('[ApprovalAudio] Error in kurichiyar_profiles stream: $e');
-    });
+    }, onError: (_) {});
 
-    // 2. Fallback listen to 'users' collection in real-time
     _usersSubscription = FirebaseFirestore.instance
         .collection('users')
         .doc(uid)
@@ -74,12 +68,9 @@ class ApprovalAudioNotificationService {
       if (snapshot.exists && snapshot.data() != null) {
         _handleStatusUpdate(uid, snapshot.data()!);
       }
-    }, onError: (e) {
-      debugPrint('[ApprovalAudio] Error in users stream: $e');
-    });
+    }, onError: (_) {});
   }
 
-  /// Stop listening to Firestore streams
   void stopListening() {
     _profileSubscription?.cancel();
     _profileSubscription = null;
@@ -88,7 +79,6 @@ class ApprovalAudioNotificationService {
     _monitoredUid = null;
   }
 
-  /// Evaluates whether the profile just transitioned from 'pending' to 'approved'
   void _handleStatusUpdate(String uid, Map<String, dynamic> data) {
     final rawStatus = (data['status'] ?? data['account_status'] ?? '').toString().toLowerCase();
     final bool isApproved = data['isApproved'] == true ||
@@ -96,46 +86,76 @@ class ApprovalAudioNotificationService {
         rawStatus == 'approved' ||
         (data['approval_status'] ?? '').toString().toLowerCase() == 'approved';
 
-    // If we had a prior state of 'pending' (or not approved) and now it is 'approved':
     final bool wasPending = _lastKnownStatus == 'pending' ||
         _lastKnownStatus == 'pending_approval' ||
         _lastKnownIsApproved == false;
 
-    if (wasPending && isApproved && !_playedUids.contains(uid)) {
-      _playedUids.add(uid);
-      debugPrint('🎉 [ApprovalAudio] User $uid status changed to APPROVED! Triggering audio notification...');
-      playApprovalSuccessTune();
+    if (wasPending && isApproved) {
+      final email = ProfileEmailLookupHelper.normalizeEmail(data['email']?.toString());
+      playApprovalSuccessTuneOnce(uid: uid, email: email);
     }
 
     _lastKnownStatus = rawStatus;
     _lastKnownIsApproved = isApproved;
   }
 
-  /// Plays the celebration/success tune using the audioplayers package
-  Future<void> playApprovalSuccessTune() async {
+  /// Plays the celebration tune ONCE and persists a flag so it never repeats.
+  Future<void> playApprovalSuccessTuneOnce({required String uid, String? email}) async {
+    final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(email ?? FirebaseAuth.instance.currentUser?.email);
+    final key = 'approval_sound_played_${cleanEmail.isNotEmpty ? cleanEmail : uid}';
+
+    if (_playedKeys.contains(key)) return;
+
     try {
-      // 1. Trigger tactile haptic feedback
-      HapticFeedback.heavyImpact();
-
-      // 2. Play success sound using audioplayers
-      _player ??= AudioPlayer();
-      await _player!.stop();
-      await _player!.setVolume(1.0);
-
-      // Primary celebration tune
-      await _player!.play(AssetSource('sounds/match_celebration.mp3'));
-      debugPrint('🔊 [ApprovalAudio] Success audio tune played successfully.');
-    } catch (e) {
-      debugPrint('[ApprovalAudio] Error playing primary audio: $e. Trying fallback...');
-      try {
-        await _player?.play(AssetSource('audio/match_success_ml.mp3'));
-      } catch (err) {
-        debugPrint('[ApprovalAudio] Error playing fallback audio: $err');
+      final prefs = await SharedPreferences.getInstance();
+      final alreadyPlayed = prefs.getBool(key) ?? false;
+      if (alreadyPlayed) {
+        _playedKeys.add(key);
+        return;
       }
+
+      // Check Firestore doc 'approval_sound_played' field for durable persistence
+      final targetDocId = uid.isNotEmpty ? uid : cleanEmail;
+      if (targetDocId.isNotEmpty) {
+        try {
+          final snap = await FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(targetDocId).get();
+          if (snap.exists && snap.data()?['approval_sound_played'] == true) {
+            await prefs.setBool(key, true);
+            _playedKeys.add(key);
+            return;
+          }
+        } catch (_) {}
+      }
+
+      await prefs.setBool(key, true);
+      _playedKeys.add(key);
+
+      if (targetDocId.isNotEmpty) {
+        try {
+          await FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(targetDocId).set({
+            'approval_sound_played': true,
+          }, SetOptions(merge: true));
+        } catch (_) {}
+      }
+
+      await playApprovalSuccessTune();
+    } catch (e) {
+      debugPrint('Approval sound flag notice: $e');
     }
   }
 
-  /// Dispose resources
+  Future<void> playApprovalSuccessTune() async {
+    try {
+      HapticFeedback.heavyImpact();
+      _player ??= AudioPlayer();
+      await _player!.stop();
+      await _player!.setVolume(1.0);
+      await _player!.play(AssetSource('sounds/match_celebration.mp3'));
+    } catch (e) {
+      debugPrint('[ApprovalAudio] Audio play notice: $e');
+    }
+  }
+
   void dispose() {
     stopListening();
     _authSubscription?.cancel();

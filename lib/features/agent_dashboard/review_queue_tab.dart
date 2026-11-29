@@ -1,74 +1,67 @@
 import 'package:flutter/material.dart';
-import '../../core/utils/mock_data.dart';
 import '../../core/models/models.dart';
+import '../../core/utils/photo_helper.dart';
 import 'profile_review_card.dart';
+import 'services/admin_queue_service.dart';
 
+/// Displays real-time pending user profiles (both old and newly submitted) for Admin review.
 class ReviewQueueTab extends StatefulWidget {
-  const ReviewQueueTab({super.key});
+  final UserProfile? currentUser;
+  const ReviewQueueTab({super.key, this.currentUser});
 
   @override
   State<ReviewQueueTab> createState() => _ReviewQueueTabState();
 }
 
 class _ReviewQueueTabState extends State<ReviewQueueTab> {
+  late Stream<List<UserProfile>> _queueStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _queueStream = _createStream();
+  }
+
+  Stream<List<UserProfile>> _createStream() =>
+      AdminQueueService.watchForUser(user: widget.currentUser, forwardedOnly: false);
+
   @override
   Widget build(BuildContext context) {
-    final agent = MockData().currentUser;
-    if (agent == null) return const SizedBox.shrink();
-
-    return ListenableBuilder(
-      listenable: MockData(),
-      builder: (context, _) {
-        final bool isAdmin = agent.isAdmin || agent.role == 'admin' || agent.role == 'super_admin';
-        final pendingProfiles = MockData().profiles
-            .where(
-              (p) =>
-                  isAdmin
-                      ? (p.accountStatus == AccountStatus.agentReview ||
-                         p.accountStatus == AccountStatus.adminReview ||
-                         p.accountStatus == AccountStatus.pending)
-                      : (p.accountStatus == AccountStatus.agentReview &&
-                         p.agentCode == agent.agentCode),
-            )
-            .toList();
-
-        if (pendingProfiles.isEmpty) {
-          return const Center(
-            child: Text(
-              'No profiles pending review in your queue.',
-              style: TextStyle(fontSize: 16, color: Colors.grey),
-            ),
-          );
+    return StreamBuilder<List<UserProfile>>(
+      stream: _queueStream,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
         }
-
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: pendingProfiles.length,
-          itemBuilder: (context, index) {
-            final p = pendingProfiles[index];
-            return Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundImage: NetworkImage(p.photoUrl),
+        final pending = snapshot.data ?? [];
+        return RefreshIndicator(
+          onRefresh: () async => setState(() => _queueStream = _createStream()),
+          child: pending.isEmpty
+              ? ListView(children: const [
+                  SizedBox(height: 120),
+                  Center(child: Text('നിലവിൽ വിവരങ്ങൾ ലഭ്യമല്ല', style: TextStyle(fontSize: 16, color: Colors.grey))),
+                ])
+              : ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: pending.length,
+                  itemBuilder: (_, index) {
+                    final p = pending[index];
+                    final photo = getSafePhotoUrl(p, rawProfileData: p.rawProfileData);
+                    final hasPhoto = photo.startsWith('http');
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: ListTile(
+                        leading: CircleAvatar(backgroundImage: hasPhoto ? NetworkImage(photo) : null, child: hasPhoto ? null : const Icon(Icons.person)),
+                        title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text('${p.email.isNotEmpty ? "${p.email} • " : ""}${p.accountStatus.name}'),
+                        trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileReviewCard(profile: p))).then((_) {
+                          if (mounted) setState(() => _queueStream = _createStream());
+                        }),
+                      ),
+                    );
+                  },
                 ),
-                title: Text(
-                  p.name,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                subtitle: Text('ID: \${p.id} • Assigned to: \${p.agentCode}'),
-                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ProfileReviewCard(profile: p),
-                    ),
-                  );
-                },
-              ),
-            );
-          },
         );
       },
     );

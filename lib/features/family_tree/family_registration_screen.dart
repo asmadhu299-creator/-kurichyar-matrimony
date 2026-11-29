@@ -5,6 +5,8 @@ import 'mixins/family_registration_section_builders.dart';
 import 'widgets/registration/family_registration_form.dart';
 import 'widgets/registration/family_registration_loading_view.dart';
 import 'widgets/registration/family_tree_login_view.dart';
+import '../../core/services/feature_toggle_service.dart';
+import 'disabled_family_tree_placeholder.dart';
 
 /// Typedef alias for backwards compatibility
 typedef FamilyRegistrationPage = FamilyRegistrationScreen;
@@ -174,6 +176,9 @@ class _FamilyRegistrationScreenState extends State<FamilyRegistrationScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (!FeatureToggleService.instance.isFamilyTreeEnabled) {
+      return DisabledFamilyTreePlaceholder(showAppBar: !widget.hideAppBar);
+    }
     return Theme(
       data: RegistrationTheme.theme(context),
       child: Scaffold(

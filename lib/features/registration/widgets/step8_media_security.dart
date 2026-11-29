@@ -143,9 +143,9 @@ class Step8MediaSecurity extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      "Can we use your photo for social media advertisements?\n(നിങ്ങളുടെ ഫോട്ടോ സോഷ്യൽ മീഡിയ പരസ്യങ്ങൾക്കായി ഉപയോഗിക്കാൻ അനുവദിക്കാമോ?)",
-                      style: TextStyle(
+                    Text(
+                      RegistrationLocalizer.marketingConsentTitle(context),
+                      style: const TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: Color(0xFF0F172A),
@@ -159,9 +159,9 @@ class Step8MediaSecurity extends StatelessWidget {
                             value: true,
                             groupValue: state._isMarketingAllowed,
                             activeColor: const Color(0xFF0A1128),
-                            title: const Text(
-                              "Yes (അതെ)",
-                              style: TextStyle(
+                            title: Text(
+                              RegistrationLocalizer.yes(context),
+                              style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                                 color: Color(0xFF0F172A),
@@ -177,9 +177,9 @@ class Step8MediaSecurity extends StatelessWidget {
                             value: false,
                             groupValue: state._isMarketingAllowed,
                             activeColor: const Color(0xFF0A1128),
-                            title: const Text(
-                              "No (ഇല്ല)",
-                              style: TextStyle(
+                            title: Text(
+                              RegistrationLocalizer.no(context),
+                              style: const TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                                 color: Color(0xFF0F172A),
@@ -206,9 +206,13 @@ class Step8MediaSecurity extends StatelessWidget {
     if (value == true) {
       if (!state.hasSelectedPhoto) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Please upload a profile photo first! (ആദ്യം ഒരു പ്രൊഫൈൽ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക!)',
+              RegistrationLocalizer.tr(
+                context,
+                ml: 'ആദ്യം ഒരു പ്രൊഫൈൽ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക!',
+                en: 'Please upload a profile photo first!',
+              ),
             ),
           ),
         );
@@ -477,13 +481,13 @@ class Step8MediaSecurity extends StatelessWidget {
                                   state._isMarketingAllowed = false;
                                 });
                               },
-                              child: const Text(
-                                "റദ്ദാക്കുക\n(Cancel)",
+                              child: Text(
+                                RegistrationLocalizer.tr(context, ml: 'റദ്ദാക്കുക', en: 'Cancel'),
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   color: Color(0xFF0D1B2A),
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 12,
+                                  fontSize: 13,
                                 ),
                               ),
                             ),
@@ -505,13 +509,13 @@ class Step8MediaSecurity extends StatelessWidget {
                                 Navigator.pop(dialogContext);
                                 // already set to true in _handleConsentChange
                               },
-                              child: const Text(
-                                "സ്ഥിരീകരിക്കുക\n(Confirm)",
+                              child: Text(
+                                RegistrationLocalizer.tr(context, ml: 'സ്ഥിരീകരിക്കുക', en: 'Confirm'),
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,
-                                  fontSize: 12,
+                                  fontSize: 13,
                                 ),
                               ),
                             ),

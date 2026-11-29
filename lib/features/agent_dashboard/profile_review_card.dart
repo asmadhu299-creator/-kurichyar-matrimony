@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
+import '../../core/utils/photo_helper.dart';
 import '../../core/config/admin_config.dart';
 import '../clan_feed/tharavadu_list.dart';
-import '../profile_detail/profile_detail_page.dart';
 import 'widgets/admin_kinship_editor_widget.dart';
+import 'widgets/profile_review_actions.dart';
+import 'widgets/profile_review_details_section.dart';
 
 class ProfileReviewCard extends StatelessWidget {
   final UserProfile profile;
@@ -57,7 +58,10 @@ class ProfileReviewCard extends StatelessWidget {
             _buildDetailRow('Name', profile.name),
             _buildDetailRow('Age', '${profile.age} years'),
             _buildDetailRow('Gender', profile.gender.name.toUpperCase()),
-            _buildDetailRow('Contact', profile.email),
+            _buildDetailRow('Email', profile.email),
+            _buildDetailRow('Phone', profile.publicDisplayNumber ?? profile.guardianPhone ?? 'N/A'),
+
+            ProfileReviewDetailsSection(profile: profile),
 
             const Divider(height: 32),
 
@@ -213,44 +217,8 @@ class ProfileReviewCard extends StatelessWidget {
 
             const SizedBox(height: 40),
 
-            // Action Buttons
-            ElevatedButton.icon(
-              icon: Icon(isAdmin ? Icons.check_circle : Icons.verified_user),
-              label: Text(
-                isAdmin ? 'Approve & Activate Profile' : 'Verify & Forward to Admin',
-                style: const TextStyle(fontSize: 16),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.green.shade700,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-              ),
-              onPressed: () {
-                _showConfirmDialog(context, isAdmin);
-              },
-            ),
-            if (isAdmin) ...[
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.edit_note, color: Color(0xFF000080)),
-                label: const Text(
-                  'Edit Kinship / Tharavadu & Age',
-                  style: TextStyle(color: Color(0xFF000080), fontWeight: FontWeight.bold),
-                ),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  side: const BorderSide(color: Color(0xFF000080)),
-                ),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ProfileDetailPage(profileId: profile.id),
-                    ),
-                  );
-                },
-              ),
-            ],
+            // Action Buttons (Approve / Edit / Delete)
+            ProfileReviewActions(profile: profile, isAdmin: isAdmin),
             const SizedBox(height: 12),
             Text(
               isAdmin
@@ -266,11 +234,18 @@ class ProfileReviewCard extends StatelessWidget {
   }
 
   Widget _buildPhoto(String url) {
+    final safeUrl = resolveGsUrl(url);
     return Padding(
       padding: const EdgeInsets.only(right: 12.0),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
-        child: Image.network(url, width: 200, fit: BoxFit.cover),
+        child: safeUrl.startsWith('http')
+            ? Image.network(safeUrl, width: 200, fit: BoxFit.cover)
+            : Container(
+                width: 200,
+                color: Colors.grey.shade200,
+                child: const Icon(Icons.person, size: 48, color: Colors.grey),
+              ),
       ),
     );
   }
@@ -310,65 +285,6 @@ class ProfileReviewCard extends StatelessWidget {
               value,
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showConfirmDialog(BuildContext context, bool isAdmin) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(isAdmin ? 'Confirm Admin Approval' : 'Confirm Verification'),
-        content: Text(
-          isAdmin
-              ? 'Are you sure you want to approve this profile? It will become ACTIVE and visible in the matrimony matches.'
-              : 'Are you sure you want to verify this profile? It will be removed from your queue and forwarded to the Central Admin Panel for final activation.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.green,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () async {
-              if (isAdmin) {
-                MockData().adminApproveProfile(profile.id);
-                try {
-                  final update = {
-                    'account_status': 'APPROVED',
-                    'approval_status': 'APPROVED',
-                    'is_approved': true,
-                    'registration_status': 'APPROVED',
-                    'updated_at': FieldValue.serverTimestamp(),
-                  };
-                  await FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(profile.id).set(update, SetOptions(merge: true));
-                  await FirebaseFirestore.instance.collection('users').doc(profile.id).set(update, SetOptions(merge: true));
-                  await FirebaseFirestore.instance.collection('profiles').doc(profile.id).set(update, SetOptions(merge: true));
-                } catch (e) {
-                  debugPrint('Admin approve firestore error: $e');
-                }
-              } else {
-                MockData().agentForwardProfile(profile.id);
-              }
-              Navigator.pop(ctx);
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    isAdmin
-                        ? 'Profile successfully approved and activated'
-                        : 'Profile successfully forwarded to Central Admin',
-                  ),
-                ),
-              );
-            },
-            child: Text(isAdmin ? 'Approve & Activate' : 'Confirm Forward'),
           ),
         ],
       ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/data/tharavadu_data.dart';
 
 /// 👨‍👩‍👧‍👦 കുടുംബ ലിങ്കിംഗ് അഭ്യർത്ഥന മോഡൽ (Family Link Request Model with Strict Lineage Fields)
@@ -522,6 +523,109 @@ class FamilyLinkService {
     return true;
   }
 
+  /// 🔍 ഇരുകുടുംബാംഗങ്ങളുടെയും പാരമ്പര്യ വിവരങ്ങൾ (Father Name, Father Tharavadu, Mother Name, Mother Tharavadu)
+  /// കൃത്യമായി തത്തുല്യമാണോ എന്ന് താരതമ്യം ചെയ്ത് Verification Result നൽകുന്നു.
+  static Map<String, dynamic> compareSiblingLineageDetails({
+    required Map<String, dynamic> p1,
+    required Map<String, dynamic> p2,
+  }) {
+    final fName1 = extractFatherName(p1);
+    final fName2 = extractFatherName(p2);
+    final fTharavadu1 = extractFatherTharavaduName(p1);
+    final fTharavadu2 = extractFatherTharavaduName(p2);
+
+    final mName1 = extractMotherName(p1);
+    final mName2 = extractMotherName(p2);
+    final mTharavadu1 = extractMotherTharavaduName(p1);
+    final mTharavadu2 = extractMotherTharavaduName(p2);
+
+    final bool fatherNameMatch = isValidName(fName1) && isValidName(fName2) && areNamesMatching(fName1, fName2);
+    final bool fatherTharavaduMatch = isValidTharavadu(null, fTharavadu1) && isValidTharavadu(null, fTharavadu2) && areTharavadusMatching(null, fTharavadu1, null, fTharavadu2);
+    final bool motherNameMatch = isValidName(mName1) && isValidName(mName2) && areNamesMatching(mName1, mName2);
+    final bool motherTharavaduMatch = isValidTharavadu(null, mTharavadu1) && isValidTharavadu(null, mTharavadu2) && areTharavadusMatching(null, mTharavadu1, null, mTharavadu2);
+
+    final int matchCount = (fatherNameMatch ? 1 : 0) +
+        (fatherTharavaduMatch ? 1 : 0) +
+        (motherNameMatch ? 1 : 0) +
+        (motherTharavaduMatch ? 1 : 0);
+
+    final bool isVerified = matchCount >= 3 || (motherTharavaduMatch && fatherTharavaduMatch);
+
+    return {
+      'isVerified': isVerified,
+      'status': isVerified ? 'matched' : 'pending_review',
+      'statusLabel': isVerified ? 'ശരിവച്ച പാരമ്പര്യം (Verified)' : 'പരിശോധനയിൽ (Pending Review)',
+      'matchCount': matchCount,
+      'fatherNameMatch': fatherNameMatch,
+      'fatherTharavaduMatch': fatherTharavaduMatch,
+      'motherNameMatch': motherNameMatch,
+      'motherTharavaduMatch': motherTharavaduMatch,
+    };
+  }
+
+  /// 🏷️ ലിംഗവും (Gender: ആൺ / പെൺ) വയസ്സും (Age/DOB: Older vs Younger) വെച്ച് യഥാർത്ഥ സഹോദര വിളിപ്പേര് നിശ്ചയിക്കുന്നു:
+  /// - Female + older   -> ചേച്ചി
+  /// - Female + younger -> അനിയത്തി
+  /// - Male + older     -> ചേട്ടൻ
+  /// - Male + younger   -> അനിയൻ
+  static String resolveExactSiblingLabel({
+    required bool isSiblingFemale,
+    dynamic siblingAgeOrDob,
+    dynamic viewerAgeOrDob,
+    String? relativeRank,
+  }) {
+    DateTime? parseDate(dynamic val) {
+      if (val is Timestamp) return val.toDate();
+      if (val is DateTime) return val;
+      if (val != null) {
+        final str = val.toString().trim();
+        final dt = DateTime.tryParse(str);
+        if (dt != null) return dt;
+        final intVal = int.tryParse(str);
+        if (intVal != null && intVal > 1900 && intVal < 2100) {
+          return DateTime(intVal, 1, 1);
+        }
+      }
+      return null;
+    }
+
+    int? parseAge(dynamic val) {
+      if (val is int) return val;
+      if (val != null) return int.tryParse(val.toString());
+      return null;
+    }
+
+    final sibDob = parseDate(siblingAgeOrDob);
+    final viewDob = parseDate(viewerAgeOrDob);
+
+    final sibAge = parseAge(siblingAgeOrDob);
+    final viewAge = parseAge(viewerAgeOrDob);
+
+    bool isOlder = false;
+    bool hasAgeComparison = false;
+
+    if (sibDob != null && viewDob != null) {
+      isOlder = sibDob.isBefore(viewDob);
+      hasAgeComparison = true;
+    } else if (sibAge != null && viewAge != null && sibAge != viewAge) {
+      isOlder = sibAge > viewAge;
+      hasAgeComparison = true;
+    } else if (relativeRank != null && relativeRank.isNotEmpty) {
+      isOlder = relativeRank.toLowerCase() == 'older' || relativeRank.toLowerCase() == 'elder';
+      hasAgeComparison = true;
+    }
+
+    if (!hasAgeComparison) {
+      isOlder = false;
+    }
+
+    if (isSiblingFemale) {
+      return isOlder ? 'ചേച്ചി' : 'അനിയത്തി';
+    } else {
+      return isOlder ? 'ചേട്ടൻ' : 'അനിയൻ';
+    }
+  }
+
   /// 🔍 മെമ്പർ ഐഡി വെച്ച് അംഗത്തിന്റെ അടിസ്ഥാന വിവരങ്ങൾ (പേര്, തറവാട്) കണ്ടെത്തുന്നു
   Future<Map<String, dynamic>?> findMemberById(String rawInput) async {
     final queryId = rawInput.trim().toUpperCase().replaceAll(' ', '');
@@ -864,9 +968,29 @@ class FamilyLinkService {
         'updated_at': FieldValue.serverTimestamp(),
       });
 
+      final senderDataMap = request.senderData ?? {
+        'name': request.senderName,
+        'tharavadu': request.senderTharavadu,
+        'gender': request.senderGender,
+        'father_name': request.senderFatherName,
+        'mother_name': request.senderMotherName,
+        'father_tharavadu_name': request.senderFatherTharavaduName,
+        'mother_tharavadu_name': request.senderMotherTharavaduName,
+      };
+
+      final lineageResult = compareSiblingLineageDetails(p1: currentUserData, p2: senderDataMap);
+      final bool isLineageVerified = lineageResult['isVerified'] == true;
+      final String verificationStatus = isLineageVerified ? 'verified' : 'pending_review';
+
       // 2. സ്വീകരിച്ച വ്യക്തിയുടെ (Receiver) കുടുംബവൃക്ഷത്തിൽ അയച്ചയാളെ (Sender - e.g. Sister) ചേർക്കുന്നു
       final isSenderMale = (request.senderGender ?? 'female').toLowerCase() == 'male';
       final senderRole = isSenderMale ? 'ആങ്ങള' : 'പെങ്ങൾ';
+      final senderTitle = resolveExactSiblingLabel(
+        isSiblingFemale: !isSenderMale,
+        siblingAgeOrDob: senderDataMap['dob'] ?? senderDataMap['age'],
+        viewerAgeOrDob: currentUserData['dob'] ?? currentUserData['age'],
+        relativeRank: senderDataMap['relative_rank'],
+      );
 
       final senderSiblingNode = <String, dynamic>{
         'id': request.senderUid.isNotEmpty ? request.senderUid : 'sib_${DateTime.now().millisecondsSinceEpoch}',
@@ -875,10 +999,13 @@ class FamilyLinkService {
         'name': request.senderName,
         'role': senderRole,
         'relation': senderRole,
+        'kinship_title': senderTitle,
         'gender': isSenderMale ? 'male' : 'female',
         'tharavadu': request.senderTharavadu,
         'tharavadu_id': request.senderTharavaduId,
         'is_linked': true,
+        'lineage_status': verificationStatus,
+        'is_lineage_verified': isLineageVerified,
         'linked_at': nowIso,
       };
 
@@ -918,6 +1045,13 @@ class FamilyLinkService {
       // 3. അയച്ചയാളുടെ (Sender - Sister) കുടുംബവൃക്ഷത്തിൽ സ്വീകരിച്ചയാളെ (Receiver - Brother) ചേർക്കുന്നു
       if (request.senderUid.isNotEmpty) {
         final receiverRole = isReceiverMale ? 'ആങ്ങള' : 'പെങ്ങൾ';
+        final receiverTitle = resolveExactSiblingLabel(
+          isSiblingFemale: !isReceiverMale,
+          siblingAgeOrDob: currentUserData['dob'] ?? currentUserData['age'],
+          viewerAgeOrDob: senderDataMap['dob'] ?? senderDataMap['age'],
+          relativeRank: currentUserData['relative_rank'],
+        );
+
         final receiverSiblingNode = <String, dynamic>{
           'id': currentUid,
           'uid': currentUid,
@@ -925,9 +1059,12 @@ class FamilyLinkService {
           'name': receiverName,
           'role': receiverRole,
           'relation': receiverRole,
+          'kinship_title': receiverTitle,
           'gender': isReceiverMale ? 'male' : 'female',
           'tharavadu': receiverTharavadu,
           'is_linked': true,
+          'lineage_status': verificationStatus,
+          'is_lineage_verified': isLineageVerified,
           'linked_at': nowIso,
         };
 
@@ -1773,6 +1910,189 @@ class FamilyLinkService {
       }
     } catch (e) {
       debugPrint('[_syncSpouseChildren] error: $e');
+    }
+  }
+
+  /// 📲 ഫോൺ നമ്പർ ഉപയോഗിച്ച് സഹോദരനെ/സഹോദരിയെ ബന്ധിപ്പിക്കുന്നു:
+  /// 1. യൂസർ ആപ്പിലുണ്ടോ എന്ന് പരിശോധിക്കുന്നു.
+  /// 2. യൂസറിന് ആപ്പുണ്ടെങ്കിൽ: ഇൻ-ആപ്പ് ലിങ്കിംഗ് റിക്വസ്റ്റ് അയക്കുന്നു (ആങ്ങളയാണോ / പെങ്ങളാണോ സ്വീകരിക്കുക).
+  /// 3. യൂസറിന് ആപ്പില്ലെങ്കിൽ: SMS ക്ഷണസന്ദേശം അയക്കുന്നു ([APP_DOWNLOAD_LINK] സഹിതം).
+  Future<Map<String, dynamic>> processSiblingLinkByPhone({
+    required String senderUid,
+    required String senderName,
+    required String senderTharavadu,
+    required bool isUserMale,
+    required String selectedSiblingGender, // 'male' | 'female'
+    required String receiverPhone,
+    String? cachedPhone,
+  }) async {
+    const appDownloadLink = 'https://kurichiyarmatrimony.web.app/download';
+    final cleanPhone = _cleanPhone(receiverPhone);
+
+    if (cleanPhone.length < 10 || isDummyPhone(cleanPhone)) {
+      return {
+        'success': false,
+        'hasApp': false,
+        'message': 'സാധുവായ 10 അക്ക ഫോൺ നമ്പർ നൽകുക.',
+      };
+    }
+
+    try {
+      final targetUser = await checkUserAccountByPhone(cleanPhone);
+      final bool hasApp = targetUser != null;
+
+      final bool isSibMale = selectedSiblingGender == 'male';
+      final relationshipTitle = isSibMale ? 'ആങ്ങളയാണോ / പെങ്ങളാണോ' : 'പെങ്ങളയാണോ / ആങ്ങളയാണോ';
+      final sibRoleTitle = isSibMale ? 'ആങ്ങള (സഹോദരൻ)' : 'പെങ്ങൾ (സഹോദരി)';
+
+      if (hasApp) {
+        final targetUid = targetUser['uid']?.toString() ?? '';
+        final requestId = await sendLinkRequest(
+          senderUid: senderUid,
+          senderName: senderName,
+          senderTharavadu: senderTharavadu,
+          senderGender: isUserMale ? 'male' : 'female',
+          senderPhone: cachedPhone,
+          receiverUid: targetUid,
+          receiverPhone: cleanPhone,
+          relationshipType: 'sibling',
+          relationshipTitle: relationshipTitle,
+          senderData: {
+            'name': senderName,
+            'tharavadu': senderTharavadu,
+            'gender': isUserMale ? 'male' : 'female',
+            'phone': cachedPhone,
+            'sibling_gender': selectedSiblingGender,
+            'question': '$senderName ($senderTharavadu) താങ്കളെ കുടുംബവൃക്ഷത്തിൽ $sibRoleTitle ആയി ബന്ധിപ്പിക്കാൻ ആഗ്രഹിക്കുന്നു. നിങ്ങൾ ആങ്ങളയാണോ അതോ പെങ്ങളാണോ എന്ന് സ്ഥിരീകരിക്കുക.',
+          },
+        );
+
+        if (targetUid.isNotEmpty) {
+          try {
+            await _firestore
+                .collection('users')
+                .doc(targetUid)
+                .collection('notifications')
+                .add({
+              'title': 'കുടുംബബന്ധ ലിങ്കിംഗ് അഭ്യർത്ഥന',
+              'body': '$senderName ($senderTharavadu) താങ്കളെ കുടുംബവൃക്ഷത്തിൽ $sibRoleTitle ആയി ബന്ധിപ്പിക്കാൻ ആഗ്രഹിക്കുന്നു. നിങ്ങൾ ആങ്ങളയാണോ പെങ്ങളാണോ എന്ന് സ്ഥിരീകരിക്കുക.',
+              'type': 'family_link_request',
+              'request_id': requestId,
+              'sender_uid': senderUid,
+              'created_at': FieldValue.serverTimestamp(),
+              'is_read': false,
+            });
+          } catch (_) {}
+        }
+
+        return {
+          'success': true,
+          'hasApp': true,
+          'targetName': targetUser['name'] ?? 'കുടുംബാംഗം',
+          'message': '${targetUser['name'] ?? 'കുടുംബാംഗം'} ആപ്പിൽ നിലവിലുണ്ട്. ആങ്ങളയാണോ/പെങ്ങളാണോ എന്ന് സ്ഥിരീകരിക്കാൻ ഇൻ-ആപ്പ് ലിങ്കിംഗ് അഭ്യർത്ഥന അയച്ചു!',
+        };
+      } else {
+        await sendLinkRequest(
+          senderUid: senderUid,
+          senderName: senderName,
+          senderTharavadu: senderTharavadu,
+          senderGender: isUserMale ? 'male' : 'female',
+          senderPhone: cachedPhone,
+          receiverPhone: cleanPhone,
+          relationshipType: 'sibling',
+          relationshipTitle: relationshipTitle,
+          senderData: {
+            'name': senderName,
+            'tharavadu': senderTharavadu,
+            'gender': isUserMale ? 'male' : 'female',
+            'phone': cachedPhone,
+            'sibling_gender': selectedSiblingGender,
+          },
+        );
+
+        final smsMessage = 'പ്രിയ കുടുംബാംഗം, $senderName ($senderTharavadu) താങ്കളെ കുറിച്ച്യർ മാട്രിമോണി കുടുംബവൃക്ഷത്തിൽ $sibRoleTitle ആയി (ആങ്ങളയാണോ/പെങ്ങളാണോ) ബന്ധിപ്പിക്കാൻ ആഗ്രഹിക്കുന്നു. സ്ഥിരീകരിക്കാനും ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യാനും ഇവിടെ ക്ലിക്ക് ചെയ്യുക: $appDownloadLink';
+
+        sendSmsInvite(cleanPhone, smsMessage);
+
+        return {
+          'success': true,
+          'hasApp': false,
+          'smsMessage': smsMessage,
+          'cleanPhone': cleanPhone,
+          'message': 'അംഗം ആപ്പിൽ ഇല്ല. ആങ്ങളയാണോ/പെങ്ങളാണോ എന്ന് സ്ഥിരീകരിക്കാനും ആപ്പ് ഡൗൺലോഡ് ചെയ്യാനുമുള്ള ക്ഷണസന്ദേശം (SMS) അയച്ചു!',
+        };
+      }
+    } catch (e) {
+      debugPrint('[FamilyLinkService] processSiblingLinkByPhone error: $e');
+      return {
+        'success': false,
+        'hasApp': false,
+        'message': 'ലിങ്കിംഗ് അഭ്യർത്ഥന അയക്കുന്നതിൽ പിശക് സംഭവിച്ചു: $e',
+      };
+    }
+  }
+
+  /// 🔍 ഫോൺ നമ്പർ ഉപയോഗിച്ച് ഉപയോക്താവിന്റെ അക്കൗണ്ട് കണ്ടെത്തുന്നു
+  Future<Map<String, dynamic>?> checkUserAccountByPhone(String rawPhone) async {
+    final clean = _cleanPhone(rawPhone);
+    if (clean.length < 10 || isDummyPhone(clean)) return null;
+
+    try {
+      final snap = await _firestore
+          .collection('users')
+          .where('phone', isEqualTo: clean)
+          .limit(1)
+          .get();
+
+      if (snap.docs.isNotEmpty) {
+        final d = Map<String, dynamic>.from(snap.docs.first.data());
+        d['uid'] = snap.docs.first.id;
+        return d;
+      }
+
+      final altSnap = await _firestore
+          .collection('users')
+          .where('mobile', isEqualTo: clean)
+          .limit(1)
+          .get();
+
+      if (altSnap.docs.isNotEmpty) {
+        final d = Map<String, dynamic>.from(altSnap.docs.first.data());
+        d['uid'] = altSnap.docs.first.id;
+        return d;
+      }
+
+      final waSnap = await _firestore
+          .collection('users')
+          .where('whatsapp', isEqualTo: clean)
+          .limit(1)
+          .get();
+
+      if (waSnap.docs.isNotEmpty) {
+        final d = Map<String, dynamic>.from(waSnap.docs.first.data());
+        d['uid'] = waSnap.docs.first.id;
+        return d;
+      }
+    } catch (e) {
+      debugPrint('[FamilyLinkService] checkUserAccountByPhone error: $e');
+    }
+    return null;
+  }
+
+  /// ✉️ SMS / വാട്സാപ്പ് ക്ഷണസന്ദേശം അയക്കുന്നു
+  static Future<void> sendSmsInvite(String cleanPhone, String message) async {
+    try {
+      final smsUri = Uri.parse('sms:$cleanPhone?body=${Uri.encodeComponent(message)}');
+      if (await canLaunchUrl(smsUri)) {
+        await launchUrl(smsUri, mode: LaunchMode.externalApplication);
+      } else {
+        final waUri = Uri.parse('https://wa.me/91$cleanPhone?text=${Uri.encodeComponent(message)}');
+        if (await canLaunchUrl(waUri)) {
+          await launchUrl(waUri, mode: LaunchMode.externalApplication);
+        }
+      }
+    } catch (e) {
+      debugPrint('[FamilyLinkService] sendSmsInvite error: $e');
     }
   }
 }

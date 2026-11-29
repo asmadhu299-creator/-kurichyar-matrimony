@@ -1,64 +1,68 @@
 import 'package:flutter/material.dart';
-import '../../core/utils/mock_data.dart';
 import '../../core/models/models.dart';
+import '../../core/utils/photo_helper.dart';
+import 'profile_review_card.dart';
+import 'services/admin_queue_service.dart';
 
-class ForwardedProfilesTab extends StatelessWidget {
-  const ForwardedProfilesTab({super.key});
+/// Displays forwarded and approved profiles (old & new) live from Firestore.
+class ForwardedProfilesTab extends StatefulWidget {
+  final UserProfile? currentUser;
+  const ForwardedProfilesTab({super.key, this.currentUser});
+
+  @override
+  State<ForwardedProfilesTab> createState() => _ForwardedProfilesTabState();
+}
+
+class _ForwardedProfilesTabState extends State<ForwardedProfilesTab> {
+  late Stream<List<UserProfile>> _forwardedStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _forwardedStream = _createStream();
+  }
+
+  Stream<List<UserProfile>> _createStream() =>
+      AdminQueueService.watchForUser(user: widget.currentUser, forwardedOnly: true);
 
   @override
   Widget build(BuildContext context) {
-    final agent = MockData().currentUser;
-    if (agent == null) return const SizedBox.shrink();
-
-    return ListenableBuilder(
-      listenable: MockData(),
-      builder: (context, _) {
-        // Find profiles that this agent previously verified, which are now either with Admin or Approved
-        final forwardedProfiles = MockData().profiles
-            .where(
-              (p) =>
-                  (p.accountStatus == AccountStatus.adminReview ||
-                      p.accountStatus == AccountStatus.approved) &&
-                  p.agentCode == agent.agentCode,
-            )
-            .toList();
-
-        if (forwardedProfiles.isEmpty) {
-          return const Center(
-            child: Text(
-              'No profiles have been forwarded yet.',
-              style: TextStyle(fontSize: 16, color: Colors.grey),
-            ),
-          );
+    return StreamBuilder<List<UserProfile>>(
+      stream: _forwardedStream,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
         }
-
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: forwardedProfiles.length,
-          itemBuilder: (context, index) {
-            final p = forwardedProfiles[index];
-            final isAdminReview = p.accountStatus == AccountStatus.adminReview;
-
-            return Card(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundImage: NetworkImage(p.photoUrl),
+        final list = snapshot.data ?? [];
+        return RefreshIndicator(
+          onRefresh: () async => setState(() => _forwardedStream = _createStream()),
+          child: list.isEmpty
+              ? ListView(children: const [
+                  SizedBox(height: 120),
+                  Center(child: Text('നിലവിൽ വിവരങ്ങൾ ലഭ്യമല്ല', style: TextStyle(fontSize: 16, color: Colors.grey))),
+                ])
+              : ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: list.length,
+                  itemBuilder: (_, index) {
+                    final p = list[index];
+                    final isReview = !p.isApproved;
+                    final photo = getSafePhotoUrl(p, rawProfileData: p.rawProfileData);
+                    final hasPhoto = photo.startsWith('http');
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: ListTile(
+                        leading: CircleAvatar(backgroundImage: hasPhoto ? NetworkImage(photo) : null, child: hasPhoto ? null : const Icon(Icons.person)),
+                        title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text('${p.email.isNotEmpty ? "${p.email} • " : ""}${isReview ? "പരിശോധനയിൽ" : "അംഗീകരിച്ചു"}'),
+                        trailing: Icon(isReview ? Icons.hourglass_top : Icons.check_circle, color: isReview ? Colors.orange : Colors.green),
+                        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileReviewCard(profile: p))).then((_) {
+                          if (mounted) setState(() => _forwardedStream = _createStream());
+                        }),
+                      ),
+                    );
+                  },
                 ),
-                title: Text(
-                  p.name,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-                subtitle: Text(
-                  'Status: ${isAdminReview ? "Pending Central Admin" : "Approved"}',
-                ),
-                trailing: Icon(
-                  isAdminReview ? Icons.hourglass_top : Icons.check_circle,
-                  color: isAdminReview ? Colors.orange : Colors.green,
-                ),
-              ),
-            );
-          },
         );
       },
     );

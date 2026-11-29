@@ -633,69 +633,9 @@ class ProfileInfoGridWidget extends StatelessWidget {
               ),
             ],
 
-            // ================= 8. CONTACT NUMBER / PAYWALL =================
-            Builder(
-              builder: (context) {
-                String? currentUserId;
-                try {
-                  currentUserId = FirebaseAuth.instance.currentUser?.uid;
-                } catch (_) {}
-                final bool isOwnProfile = (currentUserId != null && currentUserId == profile.id) ||
-                                          (MockData().currentUser?.id == profile.id);
-
-                final fullPhoneNumber = profile.gender == Gender.female
-                    ? (profile.guardianPhone?.isNotEmpty == true
-                          ? profile.guardianPhone!
-                          : (profile.publicDisplayNumber ?? 'നമ്പർ ലഭ്യമല്ല'))
-                    : (profile.publicDisplayNumber?.isNotEmpty == true
-                          ? profile.publicDisplayNumber!
-                          : (profile.guardianPhone ?? 'നമ്പർ ലഭ്യമല്ല'));
-
-                // 1. സ്വന്തം പ്രൊഫൈൽ ആണെങ്കിൽ നമ്പർ നേരിട്ട് കാണിക്കുക:
-                if (isOwnProfile) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Divider(height: 28),
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const CircleAvatar(
-                          backgroundColor: Color(0xFFE8F5E9),
-                          child: Icon(Icons.phone, color: Colors.green),
-                        ),
-                        title: const Text(
-                          'Contact Number (സ്വന്തം നമ്പർ)',
-                          style: TextStyle(fontSize: 12, color: Colors.grey),
-                        ),
-                        subtitle: Text(
-                          fullPhoneNumber,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.black87,
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                }
-
-                // 2. മറ്റുള്ളവരുടെ പ്രൊഫൈൽ ആണെങ്കിൽ മാത്രം ലോക്ക് കാർഡും അൺലോക്ക് ബട്ടണും കാണിക്കുക:
-                return Column(
-                  children: [
-                    const Divider(height: 28),
-                    LockedPhoneNumberWidget(
-                      targetUserId: profile.id,
-                      phoneNumber: fullPhoneNumber,
-                      isAlreadyUnlocked: !isLocked,
-                      label: profile.gender == Gender.female
-                          ? 'Guardian Phone (രക്ഷാധികാരിയുടെ ഫോൺ)'
-                          : 'Phone Number (ഫോൺ നമ്പർ)',
-                    ),
-                  ],
-                );
-              },
-            ),
+            // ================= 8. CONTACT NUMBER SUPPRESSED =================
+            // Strictly block and hide Guardian Phone, Phone Number, WhatsApp numbers, and links
+            const SizedBox.shrink(),
           ],
         ),
       ),

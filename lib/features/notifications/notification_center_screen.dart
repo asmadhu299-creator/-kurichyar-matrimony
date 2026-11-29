@@ -1,6 +1,10 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/services/notification_center_service.dart';
+import '../../core/utils/mock_data.dart';
+import '../support/user_support_chat_screen.dart';
 
 class NotificationCenterScreen extends StatefulWidget {
   const NotificationCenterScreen({super.key});
@@ -221,12 +225,22 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
   Widget _buildNotificationCard(AppNotificationItem item) {
     final iconColor = _getNotificationColor(item.type);
     final iconData = _getNotificationIcon(item.type);
+    final imageUrl = (item.data?['image_url'] ?? item.data?['photo_url'] ?? '').toString().trim();
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: () {
           NotificationCenterService.instance.markAsRead(item.id);
+          if (item.route == '/support_chat') {
+            final uid = MockData().currentUser?.id ?? FirebaseAuth.instance.currentUser?.uid ?? '';
+            final name = MockData().currentUser?.name ?? 'User';
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => UserSupportChatScreen(userId: uid, userName: name)),
+            );
+            return;
+          }
           if (item.route != null && item.route!.isNotEmpty) {
             Navigator.pushNamed(context, item.route!);
           }
@@ -310,6 +324,19 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                         height: 1.35,
                       ),
                     ),
+                    if (imageUrl.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: CachedNetworkImage(
+                          imageUrl: imageUrl,
+                          height: 150,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorWidget: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Row(
                       children: [

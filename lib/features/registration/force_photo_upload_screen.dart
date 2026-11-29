@@ -187,10 +187,10 @@ class _ForcePhotoUploadScreenState extends State<ForcePhotoUploadScreen> {
           ),
         );
 
-        // Redirect to AuthWrapper / DashboardShell cleanly
+        // Redirect to AuthWrapper (routes approved -> DashboardShell, pending -> VerificationPendingScreen)
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(
-            builder: (context) => const AuthWrapper(child: DashboardShell()),
+            builder: (context) => const AuthWrapper(),
           ),
           (route) => false,
         );

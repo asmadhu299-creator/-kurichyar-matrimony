@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
+import '../config/family_tree_feature_config.dart';
 
 /// 🎛️ ഫീച്ചർ ടോഗിൾ സർവീസ് (Feature Toggle & Remote Config Service)
 /// ആപ്പ് ഫീച്ചറുകൾ അഡ്മിൻ പാനലിൽ നിന്ന് തത്സമയം പ്രവർത്തനക്ഷമമാക്കാനും
@@ -32,9 +33,13 @@ class FeatureToggleService extends ChangeNotifier {
     'familyTree',
   ];
 
-  // In-memory state (defaults to true)
-  bool _isAgentRegEnabled = true;
-  bool _isFamilyTreeEnabled = true;
+  // Master toggles: Set to true in a future update to re-enable features
+  static const bool kMasterFamilyTreeEnabled = false;
+  static const bool kMasterAgentRegEnabled = false;
+
+  // In-memory state (defaults to false while feature is undergoing maintenance)
+  bool _isAgentRegEnabled = false;
+  bool _isFamilyTreeEnabled = false;
 
   // Test overrides (used by unit and widget tests)
   final Map<String, bool> _testOverrides = {};
@@ -54,6 +59,9 @@ class FeatureToggleService extends ChangeNotifier {
     if (_testOverrides.containsKey(keyAgentRegEnabled)) {
       return _testOverrides[keyAgentRegEnabled]!;
     }
+    if (!kMasterAgentRegEnabled) {
+      return false;
+    }
     return _isAgentRegEnabled;
   }
 
@@ -61,6 +69,9 @@ class FeatureToggleService extends ChangeNotifier {
   bool get isFamilyTreeEnabled {
     if (_testOverrides.containsKey(keyFamilyTreeEnabled)) {
       return _testOverrides[keyFamilyTreeEnabled]!;
+    }
+    if (!FamilyTreeFeatureConfig.isEnabled) {
+      return false;
     }
     return _isFamilyTreeEnabled;
   }

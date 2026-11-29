@@ -343,7 +343,7 @@ class _AgentLoginViewState extends State<AgentLoginView> {
               duration: Duration(seconds: 2),
             ),
           );
-          Navigator.pushNamedAndRemoveUntil(context, '/agent_dashboard', (route) => false);
+          Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
           return;
         } else if (isRejected) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -355,8 +355,8 @@ class _AgentLoginViewState extends State<AgentLoginView> {
           );
           return;
         } else {
-          // Agent registered -> route directly to agent dashboard (bypass pending screen)
-          Navigator.pushNamedAndRemoveUntil(context, '/agent_dashboard', (route) => false);
+          // Agent registered -> route directly to matrimony home
+          Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
           return;
         }
       }
@@ -388,12 +388,12 @@ class _AgentLoginViewState extends State<AgentLoginView> {
             return;
           }
 
-          // Direct entry to agent dashboard
-          Navigator.pushNamedAndRemoveUntil(context, '/agent_dashboard', (route) => false);
+          // Direct entry to matrimony home
+          Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
           return;
         } else if (role == 'admin' || role == 'super_admin') {
           if (!mounted) return;
-          Navigator.pushNamedAndRemoveUntil(context, '/agent_dashboard', (route) => false);
+          Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
           return;
         }
       }
@@ -712,7 +712,7 @@ class _AgentLoginViewState extends State<AgentLoginView> {
                                 child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                               )
                             : const Text(
-                                'ഏജന്റ് ലോഗിൻ (Login)',
+                                'ഏജന്റ് ലോഗിൻ',
                                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                               ),
                       ),
@@ -853,7 +853,7 @@ class _AgentLoginViewState extends State<AgentLoginView> {
                               child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                             )
                           : const Text(
-                              'ഏജന്റ് ലോഗിൻ (Login)',
+                              'ഏജന്റ് ലോഗിൻ',
                               style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                             ),
                     ),

@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -88,8 +89,10 @@ class FirebaseAuthService {
           return 'നൽകിയ ഒടിപി തെറ്റാണ്. ദയവായി പരിശോധിക്കുക (Invalid OTP code).';
         case 'session-expired':
           return 'ഒടിപിയുടെ കാലാവധി കഴിഞ്ഞു. പുതിയ ഒടിപി ആവശ്യപ്പെടുക (OTP session expired).';
+        case 'invalid-app-credential':
+        case 'missing-app-credential':
         case 'captcha-check-failed':
-          return 'reCAPTCHA പരിശോധന പരാജയപ്പെട്ടു. ഇന്റർനെറ്റ് കണക്ഷൻ പരിശോധിക്കുക (reCAPTCHA check failed).';
+          return 'reCAPTCHA അല്ലെങ്കിൽ ബ്രൗസർ പരിശോധന പൂർത്തിയായിട്ടില്ല. ദയവായി പേജ് റീഫ്രഷ് ചെയ്യുക അല്ലെങ്കിൽ ഇ-മെയിൽ/പാസ്‌വേഡ് ലോഗിൻ ഉപയോഗിക്കുക (reCAPTCHA / App Credential Check Failed).';
         case 'email-already-in-use':
           return 'ഈ ഇ-മെയിൽ വിലാസം ഇതിനകം രജിസ്റ്റർ ചെയ്തിട്ടുണ്ട്. ദയവായി ലോഗിൻ ചെയ്യുക (Email already in use).';
         case 'weak-password':
@@ -157,7 +160,19 @@ class FirebaseAuthService {
     if (kIsWeb) {
       try {
         debugPrint('FirebaseAuthService: Requesting OTP on Web for $formattedPhone');
-        final confirmation = await _auth.signInWithPhoneNumber(formattedPhone);
+        ConfirmationResult confirmation;
+        try {
+          confirmation = await _auth.signInWithPhoneNumber(formattedPhone);
+        } catch (e) {
+          debugPrint('FirebaseAuthService: Default Web Phone Auth attempt notice: $e');
+          final verifier = RecaptchaVerifier(
+            auth: FirebaseAuthPlatform.instance,
+            container: 'recaptcha-container',
+            size: RecaptchaVerifierSize.compact,
+            theme: RecaptchaVerifierTheme.light,
+          );
+          confirmation = await _auth.signInWithPhoneNumber(formattedPhone, verifier);
+        }
         _webConfirmationResult = confirmation;
         _verificationId = confirmation.verificationId;
         debugPrint('FirebaseAuthService: Web OTP sent. Verification ID: $_verificationId');
@@ -360,14 +375,15 @@ class FirebaseAuthService {
     String? matchedUserId;
 
     if (input.contains('@')) {
-      candidateEmails.add(input.toLowerCase());
+      final cleanInputEmail = input.trim().toLowerCase();
+      candidateEmails.add(cleanInputEmail);
       // Query Firestore to see if this user has an associated phone number with synthetic accounts
       try {
         final collections = ['users', 'kurichiyar_profiles', 'ft_members', 'agents'];
         for (final col in collections) {
           final snap = await FirebaseFirestore.instance
               .collection(col)
-              .where('email', isEqualTo: input.toLowerCase())
+              .where('email', isEqualTo: cleanInputEmail)
               .limit(1)
               .get();
           if (snap.docs.isNotEmpty) {
@@ -466,7 +482,7 @@ class FirebaseAuthService {
         debugPrint('FirebaseAuthService: Trying sign-in with $email');
         final credential = await _auth.signInWithEmailAndPassword(
           email: email,
-          password: cleanPass,
+          password: password,
         );
         debugPrint('FirebaseAuthService: Sign-in SUCCESS with $email for UID: ${credential.user?.uid}');
         return credential;
@@ -478,6 +494,14 @@ class FirebaseAuthService {
         } else if (e.code == 'wrong-password' ||
             e.code == 'invalid-credential' ||
             e.code == 'INVALID_LOGIN_CREDENTIALS') {
+          // Try with cleanPass as fallback
+          try {
+            final cred2 = await _auth.signInWithEmailAndPassword(
+              email: email,
+              password: cleanPass,
+            );
+            return cred2;
+          } catch (_) {}
           continue;
         } else {
           break;
@@ -491,14 +515,14 @@ class FirebaseAuthService {
 
     // Auto-healing fallback: If Firebase Auth couldn't authenticate, but Firestore doc matches entered password
     if (matchedStoredPassword != null &&
-        matchedStoredPassword == cleanPass &&
+        (matchedStoredPassword == password || matchedStoredPassword == cleanPass) &&
         candidateEmails.isNotEmpty) {
       debugPrint('FirebaseAuthService: Stored password matches! Auto-healing Firebase Auth credential...');
       try {
         final primaryEmail = candidateEmails.first;
         final newCred = await _auth.createUserWithEmailAndPassword(
           email: primaryEmail,
-          password: cleanPass,
+          password: password,
         );
         debugPrint('FirebaseAuthService: Auto-created Firebase Auth user with $primaryEmail');
         return newCred;
@@ -661,35 +685,38 @@ class FirebaseAuthService {
                   const SizedBox(height: 18),
 
                   // Option 1: Phone SMS OTP
-                  ListTile(
-                    tileColor: const Color(0xFFF8FAFC),
+                  Material(
+                    color: const Color(0xFFF8FAFC),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                       side: BorderSide(color: Colors.grey.shade200),
                     ),
-                    leading: const CircleAvatar(
-                      backgroundColor: Color(0xFF000080),
-                      foregroundColor: Colors.white,
-                      child: Icon(Icons.sms_rounded, size: 20),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        backgroundColor: Color(0xFF000080),
+                        foregroundColor: Colors.white,
+                        child: Icon(Icons.sms_rounded, size: 20),
+                      ),
+                      title: const Text(
+                        'SMS OTP വഴി പാസ്‌വേഡ് മാറ്റുക',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                      ),
+                      subtitle: const Text(
+                        'രജിസ്റ്റർ ചെയ്ത മൊബൈൽ നമ്പറിലേക്ക് SMS OTP വഴി മാറ്റാം',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const ForgotPasswordScreen(),
+                          ),
+                        );
+                      },
                     ),
-                    title: const Text(
-                      'SMS OTP വഴി പാസ്‌വേഡ് മാറ്റുക',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                    ),
-                    subtitle: const Text(
-                      'രജിസ്റ്റർ ചെയ്ത മൊബൈൽ നമ്പറിലേക്ക് SMS OTP വഴി മാറ്റാം',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const ForgotPasswordScreen(),
-                        ),
-                      );
-                    },
                   ),
                   const SizedBox(height: 14),
 

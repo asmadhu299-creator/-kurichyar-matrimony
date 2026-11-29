@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/models/models.dart';
+import '../../core/services/profile_email_lookup_helper.dart';
 import '../../core/utils/mock_data.dart';
 import '../../widgets/tharavadu/tharavadu_chat_feed.dart';
 
@@ -176,9 +178,36 @@ class _TharavaduDetailsPageState extends State<TharavaduDetailsPage> {
     // Spark Plan Optimization: Realtime stream removed. Photo is fetched on entry.
   }
 
+  bool get _canEditGroupPhoto {
+    final me = widget.currentUser ?? MockData().currentUser;
+    if (me == null) return false;
+    if (me.isAdmin || me.role == 'admin' || me.role == 'super_admin' || me.role == 'agent') {
+      return true;
+    }
+    final isMember = _computeIsMember();
+    final isTharavaduAdmin = me.role == 'tharavadu_admin' ||
+        me.rawProfileData?['is_group_admin'] == true ||
+        me.rawProfileData?['is_admin'] == true;
+    return isMember && isTharavaduAdmin;
+  }
+
   Future<void> _showEditClanDialog(BuildContext context) async {
-    final nameEnCtrl = TextEditingController(text: widget.clan.name);
-    final nameMlCtrl = TextEditingController(text: widget.clan.nameMl);
+    final isMl = Localizations.localeOf(context).languageCode.toLowerCase() == 'ml';
+
+    if (!_canEditGroupPhoto) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isMl
+                ? 'തറവാടിന്റെ പ്രധാന ഫോട്ടോ മാറ്റാൻ അഡ്മിന് മാത്രമാണ് അനുമതിയുള്ളത്.'
+                : 'Only Admin / Tharavadu Admin is authorized to update the group photo.',
+          ),
+          backgroundColor: Colors.red.shade800,
+        ),
+      );
+      return;
+    }
+
     final imageCtrl = TextEditingController(
       text: winningPhotoUrl ?? widget.clan.imageUrl ?? '',
     );
@@ -188,14 +217,14 @@ class _TharavaduDetailsPageState extends State<TharavaduDetailsPage> {
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.edit, color: Color(0xFF000080)),
-            SizedBox(width: 8),
+            const Icon(Icons.edit, color: Color(0xFF000080)),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Edit Clan / Tharavadu',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                isMl ? 'തറവാട് കവർ ഫോട്ടോ ക്രമീകരണം' : 'Edit Clan / Tharavadu Photo',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -205,30 +234,39 @@ class _TharavaduDetailsPageState extends State<TharavaduDetailsPage> {
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                TextFormField(
-                  controller: nameEnCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'English Name',
-                    border: OutlineInputBorder(),
+                // Read-Only Locked Tharavadu Name Header
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.amber.shade300),
                   ),
-                  validator: (val) =>
-                      val == null || val.trim().isEmpty ? 'Required' : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: nameMlCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Malayalam Name (മലയാളം)',
-                    border: OutlineInputBorder(),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.lock, size: 16, color: Color(0xFF5C3E00)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          widget.clan.displayName,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF5C3E00),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 16),
                 TextFormField(
                   controller: imageCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Photo / Cover Image URL',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: isMl ? 'ഫോട്ടോ / കവർ ഇമേജ് ലിങ്ക് (URL)' : 'Photo / Cover Image URL',
+                    border: const OutlineInputBorder(),
                   ),
                 ),
               ],
@@ -238,7 +276,7 @@ class _TharavaduDetailsPageState extends State<TharavaduDetailsPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(isMl ? 'റദ്ദാക്കുക' : 'Cancel'),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -247,18 +285,22 @@ class _TharavaduDetailsPageState extends State<TharavaduDetailsPage> {
             ),
             onPressed: () async {
               if (formKey.currentState?.validate() ?? false) {
-                final newEn = nameEnCtrl.text.trim();
-                final newMl = nameMlCtrl.text.trim();
                 final newImg = imageCtrl.text.trim();
+                final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
+                  FirebaseAuth.instance.currentUser?.email ?? (widget.currentUser ?? MockData().currentUser)?.email,
+                );
+                final activeUid = FirebaseAuth.instance.currentUser?.uid ?? (widget.currentUser ?? MockData().currentUser)?.id ?? '';
 
                 try {
                   await FirebaseFirestore.instance
                       .collection('kurichiyar_clans')
                       .doc('${widget.clan.id}')
                       .set({
-                        'name': newEn,
-                        'name_ml': newMl,
                         if (newImg.isNotEmpty) 'image_url': newImg,
+                        'updated_by': cleanEmail.isNotEmpty ? cleanEmail : activeUid,
+                        'updatedBy': cleanEmail.isNotEmpty ? cleanEmail : activeUid,
+                        'updated_at': FieldValue.serverTimestamp(),
+                        'updatedAt': DateTime.now().toIso8601String(),
                       }, SetOptions(merge: true));
                   if (mounted && newImg.isNotEmpty) {
                     setState(() => winningPhotoUrl = newImg);
@@ -270,7 +312,7 @@ class _TharavaduDetailsPageState extends State<TharavaduDetailsPage> {
                 if (ctx.mounted) Navigator.pop(ctx);
               }
             },
-            child: const Text('Save Changes'),
+            child: Text(isMl ? 'മാറ്റങ്ങൾ സേവ് ചെയ്യുക' : 'Save Changes'),
           ),
         ],
       ),

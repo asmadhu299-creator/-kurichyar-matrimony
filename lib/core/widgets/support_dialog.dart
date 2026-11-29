@@ -46,11 +46,13 @@ void showSupportDialog(BuildContext context) {
           final String email = data?['email'] ?? 'support@kurichiyarmatrimony.com';
 
           return SafeArea(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+            child: Material(
+              type: MaterialType.transparency,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
                     width: 40,
@@ -111,6 +113,7 @@ void showSupportDialog(BuildContext context) {
               ),
             ),
           ),
+        ),
         );
         },
       );

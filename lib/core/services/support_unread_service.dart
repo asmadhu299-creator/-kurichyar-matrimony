@@ -1,62 +1,100 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
+import '../utils/mock_data.dart';
+import 'profile_email_lookup_helper.dart';
 
 /// Tracks unread support messages (admin replies not yet read by the user).
-/// Exposes [unreadCount] as a [ValueNotifier] so widgets can reactively rebuild.
 class SupportUnreadService {
   SupportUnreadService._();
   static final SupportUnreadService instance = SupportUnreadService._();
 
   final ValueNotifier<int> unreadCount = ValueNotifier(0);
-
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _sub;
+  final List<StreamSubscription<QuerySnapshot<Map<String, dynamic>>>> _subs = [];
+  final Map<String, Set<String>> _bucketIds = {};
   String? _userId;
+  String? _email;
   bool _initialized = false;
 
-  /// Call once from [DashboardShell.initState] after the user is known.
-  void init(String userId) {
-    if (_initialized && _userId == userId) return;
-    _userId = userId;
+  /// Call once from Dashboard or global auth listener after user is known.
+  void init(String userId, [String? email]) {
+    final cleanUid = userId.trim();
+    final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
+      email ?? MockData().currentUser?.email ?? FirebaseAuth.instance.currentUser?.email,
+    );
+    if (_initialized && _userId == cleanUid && _email == cleanEmail) return;
+    _userId = cleanUid;
+    _email = cleanEmail;
     _initialized = true;
-
     _subscribeRealtime();
   }
 
-  /// Call when the user opens the support chat screen — reset badge to 0.
   void markAllRead() {
     unreadCount.value = 0;
   }
 
-  /// Dispose when the user logs out.
   void dispose() {
-    _sub?.cancel();
-    _sub = null;
+    for (final sub in _subs) {
+      sub.cancel();
+    }
+    _subs.clear();
+    _bucketIds.clear();
     _userId = null;
+    _email = null;
     _initialized = false;
     unreadCount.value = 0;
   }
 
-  void _subscribeRealtime() {
-    final userId = _userId;
-    if (userId == null || Firebase.apps.isEmpty) return;
+  void _recompute() {
+    final unique = <String>{};
+    for (final set in _bucketIds.values) {
+      unique.addAll(set);
+    }
+    unreadCount.value = unique.length;
+  }
 
-    _sub?.cancel();
-    try {
-      _sub = FirebaseFirestore.instance
-          .collection('support_messages')
-          .where('user_id', isEqualTo: userId)
-          .where('is_from_admin', isEqualTo: true)
-          .where('read_by_user', isEqualTo: false)
-          .snapshots()
-          .listen((snapshot) {
-        unreadCount.value = snapshot.docs.length;
+  void _attachQuery(String key, Query<Map<String, dynamic>> query) {
+    _subs.add(
+      query.snapshots().listen((snapshot) {
+        _bucketIds[key] = snapshot.docs.map((d) => d.id).toSet();
+        _recompute();
       }, onError: (e) {
-        debugPrint('SupportUnreadService realtime error: $e');
-      });
-    } catch (e) {
-      debugPrint('SupportUnreadService subscribe error: $e');
+        debugPrint('SupportUnreadService realtime error ($key): $e');
+      }),
+    );
+  }
+
+  void _subscribeRealtime() {
+    for (final sub in _subs) {
+      sub.cancel();
+    }
+    _subs.clear();
+    _bucketIds.clear();
+    if (Firebase.apps.isEmpty) return;
+
+    final col = FirebaseFirestore.instance.collection('support_messages');
+    final uid = _userId ?? '';
+    final email = _email ?? '';
+
+    if (uid.isNotEmpty) {
+      _attachQuery(
+        'uid',
+        col
+            .where('user_id', isEqualTo: uid)
+            .where('is_from_admin', isEqualTo: true)
+            .where('read_by_user', isEqualTo: false),
+      );
+    }
+    if (email.isNotEmpty) {
+      _attachQuery(
+        'email',
+        col
+            .where('email', isEqualTo: email)
+            .where('is_from_admin', isEqualTo: true)
+            .where('read_by_user', isEqualTo: false),
+      );
     }
   }
 }

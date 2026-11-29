@@ -554,14 +554,19 @@ class _EditProfileSheetState extends State<EditProfileSheet>
                                           ),
                                         ),
                                         const SizedBox(height: 4),
-                                        const Text(
-                                          'മുട്ടിനു താഴെ കാണുന്ന ചിത്രം (3:4 or 9:16)',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: 9,
-                                            color: Color(0xFF5C3E00),
-                                            fontWeight: FontWeight.w600,
-                                          ),
+                                        Builder(
+                                          builder: (ctx) {
+                                            final isMl = Localizations.localeOf(ctx).languageCode.toLowerCase() == 'ml';
+                                            return Text(
+                                              isMl ? 'പൂർണ്ണകായ ചിത്രം (ഫുൾ ഫോട്ടോ)' : 'Full-Length Photo (3:4 or 9:16)',
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                fontSize: 9,
+                                                color: Color(0xFF5C3E00),
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            );
+                                          },
                                         ),
                                       ],
                                     ),
@@ -745,13 +750,18 @@ class _EditProfileSheetState extends State<EditProfileSheet>
                                           ),
                                         ),
                                         const SizedBox(height: 4),
-                                        const Text(
-                                          'മറ്റ് ചിത്രങ്ങൾ (Optional)',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: 9,
-                                            color: Colors.grey,
-                                          ),
+                                        Builder(
+                                          builder: (ctx) {
+                                            final isMl = Localizations.localeOf(ctx).languageCode.toLowerCase() == 'ml';
+                                            return Text(
+                                              isMl ? 'മറ്റ് ചിത്രങ്ങൾ' : 'Other Photos (Optional)',
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                fontSize: 9,
+                                                color: Colors.grey,
+                                              ),
+                                            );
+                                          },
                                         ),
                                       ],
                                     ),
@@ -833,6 +843,9 @@ class _EditProfileSheetState extends State<EditProfileSheet>
                               phoneController: phoneController,
                               publicDisplayNumberController:
                                   publicDisplayNumberController,
+                              fatherNameController: fatherNameController,
+                              motherNameController: motherNameController,
+                              houseNameController: houseNameController,
                             ),
                             const SizedBox(height: 24),
                             PhysicalDetailsSection(

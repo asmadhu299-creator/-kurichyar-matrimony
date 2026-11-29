@@ -25,52 +25,18 @@ class MainActivity : FlutterFragmentActivity() {
     private fun createNotificationChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-            val channels = listOf(
-                NotificationChannel(
-                    "high_importance_channel",
-                    "പ്രധാന അറിയിപ്പുകൾ (High Importance)",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = "പുതിയ ഉപയോക്താക്കൾ, അപ്രൂവലുകൾ എന്നിവയ്ക്കുള്ള ചാനൽ"
-                    enableVibration(true)
-                },
-                NotificationChannel(
-                    "app_updates",
-                    "App Updates (ആപ്പ് അപ്ഡേറ്റുകൾ)",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = "Notifications for new app updates and releases"
-                    enableVibration(true)
-                },
-                NotificationChannel(
-                    "general_announcements",
-                    "General Announcements (പൊതു അറിയിപ്പുകൾ)",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = "Community news, general announcements, and system alerts"
-                    enableVibration(true)
-                },
-                NotificationChannel(
-                    "kurichiyar_chat_channel",
-                    "Chat Messages (ചാറ്റ് സന്ദേശങ്ങൾ)",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = "Direct chat messages and replies"
-                    enableVibration(true)
-                },
-                NotificationChannel(
-                    "clan_high_importance_channel",
-                    "Tharavadu Clan Notifications",
-                    NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = "Notifications for clan status updates and chat messages"
-                    enableVibration(true)
-                }
+            val legacyChannels = listOf(
+                "high_importance_channel",
+                "app_updates",
+                "general_announcements",
+                "kurichiyar_chat_channel",
+                "kurichiyar_matches_channel",
+                "clan_high_importance_channel"
             )
-
-            channels.forEach { channel ->
-                notificationManager.createNotificationChannel(channel)
+            legacyChannels.forEach { id ->
+                try {
+                    notificationManager.deleteNotificationChannel(id)
+                } catch (_: Exception) {}
             }
         }
     }

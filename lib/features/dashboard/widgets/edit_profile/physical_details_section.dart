@@ -28,9 +28,15 @@ class PhysicalDetailsSection extends StatelessWidget {
     required this.physicalStatusController,
   });
 
-  InputDecoration _buildInputDecoration(String label, IconData icon) {
+  InputDecoration _buildInputDecoration(
+    BuildContext context,
+    String labelMl,
+    String labelEn,
+    IconData icon,
+  ) {
+    final isMl = Localizations.localeOf(context).languageCode.toLowerCase() == 'ml';
     return InputDecoration(
-      labelText: label,
+      labelText: isMl ? labelMl : labelEn,
       prefixIcon: Icon(icon, color: const Color(0xFFD4AF37)),
       filled: true,
       fillColor: Colors.white,
@@ -52,58 +58,61 @@ class PhysicalDetailsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isMl = Localizations.localeOf(context).languageCode.toLowerCase() == 'ml';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'FAMILY DETAILS',
-          style: TextStyle(
+        // Family Status (Deceased Checkboxes only - Names handled in locked upper section)
+        Text(
+          isMl ? 'കുടുംബ പശ്ചാത്തലം' : 'FAMILY DETAILS',
+          style: const TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.bold,
             color: Color(0xFF5C3E00),
           ),
         ),
         const SizedBox(height: 8),
-        TextFormField(
-          controller: fatherNameController,
-          textCapitalization: TextCapitalization.words,
-          decoration: _buildInputDecoration('Father\'s Name', Icons.person),
-        ),
-        Row(
+        Wrap(
+          spacing: 16,
+          runSpacing: 8,
           children: [
-            Checkbox(
-              value: isFatherDeceased,
-              onChanged: onFatherDeceasedChanged,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Checkbox(
+                  value: isFatherDeceased,
+                  onChanged: onFatherDeceasedChanged,
+                  activeColor: const Color(0xFF000080),
+                ),
+                Text(
+                  isMl ? 'അച്ഛൻ അന്തരിച്ചു' : 'Father Late (Deceased)',
+                  style: const TextStyle(fontSize: 13, color: Colors.black87),
+                ),
+              ],
             ),
-            const Text('Late (Deceased)'),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Checkbox(
+                  value: isMotherDeceased,
+                  onChanged: onMotherDeceasedChanged,
+                  activeColor: const Color(0xFF000080),
+                ),
+                Text(
+                  isMl ? 'അമ്മ അന്തരിച്ചു' : 'Mother Late (Deceased)',
+                  style: const TextStyle(fontSize: 13, color: Colors.black87),
+                ),
+              ],
+            ),
           ],
         ),
-        const SizedBox(height: 8),
-        TextFormField(
-          controller: motherNameController,
-          textCapitalization: TextCapitalization.words,
-          decoration: _buildInputDecoration('Mother\'s Name', Icons.person),
-        ),
-        Row(
-          children: [
-            Checkbox(
-              value: isMotherDeceased,
-              onChanged: onMotherDeceasedChanged,
-            ),
-            const Text('Late (Deceased)'),
-          ],
-        ),
-        const SizedBox(height: 8),
-        TextFormField(
-          controller: houseNameController,
-          textCapitalization: TextCapitalization.words,
-          decoration: _buildInputDecoration('House Name', Icons.home),
-        ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
 
-        const Text(
-          'PHYSICAL DETAILS',
-          style: TextStyle(
+        // Physical Attributes
+        Text(
+          isMl ? 'ശാരീരിക വിവരങ്ങൾ' : 'PHYSICAL DETAILS',
+          style: const TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.bold,
             color: Color(0xFF5C3E00),
@@ -116,7 +125,9 @@ class PhysicalDetailsSection extends StatelessWidget {
               child: TextFormField(
                 controller: heightController,
                 decoration: _buildInputDecoration(
-                  'Height (e.g. 5\'8")',
+                  context,
+                  'ഉയരം (cm)',
+                  'Height (cm)',
                   Icons.height,
                 ),
               ),
@@ -126,6 +137,8 @@ class PhysicalDetailsSection extends StatelessWidget {
               child: TextFormField(
                 controller: weightController,
                 decoration: _buildInputDecoration(
+                  context,
+                  'ഭാരം (kg)',
                   'Weight (kg)',
                   Icons.monitor_weight,
                 ),
@@ -140,6 +153,8 @@ class PhysicalDetailsSection extends StatelessWidget {
               child: TextFormField(
                 controller: bloodGroupController,
                 decoration: _buildInputDecoration(
+                  context,
+                  'രക്ത ഗ്രൂപ്പ്',
                   'Blood Group',
                   Icons.bloodtype,
                 ),
@@ -150,6 +165,8 @@ class PhysicalDetailsSection extends StatelessWidget {
               child: TextFormField(
                 controller: physicalStatusController,
                 decoration: _buildInputDecoration(
+                  context,
+                  'ശാരീരിക അവസ്ഥ',
                   'Physical Status',
                   Icons.fitness_center,
                 ),

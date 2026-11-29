@@ -14,6 +14,8 @@ import '../security/flutter_window_manager.dart';
 import '../services/local_cache_service.dart';
 import '../../features/clan_feed/tharavadu_list.dart';
 import 'photo_helper.dart';
+import 'email_helper.dart';
+import '../services/locked_profile_persistence_service.dart';
 
 class MockData extends ChangeNotifier {
   static final MockData _instance = MockData._internal();
@@ -78,6 +80,17 @@ class MockData extends ChangeNotifier {
     }
   }
 
+  void deleteProfilePhoto(String userId, String cleanEmail) {
+    if (_currentUser?.id == userId || (_currentUser?.email.isNotEmpty == true && _currentUser?.email == cleanEmail)) {
+      _currentUser = _currentUser?.copyWith(photoUrl: '');
+    }
+    final idx = _profiles.indexWhere((p) => p.id == userId || (cleanEmail.isNotEmpty && p.email == cleanEmail));
+    if (idx != -1) {
+      _profiles[idx] = _profiles[idx].copyWith(photoUrl: '');
+    }
+    notifyListeners();
+  }
+
   void syncProfileData(UserProfile updatedProfile) {
     if (LocalCacheService.instance.isProfileDeleted(updatedProfile.id) ||
         updatedProfile.accountStatus.name.toLowerCase() == 'deleted') {
@@ -85,7 +98,32 @@ class MockData extends ChangeNotifier {
       return;
     }
 
-    final idx = _profiles.indexWhere((p) => p.id == updatedProfile.id);
+    // Preserve valid name, email, and photoUrl from existing _currentUser if updatedProfile has defaults
+    if (_currentUser != null &&
+        (_currentUser!.id == updatedProfile.id ||
+            (_currentUser!.email.isNotEmpty && _currentUser!.email == updatedProfile.email))) {
+      final safeOldName = _currentUser!.name;
+      final safeOldPhoto = getSafePhotoUrl(_currentUser);
+      final safeOldEmail = getSafeEmail(_currentUser!.email);
+
+      final newName = updatedProfile.name;
+      final newPhoto = getSafePhotoUrl(updatedProfile);
+      final newEmail = getSafeEmail(updatedProfile.email);
+
+      final resolvedName = (newName.isNotEmpty && newName != 'അംഗം' && newName != 'Unknown')
+          ? newName
+          : safeOldName;
+      final resolvedPhoto = newPhoto.isNotEmpty ? newPhoto : safeOldPhoto;
+      final resolvedEmail = newEmail.isNotEmpty ? newEmail : safeOldEmail;
+
+      updatedProfile = updatedProfile.copyWith(
+        name: resolvedName,
+        photoUrl: resolvedPhoto,
+        email: resolvedEmail,
+      );
+    }
+
+    final idx = _profiles.indexWhere((p) => p.id == updatedProfile.id || (p.email.isNotEmpty && p.email == updatedProfile.email));
     if (idx != -1) {
       _profiles[idx] = updatedProfile;
     } else {
@@ -97,8 +135,10 @@ class MockData extends ChangeNotifier {
     } catch (_) {}
     if (_currentUser == null ||
         _currentUser?.id == updatedProfile.id ||
-        (authUser != null && authUser.uid == updatedProfile.id)) {
+        (_currentUser?.email.isNotEmpty == true && _currentUser?.email == updatedProfile.email) ||
+        (authUser != null && (authUser.uid == updatedProfile.id || authUser.email == updatedProfile.email))) {
       _currentUser = updatedProfile;
+      unawaited(LockedProfilePersistenceService.saveLockedProfile(updatedProfile));
     }
     notifyListeners();
   }
@@ -714,6 +754,16 @@ class MockData extends ChangeNotifier {
 
   Future<void> refreshCurrentUserProfile() async {
     final uid = _currentUser?.id ?? FirebaseAuth.instance.currentUser?.uid;
+    
+    // Fast locked local cache restoration
+    try {
+      final locked = await LockedProfilePersistenceService.getLockedProfile(uid);
+      if (locked != null && (_currentUser == null || _currentUser!.name == 'അംഗം')) {
+        _currentUser = locked;
+        notifyListeners();
+      }
+    } catch (_) {}
+
     if (uid != null && uid.isNotEmpty) {
       try {
         debugPrint('refreshCurrentUserProfile: Fetching current user profile...');
@@ -837,13 +887,23 @@ class MockData extends ChangeNotifier {
                   (data['is_deleted'] == true) ||
                   (p.accountStatus.name.toLowerCase() == 'deleted');
 
-              // Strict Admin Approval restriction: status == 'approved' and isApproved == true
-              final String docStatus = (data['status'] ?? p.status).toString().toLowerCase();
-              final bool isApprovedProfile = docStatus == 'approved' &&
-                  (data['isApproved'] == true ||
-                      data['is_approved'] == true ||
-                      p.isApproved ||
-                      p.accountStatus == AccountStatus.approved);
+              // Strict Admin Approval restriction: approval_status/status == 'approved' or isApproved == true
+              final String docStatus = (data['approval_status'] ??
+                      data['approvalStatus'] ??
+                      data['verification_status'] ??
+                      data['verificationStatus'] ??
+                      data['status'] ??
+                      p.status)
+                  .toString()
+                  .toLowerCase();
+              final bool isApprovedProfile = (docStatus == 'approved' ||
+                      docStatus == 'verified' ||
+                      docStatus == 'active' ||
+                      docStatus == 'live') ||
+                  data['isApproved'] == true ||
+                  data['is_approved'] == true ||
+                  p.isApproved ||
+                  p.accountStatus == AccountStatus.approved;
 
               if (!isDeleted &&
                   isApprovedProfile &&
@@ -898,13 +958,23 @@ class MockData extends ChangeNotifier {
                   (data['is_deleted'] == true) ||
                   (p.accountStatus.name.toLowerCase() == 'deleted');
 
-              // Strict Admin Approval restriction: status == 'approved' and isApproved == true
-              final String docStatus = (data['status'] ?? p.status).toString().toLowerCase();
-              final bool isApprovedProfile = docStatus == 'approved' &&
-                  (data['isApproved'] == true ||
-                      data['is_approved'] == true ||
-                      p.isApproved ||
-                      p.accountStatus == AccountStatus.approved);
+              // Strict Admin Approval restriction: approval_status/status == 'approved' or isApproved == true
+              final String docStatus = (data['approval_status'] ??
+                      data['approvalStatus'] ??
+                      data['verification_status'] ??
+                      data['verificationStatus'] ??
+                      data['status'] ??
+                      p.status)
+                  .toString()
+                  .toLowerCase();
+              final bool isApprovedProfile = (docStatus == 'approved' ||
+                      docStatus == 'verified' ||
+                      docStatus == 'active' ||
+                      docStatus == 'live') ||
+                  data['isApproved'] == true ||
+                  data['is_approved'] == true ||
+                  p.isApproved ||
+                  p.accountStatus == AccountStatus.approved;
 
               if (!isDeleted &&
                   isApprovedProfile &&

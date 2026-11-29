@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import '../../../models/person_model.dart';
 import '../../clan_feed/tharavadu_list.dart';
+import '../services/family_parent_name_resolver.dart';
 
 /// 🌿 കുടുംബവൃക്ഷ കൺട്രോളർ & ഡാറ്റാ സർവീസ് (Family Tree Controller & Helpers)
 class FamilyTreeController {
@@ -405,13 +406,7 @@ class FamilyTreeController {
           authUser?.photoURL,
         ]);
 
-        final fatherName = findFirstValidString([
-          userDoc['father_name'],
-          userDoc['fatherName'],
-          userDoc['father_full_name'],
-          userDoc['father'] is Map ? (userDoc['father']['name'] ?? userDoc['father']['full_name']) : null,
-          userDoc['father'] is String ? userDoc['father'] : null,
-        ], fallback: defaultMockFather['name']!);
+        final fatherName = FamilyParentNameResolver.resolveFatherName(user: userDoc);
 
         final fatherTharavadu = findFirstValidString([
           userDoc['father_tharavadu_name'],
@@ -422,13 +417,7 @@ class FamilyTreeController {
           userDoc['father'] is Map ? (userDoc['father']['tharavadu'] ?? userDoc['father']['tharavadu_name']) : null,
         ], fallback: defaultMockFather['tharavadu']!);
 
-        final motherName = findFirstValidString([
-          userDoc['mother_name'],
-          userDoc['motherName'],
-          userDoc['mother_full_name'],
-          userDoc['mother'] is Map ? (userDoc['mother']['name'] ?? userDoc['mother']['full_name']) : null,
-          userDoc['mother'] is String ? userDoc['mother'] : null,
-        ], fallback: defaultMockMother['name']!);
+        final motherName = FamilyParentNameResolver.resolveMotherName(user: userDoc);
 
         final motherTharavadu = findFirstValidString([
           userDoc['mother_tharavadu_name'],
@@ -761,48 +750,15 @@ class FamilyTreeController {
           {};
       final isUserDocFemale = user['gender'] == 'female' || user['role'] == 'bride' || user['role'] == 'wife';
 
-      final resolvedName = findFirstValidString([
-        linkedFather?['full_name'],
-        linkedFather?['fullName'],
-        linkedFather?['displayName'],
-        linkedFather?['display_name'],
-        linkedFather?['candidateName'],
-        if (linkedFather?['name'] != null &&
-            linkedFather!['name'] != 'ഞാൻ' &&
-            linkedFather!['name'] != 'Self' &&
-            linkedFather!['name'] != 'അച്ഛൻ' &&
-            linkedFather!['name'] != 'Father' &&
-            linkedFather!['name'] != 'N/A' &&
-            linkedFather!['name'] != 'പേരില്ല')
-          linkedFather!['name'],
-        if (isUserDocFemale) ...[
-          user['father_name'],
-          user['fatherName'],
-          user['father_full_name'],
-          user['fatherFullName'],
-          if (user['familyDetails'] is Map) ...[
-            user['familyDetails']['fatherName'],
-            user['familyDetails']['father_name'],
-          ],
-          if (user['family_details'] is Map) ...[
-            user['family_details']['fatherName'],
-            user['family_details']['father_name'],
-          ],
-          if (user['father'] is Map) ...[
-            user['father']['name'],
-            user['father']['full_name'],
-            user['father']['fullName'],
-            user['father']['father_name'],
-            user['father']['fatherName'],
-          ],
-          if (user['father'] is String && user['father'] != 'അച്ഛൻ' && user['father'] != 'N/A') user['father'] as String,
-        ],
-        user['wife_father_name'],
-        user['spouse_father_name'],
-        if (wifeFatherTree['name'] != null && wifeFatherTree['name'] != 'അച്ഛൻ' && wifeFatherTree['name'] != 'N/A') wifeFatherTree['name'],
-        if (wifeFatherTree['full_name'] != null && wifeFatherTree['full_name'] != 'അച്ഛൻ' && wifeFatherTree['full_name'] != 'N/A') wifeFatherTree['full_name'],
-        if (wifeFatherTree['fullName'] != null && wifeFatherTree['fullName'] != 'അച്ഛൻ' && wifeFatherTree['fullName'] != 'N/A') wifeFatherTree['fullName'],
-      ], fallback: defaultMockWifeFather['name']!);
+      final resolvedName = FamilyParentNameResolver.resolveFatherName(
+        linkedFather: linkedFather,
+        user: isUserDocFemale
+            ? user
+            : {
+                'father_name': user['wife_father_name'] ?? user['spouse_father_name'],
+              },
+        tree: {'father': wifeFatherTree},
+      );
 
       final resolvedTharavadu = findFirstValidString([
         linkedFather?['tharavadu'],
@@ -920,47 +876,11 @@ class FamilyTreeController {
     final fatherTree = (tree['father'] as Map<String, dynamic>?) ?? {};
     final fatherSubMap = (user['father'] as Map<String, dynamic>?) ?? {};
 
-    final resolvedName = findFirstValidString([
-      linkedFather?['full_name'],
-      linkedFather?['fullName'],
-      linkedFather?['displayName'],
-      linkedFather?['display_name'],
-      linkedFather?['candidateName'],
-      if (linkedFather?['name'] != null &&
-          linkedFather!['name'] != 'ഞാൻ' &&
-          linkedFather!['name'] != 'Self' &&
-          linkedFather!['name'] != 'അച്ഛൻ' &&
-          linkedFather!['name'] != 'Father' &&
-          linkedFather!['name'] != 'N/A' &&
-          linkedFather!['name'] != 'പേരില്ല')
-        linkedFather!['name'],
-      user['father_name'],
-      user['fatherName'],
-      user['father_full_name'],
-      user['fatherFullName'],
-      if (user['familyDetails'] is Map) ...[
-        user['familyDetails']['fatherName'],
-        user['familyDetails']['father_name'],
-      ],
-      if (user['family_details'] is Map) ...[
-        user['family_details']['fatherName'],
-        user['family_details']['father_name'],
-      ],
-      fatherSubMap['name'],
-      fatherSubMap['full_name'],
-      fatherSubMap['fullName'],
-      if (user['father'] is String && user['father'] != 'അച്ഛൻ' && user['father'] != 'N/A') user['father'] as String,
-      if (user['father'] is Map) ...[
-        user['father']['name'],
-        user['father']['full_name'],
-        user['father']['fullName'],
-        user['father']['father_name'],
-        user['father']['fatherName'],
-      ],
-      if (fatherTree['name'] != null && fatherTree['name'] != 'അച്ഛൻ' && fatherTree['name'] != 'N/A') fatherTree['name'],
-      if (fatherTree['full_name'] != null && fatherTree['full_name'] != 'അച്ഛൻ' && fatherTree['full_name'] != 'N/A') fatherTree['full_name'],
-      if (fatherTree['fullName'] != null && fatherTree['fullName'] != 'അച്ഛൻ' && fatherTree['fullName'] != 'N/A') fatherTree['fullName'],
-    ], fallback: defaultMockFather['name']!);
+    final resolvedName = FamilyParentNameResolver.resolveFatherName(
+      linkedFather: linkedFather,
+      user: user,
+      tree: tree,
+    );
 
     final resolvedTharavadu = findFirstValidString([
       linkedFather?['tharavadu'],
@@ -1057,48 +977,15 @@ class FamilyTreeController {
           {};
       final isUserDocFemale = user['gender'] == 'female' || user['role'] == 'bride' || user['role'] == 'wife';
 
-      final resolvedName = findFirstValidString([
-        linkedMother?['full_name'],
-        linkedMother?['fullName'],
-        linkedMother?['displayName'],
-        linkedMother?['display_name'],
-        linkedMother?['candidateName'],
-        if (linkedMother?['name'] != null &&
-            linkedMother!['name'] != 'ഞാൻ' &&
-            linkedMother!['name'] != 'Self' &&
-            linkedMother!['name'] != 'അമ്മ' &&
-            linkedMother!['name'] != 'Mother' &&
-            linkedMother!['name'] != 'N/A' &&
-            linkedMother!['name'] != 'പേരില്ല')
-          linkedMother!['name'],
-        if (isUserDocFemale) ...[
-          user['mother_name'],
-          user['motherName'],
-          user['mother_full_name'],
-          user['motherFullName'],
-          if (user['familyDetails'] is Map) ...[
-            user['familyDetails']['motherName'],
-            user['familyDetails']['mother_name'],
-          ],
-          if (user['family_details'] is Map) ...[
-            user['family_details']['motherName'],
-            user['family_details']['mother_name'],
-          ],
-          if (user['mother'] is Map) ...[
-            user['mother']['name'],
-            user['mother']['full_name'],
-            user['mother']['fullName'],
-            user['mother']['mother_name'],
-            user['mother']['motherName'],
-          ],
-          if (user['mother'] is String && user['mother'] != 'അമ്മ' && user['mother'] != 'N/A') user['mother'] as String,
-        ],
-        user['wife_mother_name'],
-        user['spouse_mother_name'],
-        if (wifeMotherTree['name'] != null && wifeMotherTree['name'] != 'അമ്മ' && wifeMotherTree['name'] != 'N/A') wifeMotherTree['name'],
-        if (wifeMotherTree['full_name'] != null && wifeMotherTree['full_name'] != 'അമ്മ' && wifeMotherTree['full_name'] != 'N/A') wifeMotherTree['full_name'],
-        if (wifeMotherTree['fullName'] != null && wifeMotherTree['fullName'] != 'അമ്മ' && wifeMotherTree['fullName'] != 'N/A') wifeMotherTree['fullName'],
-      ], fallback: defaultMockWifeMother['name']!);
+      final resolvedName = FamilyParentNameResolver.resolveMotherName(
+        linkedMother: linkedMother,
+        user: isUserDocFemale
+            ? user
+            : {
+                'mother_name': user['wife_mother_name'] ?? user['spouse_mother_name'],
+              },
+        tree: {'mother': wifeMotherTree},
+      );
 
       final resolvedTharavadu = findFirstValidString([
         linkedMother?['tharavadu'],
@@ -1220,47 +1107,11 @@ class FamilyTreeController {
     final motherTree = (tree['mother'] as Map<String, dynamic>?) ?? {};
     final motherSubMap = (user['mother'] as Map<String, dynamic>?) ?? {};
 
-    final resolvedName = findFirstValidString([
-      linkedMother?['full_name'],
-      linkedMother?['fullName'],
-      linkedMother?['displayName'],
-      linkedMother?['display_name'],
-      linkedMother?['candidateName'],
-      if (linkedMother?['name'] != null &&
-          linkedMother!['name'] != 'ഞാൻ' &&
-          linkedMother!['name'] != 'Self' &&
-          linkedMother!['name'] != 'അമ്മ' &&
-          linkedMother!['name'] != 'Mother' &&
-          linkedMother!['name'] != 'N/A' &&
-          linkedMother!['name'] != 'പേരില്ല')
-        linkedMother!['name'],
-      user['mother_name'],
-      user['motherName'],
-      user['mother_full_name'],
-      user['motherFullName'],
-      if (user['familyDetails'] is Map) ...[
-        user['familyDetails']['motherName'],
-        user['familyDetails']['mother_name'],
-      ],
-      if (user['family_details'] is Map) ...[
-        user['family_details']['motherName'],
-        user['family_details']['mother_name'],
-      ],
-      motherSubMap['name'],
-      motherSubMap['full_name'],
-      motherSubMap['fullName'],
-      if (user['mother'] is String && user['mother'] != 'അമ്മ' && user['mother'] != 'N/A') user['mother'] as String,
-      if (user['mother'] is Map) ...[
-        user['mother']['name'],
-        user['mother']['full_name'],
-        user['mother']['fullName'],
-        user['mother']['mother_name'],
-        user['mother']['motherName'],
-      ],
-      if (motherTree['name'] != null && motherTree['name'] != 'അമ്മ' && motherTree['name'] != 'N/A') motherTree['name'],
-      if (motherTree['full_name'] != null && motherTree['full_name'] != 'അമ്മ' && motherTree['full_name'] != 'N/A') motherTree['full_name'],
-      if (motherTree['fullName'] != null && motherTree['fullName'] != 'അമ്മ' && motherTree['fullName'] != 'N/A') motherTree['fullName'],
-    ], fallback: defaultMockMother['name']!);
+    final resolvedName = FamilyParentNameResolver.resolveMotherName(
+      linkedMother: linkedMother,
+      user: user,
+      tree: tree,
+    );
 
     final resolvedTharavadu = findFirstValidString([
       linkedMother?['tharavadu'],

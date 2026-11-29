@@ -6,6 +6,8 @@ import '../../core/utils/mock_data.dart';
 import '../../core/services/predictive_cache_service.dart';
 import '../../features/profile_detail/profile_detail_page.dart';
 import '../../core/services/kinship_service.dart';
+import '../../core/services/profile_email_lookup_helper.dart';
+import '../../core/utils/photo_helper.dart';
 import '../../core/widgets/kinship_compatibility_badge.dart';
 import '../../core/widgets/clan_display_widget.dart';
 
@@ -29,82 +31,63 @@ class TharavaduProfileCardItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final targetId =
-        (msg['shared_profile_id'] ?? msg['profile_id'] ?? msg['user_id'])
-            ?.toString() ??
-        '';
+    final isMl = Localizations.localeOf(context).languageCode.toLowerCase() == 'ml';
+    final targetId = (msg['shared_profile_id'] ?? msg['profile_id'] ?? msg['user_id'] ?? msg['sender_id'] ?? msg['author_id'])?.toString().trim() ?? '';
+    final targetEmail = (msg['email'] ?? msg['sender_email'] ?? msg['user_email'])?.toString().trim() ?? '';
+    final cleanTargetEmail = ProfileEmailLookupHelper.normalizeEmail(targetEmail);
+
     final profile = MockData().profiles.firstWhere(
-      (p) => p.id == targetId,
-      orElse: () => UserProfile(
-        id: targetId,
-        email: '',
-        name: msg['sender_name'] ?? 'അംഗം',
-        age: (msg['age'] as int?) ?? 25,
-        gender: Gender.female,
-        photoUrl: (msg['sender_photo'] as String?)?.isNotEmpty == true
-            ? msg['sender_photo']
-            : ((msg['media_url'] as String?) ?? ''),
-        fatherTharavadu: 'Kurichiyar',
-        motherTharavadu: 'Kurichiyar',
-        maritalStatus: MaritalStatus.first,
-        fatherClanId: 0,
-        motherClanId: 0,
-        isOutOfCaste: false,
-      ),
+      (p) => (targetId.isNotEmpty && p.id == targetId) || (cleanTargetEmail.isNotEmpty && p.email == cleanTargetEmail),
+      orElse: () {
+        final currentMe = MockData().currentUser;
+        if (currentMe != null && (currentMe.id == targetId || (cleanTargetEmail.isNotEmpty && currentMe.email == cleanTargetEmail))) {
+          return currentMe;
+        }
+        final fallbackName = (msg['sender_name'] ?? msg['name'] ?? msg['full_name'] ?? 'അംഗം').toString();
+        return UserProfile(
+          id: targetId,
+          email: targetEmail,
+          name: fallbackName != 'അംഗം' ? fallbackName : clan.displayName,
+          age: (msg['age'] as int?) ?? 25,
+          gender: Gender.female,
+          photoUrl: getSafePhotoUrl(msg),
+          fatherTharavadu: clan.displayName,
+          motherTharavadu: clan.displayName,
+          maritalStatus: MaritalStatus.first,
+          fatherClanId: clan.id,
+          motherClanId: clan.id,
+          isOutOfCaste: false,
+        );
+      },
     );
 
-    final String photoUrl = profile.photoUrl.isNotEmpty
-        ? profile.photoUrl
-        : ((msg['media_url'] as String?) ??
-              (msg['sender_photo'] as String?) ??
-              '');
+    final String rawPhotoUrl = getSafePhotoUrl(msg);
+    final String photoUrl = rawPhotoUrl.isNotEmpty ? rawPhotoUrl : getSafePhotoUrl(profile);
 
-    final String rawFatherTharavad =
-        (profile.fatherTharavadu != null && profile.fatherTharavadu!.isNotEmpty)
+    final String rawFatherTharavad = (profile.fatherTharavadu != null && profile.fatherTharavadu!.isNotEmpty)
         ? profile.fatherTharavadu!
-        : ((msg['father_tharavadu'] ?? msg['father_clan'])?.toString() ??
-              'Kurichiyar');
+        : ((msg['father_tharavadu'] ?? msg['father_clan'])?.toString() ?? clan.displayName);
 
-    final String rawMotherTharavad =
-        (profile.motherTharavadu != null && profile.motherTharavadu!.isNotEmpty)
+    final String rawMotherTharavad = (profile.motherTharavadu != null && profile.motherTharavadu!.isNotEmpty)
         ? profile.motherTharavadu!
-        : ((msg['mother_tharavadu'] ??
-                      msg['mother_clan'] ??
-                      msg['taravad'] ??
-                      msg['tharavadu'] ??
-                      msg['tharavad'] ??
-                      msg['mothers_tarawad'])
-                  ?.toString() ??
-              'Kurichiyar');
+        : ((msg['mother_tharavadu'] ?? msg['mother_clan'] ?? msg['taravad'] ?? msg['tharavadu'] ?? msg['mothers_tarawad'])?.toString() ?? clan.displayName);
 
-    final String? rawMotherSub = (msg['sub_taravad'] ??
-            msg['sub_name'] ??
-            msg['sub_tharavad'] ??
-            msg['sub_tharavadu'] ??
-            msg['mother_sub_taravad'] ??
-            profile.motherSubTharavad ??
-            profile.subTharavadName)
-        ?.toString()
-        .trim();
+    final String? rawMotherSub = (msg['sub_taravad'] ?? msg['sub_name'] ?? msg['sub_tharavad'] ?? profile.motherSubTharavad)?.toString().trim();
 
     final String motherTharavad = ClanDisplayWidget.resolveClanName(
       clanId: profile.motherClanId > 0 ? profile.motherClanId : null,
       rawName: rawMotherTharavad,
       subName: rawMotherSub,
-      fallback: 'Kurichiyar',
+      fallback: clan.displayName,
     );
 
-    final String? rawFatherSub = (msg['father_sub_taravad'] ??
-            msg['father_sub_name'] ??
-            msg['father_sub_tharavad'])
-        ?.toString()
-        .trim();
+    final String? rawFatherSub = (msg['father_sub_taravad'] ?? msg['father_sub_name'])?.toString().trim();
 
     final String fatherTharavad = ClanDisplayWidget.resolveClanName(
       clanId: profile.fatherClanId > 0 ? profile.fatherClanId : null,
       rawName: rawFatherTharavad,
       subName: rawFatherSub,
-      fallback: 'Kurichiyar',
+      fallback: clan.displayName,
     );
 
     final String deepLinkUrl = profile.id.isNotEmpty
@@ -184,18 +167,26 @@ class TharavaduProfileCardItem extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          // Candidate Details
-          Text(
-            profile.name,
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: Colors.amber, // Golden Name
-            ),
+          // Candidate Details - Real Member Name
+          Builder(
+            builder: (ctx) {
+              final rawName = (msg['name'] ?? msg['full_name'] ?? msg['sender_name'] ?? profile.name).toString().trim();
+              final displayName = (rawName.isNotEmpty && rawName != clan.displayName && rawName != clan.name)
+                  ? rawName
+                  : (profile.name.isNotEmpty && profile.name != clan.displayName && profile.name != clan.name ? profile.name : 'അംഗം');
+              return Text(
+                displayName,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.amber, // Golden Name
+                ),
+              );
+            },
           ),
           const SizedBox(height: 6),
           Text(
-            '${profile.age} YRS',
+            isMl ? '${profile.age} വയസ്സ്' : '${profile.age} Yrs',
             style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w600,
@@ -239,7 +230,7 @@ class TharavaduProfileCardItem extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text(
-                'പിതൃ തറവാട് (Father): $fatherTharavad',
+                isMl ? 'പിതൃ തറവാട്: $fatherTharavad' : 'Father\'s Tharavadu: $fatherTharavad',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 13,
@@ -295,7 +286,9 @@ class TharavaduProfileCardItem extends StatelessWidget {
                       color: Colors.red,
                     ),
                     label: Text(
-                      '${msg['likes'] ?? 0} Likes',
+                      isMl
+                          ? '${msg['likes'] ?? 0} ലൈക്കുകൾ'
+                          : '${msg['likes'] ?? 0} Likes',
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 11,
@@ -334,7 +327,9 @@ class TharavaduProfileCardItem extends StatelessWidget {
                               : Colors.amber,
                         ),
                         label: Text(
-                          '$commentCount Comments',
+                          isMl
+                              ? '$commentCount കമന്റുകൾ'
+                              : '$commentCount Comments',
                           style: TextStyle(
                             fontWeight: hasComments
                                 ? FontWeight.w700

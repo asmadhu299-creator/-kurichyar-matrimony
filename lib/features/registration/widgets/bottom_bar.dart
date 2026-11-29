@@ -14,8 +14,9 @@ class BottomBar extends StatelessWidget {
         state._legalCheck4;
     final bool isPhotoStep = state._currentStep == 7;
     final bool isNextDisabled = state._isSubmitting ||
+        state._isUploadingProfile ||
         (isLastStep && !canSubmitLastStep) ||
-        (isPhotoStep && !state.hasSelectedPhoto);
+        (isPhotoStep && (!state.hasSelectedPhoto || state._profilePhotoUrl == null || state._profilePhotoUrl!.isEmpty));
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -71,7 +72,7 @@ class BottomBar extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: state._previousStep,
                     icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                    label: Text(AppLocalizations.of(context)!.back),
+                    label: Text(RegistrationLocalizer.back(context)),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: const Color(0xFF0A1128),
                       backgroundColor: const Color(0xFFF1F5F9),
@@ -156,8 +157,8 @@ class BottomBar extends StatelessWidget {
                                 Flexible(
                                   child: Text(
                                     isLastStep
-                                        ? AppLocalizations.of(context)!.submitVerification
-                                        : AppLocalizations.of(context)!.nextStep,
+                                        ? RegistrationLocalizer.submitProfile(context)
+                                        : RegistrationLocalizer.nextStep(context),
                                     style: const TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.w800,
@@ -183,40 +184,8 @@ class BottomBar extends StatelessWidget {
             ),
             const SizedBox(height: 12),
 
-            // 3. LOG IN FOOTER
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text(
-                  'Already have an account? ',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    color: Color(0xFF64748B),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                GestureDetector(
-                  onTap: () {
-                    Navigator.pushNamedAndRemoveUntil(
-                      context,
-                      '/login',
-                      (route) => false,
-                    );
-                  },
-                  child: const Text(
-                    'Log In',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF0A1128),
-                      decoration: TextDecoration.underline,
-                      decorationColor: Color(0xFFFFD700),
-                      decorationThickness: 2,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            // 3. LOG IN FOOTER & GUEST HOUSE LINK
+            const RegistrationFooterLinks(),
           ],
         ),
       ),

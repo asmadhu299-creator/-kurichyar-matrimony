@@ -59,8 +59,8 @@ class Step9Final extends StatelessWidget {
 
             // --- BIO SECTION ---
             Text(
-              OnboardingLocalizer.translate(context, 'About Me / Bio'),
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              RegistrationLocalizer.tr(context, ml: 'എന്നെക്കുറിച്ച്', en: 'About Me'),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             TextFormField(
@@ -68,10 +68,9 @@ class Step9Final extends StatelessWidget {
               controller: state._aboutMeController,
               maxLines: 4,
               decoration: InputDecoration(
-                labelText: OnboardingLocalizer.translate(context, 'About Me'),
+                labelText: RegistrationLocalizer.tr(context, ml: 'എന്നെക്കുറിച്ച് ഫീൽഡ്', en: 'About Me Description'),
                 border: const OutlineInputBorder(),
-                hintText:
-                    '\u0D28\u0D3F\u0D19\u0D4D\u0D19\u0D3C\u0D46\u0D15\u0D4D\u0D15\u0D41\u0D31\u0D3F\u0D1A\u0D4D\u0D1A\u0D4D \u0D32\u0D3E\u0D33\u0D3F\u0D24\u0D2E\u0D3E\u0D2F\u0D3F \u0D35\u0D3F\u0D35\u0D30\u0D3F\u0D15\u0D4D\u0D15\u0D41\u0D15...',
+                hintText: RegistrationLocalizer.tr(context, ml: 'നിങ്ങളെക്കുറിച്ച് ലളിതമായി വിവരിക്കുക...', en: 'Describe yourself briefly...'),
               ),
             ),
 
@@ -181,18 +180,23 @@ class Step9Final extends StatelessWidget {
 
             const SizedBox(height: 32),
             Text(
-              AppLocalizations.of(
+              RegistrationLocalizer.tr(
                 context,
-              )!.ifYouAreGuidedByALocalAgentEnterTheirReferenceCodeBelowProfilesWithAnAgentCodeAreProcessedFasterThroughTheLocalAgentDashboard,
+                ml: 'തദ്ദേശീയ ഏജന്റ് വഴിയാണ് നിങ്ങൾ രജിസ്റ്റർ ചെയ്യുന്നതെങ്കിൽ, അവരുടെ റെഫറൻസ് കോഡ് താഴെ നൽകുക. ഏജന്റ് കോഡുള്ള പ്രൊഫൈലുകൾ ഏജന്റ് ഡാഷ്‌ബോർഡ് വഴി അതിവേഗം അപ്രൂവ് ചെയ്യപ്പെടും.',
+                en: 'If guided by a local Agent, enter their Reference Code below. Profiles with an Agent Code are processed faster through the local Agent Dashboard.',
+              ),
               textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, color: Color(0xFF475569), height: 1.4),
             ),
             const SizedBox(height: 24),
             TextFormField(
               controller: state._agentCodeController,
               decoration: InputDecoration(
-                labelText: AppLocalizations.of(
+                labelText: RegistrationLocalizer.tr(
                   context,
-                )!.agentReferenceCodeOptional,
+                  ml: 'ഏജന്റ് റെഫറൻസ് കോഡ് (ഐച്ഛികം)',
+                  en: 'Agent Reference Code (Optional)',
+                ),
                 border: const OutlineInputBorder(),
                 prefixIcon: const Icon(Icons.badge),
               ),
@@ -200,11 +204,15 @@ class Step9Final extends StatelessWidget {
             const SizedBox(height: 32),
 
             // --- LEGAL DECLARATION CHECKLIST ---
-            const Align(
+            Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                'Legal Declaration Checklist / സത്യവാങ്മൂലം',
-                style: TextStyle(
+                RegistrationLocalizer.tr(
+                  context,
+                  ml: 'സത്യവാങ്മൂലം',
+                  en: 'Legal Declaration Checklist',
+                ),
+                style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
                   color: Color(0xFF0F172A),
@@ -221,7 +229,7 @@ class Step9Final extends StatelessWidget {
               enText:
                   '1. I certify that all details provided (Age, Education, Occupation, Marital Status) are 100% accurate and true.',
               mlText:
-                  '(ഈ പ്രൊഫൈലിൽ ഞാൻ നൽകിയിരിക്കുന്ന എല്ലാ വിവരങ്ങളും 100% സത്യസന്ധവും കൃത്യവുമാണെന്ന് ഞാൻ സാക്ഷ്യപ്പെടുത്തുന്നു.)',
+                  '1. ഈ പ്രൊഫൈലിൽ ഞാൻ നൽകിയിരിക്കുന്ന എല്ലാ വിവരങ്ങളും (വയസ്സ്, വിദ്യാഭ്യാസം, ജോലി, വിവാഹ നില) 100% സത്യസന്ധവും കൃത്യവുമാണെന്ന് ഞാൻ സാക്ഷ്യപ്പെടുത്തുന്നു.',
             ),
             _buildLegalCheckbox(
               context,
@@ -232,7 +240,7 @@ class Step9Final extends StatelessWidget {
               enText:
                   '2. I agree that verifying the background of profiles found through this app is my sole responsibility.',
               mlText:
-                  '(ഈ ആപ്പ് വഴി കണ്ടെത്തുന്ന ആലോചനകളുടെ പശ്ചാത്തലം നേരിട്ട് അന്വേഷിച്ച് ബോധ്യപ്പെടേണ്ടത് എന്റെ മാത്രം ഉത്തരവാദിത്തമാണെന്ന് ഞാൻ സമ്മതിക്കുന്നു.)',
+                  '2. ഈ ആപ്പ് വഴി കണ്ടെത്തുന്ന ആലോചനകളുടെ പശ്ചാത്തലം നേരിട്ട് അന്വേഷിച്ച് ബോധ്യപ്പെടേണ്ടത് എന്റെ മാത്രം ഉത്തരവാദിത്തമാണെന്ന് ഞാൻ സമ്മതിക്കുന്നു.',
             ),
             _buildLegalCheckbox(
               context,
@@ -243,7 +251,7 @@ class Step9Final extends StatelessWidget {
               enText:
                   '3. I promise not to misuse or misappropriate any data or phone numbers of other members.',
               mlText:
-                  '(മറ്റ് അംഗങ്ങളുടെ വിവരങ്ങളോ ഫോൺ നമ്പറോ ഞാൻ ദുരുപയോഗം ചെയ്യുകയോ ദുരുദ്ദേശത്തോടെ ഉപയോഗിക്കുകയോ ഇല്ല എന്ന് ഉറപ്പുനൽകുന്നു.)',
+                  '3. മറ്റ് അംഗങ്ങളുടെ വിവരങ്ങളോ ഫോൺ നമ്പറോ ഞാൻ ദുരുപയോഗം ചെയ്യുകയോ ദുരുദ്ദേശത്തോടെ ഉപയോഗിക്കുകയോ ഇല്ല എന്ന് ഉറപ്പുനൽകുന്നു.',
             ),
             _buildLegalCheckbox(
               context,
@@ -254,7 +262,7 @@ class Step9Final extends StatelessWidget {
               enText:
                   '4. I explicitly accept and bind myself to the full Terms & Conditions and Privacy Policy of Kurichiyar Matrimony.',
               mlText:
-                  '(കുറിച്ചിയർ മാട്രിമോണിയുടെ ഔദ്യോഗിക നിയമ വ്യവസ്ഥകളും സ്വകാര്യതാ നയങ്ങളും ഞാൻ പൂർണ്ണമായി വായിച്ചു മനസ്സിലാക്കി അംഗീകരിക്കുന്നു.)',
+                  '4. കുറിച്ചിയർ മാട്രിമോണിയുടെ ഔദ്യോഗിക നിയമ വ്യവസ്ഥകളും സ്വകാര്യതാ നയങ്ങളും ഞാൻ പൂർണ്ണമായി വായിച്ചു മനസ്സിലാക്കി അംഗീകരിക്കുന്നു.',
             ),
 
             const SizedBox(height: 32),
@@ -524,6 +532,9 @@ Widget _buildLegalCheckbox(
   required String enText,
   required String mlText,
 }) {
+  final isMl = Localizations.localeOf(context).languageCode.toLowerCase() == 'ml';
+  final displayText = isMl ? mlText : enText;
+
   return Padding(
     padding: const EdgeInsets.only(bottom: 12.0),
     child: Row(
@@ -537,28 +548,14 @@ Widget _buildLegalCheckbox(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
         ),
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                enText,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                mlText,
-                style: const TextStyle(
-                  color: Color(0xFF475569),
-                  fontSize: 12,
-                  fontStyle: FontStyle.italic,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
+          child: Text(
+            displayText,
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+              color: Color(0xFF0F172A),
+              height: 1.4,
+            ),
           ),
         ),
       ],

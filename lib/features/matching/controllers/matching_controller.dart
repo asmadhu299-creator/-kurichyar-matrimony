@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/models/models.dart';
 import '../../../core/utils/mock_data.dart';
 import '../../../core/services/matching_service.dart';
 import '../../../core/services/local_cache_service.dart';
+import '../../../core/services/profile_email_lookup_helper.dart';
 import '../../subscriptions/subscription_service.dart';
 import '../../clan_feed/tharavadu_list.dart';
 
@@ -135,6 +137,55 @@ class MatchingController extends ChangeNotifier {
     // Await profile refresh first so we have the logged in user's profile and lineage data
     await refreshStatusAndProfile();
     await refreshMatches();
+    _subscribeToRealtimeMatches();
+  }
+
+  void _subscribeToRealtimeMatches() {
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        _firestoreMatchesSub?.cancel();
+        _firestoreMatchesSub = FirebaseFirestore.instance
+            .collection('kurichiyar_profiles')
+            .limit(100)
+            .snapshots()
+            .listen((snapshot) {
+          for (final change in snapshot.docChanges) {
+            final docId = change.doc.id;
+            final docData = change.doc.data();
+            final cleanEmail = docData != null
+                ? ProfileEmailLookupHelper.normalizeEmail(docData['email']?.toString())
+                : '';
+
+            if (change.type == DocumentChangeType.removed ||
+                (docData != null && (ProfileEmailLookupHelper.isDeletedMap(docData) || docData['approval_status'] == 'deleted' || docData['status'] == 'deleted'))) {
+              _allMatches.removeWhere((p) => p.id == docId || (cleanEmail.isNotEmpty && p.email == cleanEmail));
+              MockData().removeProfile(docId);
+              LocalCacheService.instance.markProfileDeleted(docId);
+              if (cleanEmail.isNotEmpty) {
+                LocalCacheService.instance.markProfileDeleted(cleanEmail);
+              }
+            } else if (docData != null) {
+              final candProfile = UserProfile.fromMap(docData);
+              if (isApprovedStatus(docData) || isApprovedStatus(candProfile)) {
+                final idx = _allMatches.indexWhere((p) => p.id == docId || (cleanEmail.isNotEmpty && p.email == cleanEmail));
+                if (idx != -1) {
+                  _allMatches[idx] = candProfile;
+                } else {
+                  _allMatches.add(candProfile);
+                }
+                MockData().syncProfileData(candProfile);
+              } else {
+                _allMatches.removeWhere((p) => p.id == docId || (cleanEmail.isNotEmpty && p.email == cleanEmail));
+                MockData().removeProfile(docId);
+              }
+            }
+          }
+          notifyListeners();
+        });
+      }
+    } catch (e) {
+      debugPrint('Realtime matches listener notice: $e');
+    }
   }
 
   void setGoldTrustOnly(bool value) {

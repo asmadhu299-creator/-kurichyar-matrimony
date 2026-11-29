@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:googleapis_auth/auth_io.dart';
+import 'fcm_edge_dispatcher.dart';
 
-/// Helper function to load service account JSON safely
 Future<String?> _loadServiceAccountJson() async {
   final candidatePaths = [
     'assets/service-account.json',
@@ -23,15 +23,12 @@ Future<String?> _loadServiceAccountJson() async {
           return trimmed;
         }
       }
-    } catch (_) {
-      // Continue to next candidate or fallback
-    }
+    } catch (_) {}
   }
   return null;
 }
 
-/// Sends a push notification directly via the FCM HTTP v1 endpoint.
-/// Returns a map containing successCount, failureCount, and staleTokens.
+/// Sends push notification via FCM HTTP v1 or Supabase Edge Function fallback.
 Future<Map<String, dynamic>> sendFcmViaHttp(
   List<String> tokens,
   String title,
@@ -42,65 +39,47 @@ Future<Map<String, dynamic>> sendFcmViaHttp(
     return {'successCount': 0, 'failureCount': 0, 'staleTokens': <String>[]};
   }
 
-  // Direct client FCM HTTP v1 using service-account.json
-  try {
+  final serviceAccountJson = await _loadServiceAccountJson();
+  if (serviceAccountJson == null) {
     debugPrint(
-      'FCM_HTTP_V1: Attempting to load service-account.json from assets...',
+      'FCM_HTTP_V1: service-account.json not present in assets. Using Supabase send-fcm Edge Function backend...',
     );
-    final serviceAccountJson = await _loadServiceAccountJson();
-    if (serviceAccountJson == null) {
-      debugPrint(
-        'FCM_HTTP_V1: service-account.json is not present in client assets (recommended for security). '
-        'FCM notifications should be dispatched via backend or FCM console.',
-      );
-      return {
-        'successCount': 0,
-        'failureCount': tokens.length,
-        'staleTokens': <String>[],
-      };
-    }
-    debugPrint('FCM_HTTP_V1: Successfully loaded service-account.json');
+    return await FcmEdgeDispatcher.sendMulticastViaEdge(
+      tokens: tokens,
+      title: title,
+      body: body,
+      data: data,
+    );
+  }
 
-    final Map<String, dynamic> serviceAccountData = jsonDecode(
-      serviceAccountJson,
-    );
+  try {
+    final Map<String, dynamic> serviceAccountData = jsonDecode(serviceAccountJson);
     final projectId = serviceAccountData['project_id'];
-
-    final accountCredentials = ServiceAccountCredentials.fromJson(
-      serviceAccountJson,
-    );
+    final accountCredentials = ServiceAccountCredentials.fromJson(serviceAccountJson);
     final scopes = ['https://www.googleapis.com/auth/firebase.messaging'];
-
     final client = await clientViaServiceAccount(accountCredentials, scopes);
-    final url =
-        'https://fcm.googleapis.com/v1/projects/$projectId/messages:send';
+    final url = 'https://fcm.googleapis.com/v1/projects/$projectId/messages:send';
 
     List<String> staleTokens = [];
     int successCount = 0;
     int failureCount = 0;
 
-    // Chunk tokens to avoid overwhelming the device network sockets
     const int chunkSize = 50;
     for (int i = 0; i < tokens.length; i += chunkSize) {
-      final end = (i + chunkSize < tokens.length)
-          ? i + chunkSize
-          : tokens.length;
+      final end = (i + chunkSize < tokens.length) ? i + chunkSize : tokens.length;
       final tokenChunk = tokens.sublist(i, end);
 
-      // Execute requests for this chunk concurrently
       final futures = tokenChunk.map((token) async {
-        final soundVal =
-            data['sound']?.toString() ??
-            data['sound_name']?.toString() ??
-            'default';
-        final channelId =
-            data['channel_id']?.toString() ??
-            (soundVal.contains('match')
-                ? 'match_alert_channel'
-                : 'matrimony_alerts_channel');
+        final soundVal = data['sound']?.toString() ?? data['sound_name']?.toString() ?? 'default';
+        final cleanSound = soundVal.replaceAll('.mp3', '').replaceAll('.wav', '').trim();
+        final channelId = data['channel_id']?.toString() ??
+            (cleanSound.contains('match') || data['type'] == 'new_match'
+                ? 'kurichiyar_matches_channel_v2'
+                : (data['type'] == 'chat' || data['type'] == 'new_message'
+                    ? 'kurichiyar_chat_channel_v2'
+                    : 'high_importance_channel_v2'));
         final iconVal = data['icon']?.toString() ?? 'ic_launcher';
-        final imageUrl =
-            data['image_url']?.toString() ?? data['image']?.toString();
+        final imageUrl = data['image_url']?.toString() ?? data['image']?.toString();
 
         final payload = {
           'message': {
@@ -116,9 +95,9 @@ Future<Map<String, dynamic>> sendFcmViaHttp(
               'notification': {
                 'title': title,
                 'body': body,
-                'sound': soundVal,
+                'sound': cleanSound.isEmpty ? 'default' : cleanSound,
                 'channel_id': channelId,
-                'default_sound': soundVal == 'default',
+                'default_sound': cleanSound.isEmpty || cleanSound == 'default',
                 'default_vibrate_timings': true,
                 'notification_priority': 'PRIORITY_MAX',
                 'visibility': 'PUBLIC',
@@ -129,10 +108,11 @@ Future<Map<String, dynamic>> sendFcmViaHttp(
             'apns': {
               'payload': {
                 'aps': {
-                  'sound':
-                      soundVal.endsWith('.mp3') || soundVal.endsWith('.wav')
-                          ? soundVal
-                          : '$soundVal.mp3',
+                  'sound': cleanSound.isEmpty
+                      ? 'default'
+                      : (cleanSound.endsWith('.mp3') || cleanSound.endsWith('.wav')
+                          ? cleanSound
+                          : '$cleanSound.mp3'),
                   'content-available': 1,
                   'alert': {'title': title, 'body': body},
                 },
@@ -149,24 +129,14 @@ Future<Map<String, dynamic>> sendFcmViaHttp(
           );
 
           if (response.statusCode != 200) {
-            debugPrint(
-              'FCM_HTTP_V1_ERROR for token $token: STATUS ${response.statusCode} | BODY: ${response.body}',
-            );
-            // If the token is unregistered or invalid, mark it as stale
-            if (response.statusCode == 404 ||
-                response.statusCode == 400 ||
-                response.statusCode == 403) {
+            if (response.statusCode == 404 || response.statusCode == 400 || response.statusCode == 403) {
               return {'status': 'stale', 'token': token};
             }
             return {'status': 'error', 'token': token};
           } else {
-            debugPrint(
-              'FCM_HTTP_V1_SUCCESS for token $token: STATUS ${response.statusCode}',
-            );
             return {'status': 'success', 'token': token};
           }
         } catch (e) {
-          debugPrint('FCM_HTTP_V1_REQ_EXCEPTION for token $token: $e');
           return {'status': 'error', 'token': token};
         }
       });
@@ -177,59 +147,48 @@ Future<Map<String, dynamic>> sendFcmViaHttp(
           successCount++;
         } else {
           failureCount++;
-          if (res['status'] == 'stale') {
-            staleTokens.add(res['token'] as String);
-          }
+          if (res['status'] == 'stale') staleTokens.add(res['token'] as String);
         }
       }
     }
 
     client.close();
-    return {
-      'successCount': successCount,
-      'failureCount': failureCount,
-      'staleTokens': staleTokens,
-    };
+    return {'successCount': successCount, 'failureCount': failureCount, 'staleTokens': staleTokens};
   } catch (e) {
-    debugPrint('FCM_HTTP_V1_EXCEPTION: $e');
-    throw Exception('FCM Broadcast Error: $e');
+    debugPrint('FCM_HTTP_V1_EXCEPTION: $e. Falling back to Supabase send-fcm Edge Function...');
+    return await FcmEdgeDispatcher.sendMulticastViaEdge(
+      tokens: tokens,
+      title: title,
+      body: body,
+      data: data,
+    );
   }
 }
 
-/// Sends a push notification to a topic via the FCM HTTP v1 endpoint.
+/// Sends push notification to a topic via FCM HTTP v1 or Supabase Edge Function fallback.
 Future<String?> sendFcmTopicViaHttp(
   String topic,
   String title,
   String body,
   Map<String, dynamic> data,
 ) async {
+  final serviceAccountJson = await _loadServiceAccountJson();
+  if (serviceAccountJson == null) {
+    return await FcmEdgeDispatcher.sendTopicViaEdge(
+      topic: topic,
+      title: title,
+      body: body,
+      data: data,
+    );
+  }
+
   try {
-    debugPrint('FCM_HTTP_V1_TOPIC: Attempting to send to topic $topic...');
-    final serviceAccountJson = await _loadServiceAccountJson();
-    if (serviceAccountJson == null) {
-      debugPrint(
-        'FCM_HTTP_V1_TOPIC: service-account.json is not present in client assets. Notifications should be dispatched via backend.',
-      );
-      return 'Service account not configured in client';
-    }
-
-    final Map<String, dynamic> serviceAccountData = jsonDecode(
-      serviceAccountJson,
-    );
+    final Map<String, dynamic> serviceAccountData = jsonDecode(serviceAccountJson);
     final projectId = serviceAccountData['project_id'];
-    final clientEmail = serviceAccountData['client_email'];
-
-    debugPrint('ACTUAL_SERVICE_ACCOUNT_EMAIL: $clientEmail');
-    debugPrint('ACTUAL_SERVICE_ACCOUNT_PROJECT_ID: $projectId');
-
-    final accountCredentials = ServiceAccountCredentials.fromJson(
-      serviceAccountJson,
-    );
+    final accountCredentials = ServiceAccountCredentials.fromJson(serviceAccountJson);
     final scopes = ['https://www.googleapis.com/auth/firebase.messaging'];
-
     final client = await clientViaServiceAccount(accountCredentials, scopes);
-    final url =
-        'https://fcm.googleapis.com/v1/projects/$projectId/messages:send';
+    final url = 'https://fcm.googleapis.com/v1/projects/$projectId/messages:send';
 
     final payload = {
       'message': {
@@ -238,7 +197,7 @@ Future<String?> sendFcmTopicViaHttp(
         'android': {
           'priority': 'HIGH',
           'notification': {
-            'channel_id': 'clan_high_importance_channel',
+            'channel_id': 'clan_high_importance_channel_v2',
             'sound': 'default',
             'default_sound': true,
             'default_vibrate_timings': true,
@@ -257,20 +216,16 @@ Future<String?> sendFcmTopicViaHttp(
     );
 
     client.close();
-
     if (response.statusCode != 200) {
-      debugPrint('TOPIC_FCM_STATUS: ${response.statusCode}');
-      debugPrint('TOPIC_FCM_BODY: ${response.body}');
-      debugPrint(
-        'FCM_HTTP_V1_TOPIC_ERROR: STATUS ${response.statusCode} | BODY: ${response.body}',
-      );
       return 'HTTP ${response.statusCode}: ${response.body}';
-    } else {
-      debugPrint('FCM_HTTP_V1_TOPIC_SUCCESS: Sent to $topic');
-      return null;
     }
+    return null;
   } catch (e) {
-    debugPrint('FCM_HTTP_V1_TOPIC_EXCEPTION: $e');
-    return 'Exception: $e';
+    return await FcmEdgeDispatcher.sendTopicViaEdge(
+      topic: topic,
+      title: title,
+      body: body,
+      data: data,
+    );
   }
 }

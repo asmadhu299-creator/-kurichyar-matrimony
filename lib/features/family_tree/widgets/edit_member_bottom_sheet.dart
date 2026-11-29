@@ -543,43 +543,52 @@ void showEditMemberBottomSheet(
                         const Divider(height: 1),
                         const SizedBox(height: 8),
                         // ⚠️ അഡ്മിൻ അപ്രൂവൽ സംബന്ധിച്ച നോട്ടിസും അപേക്ഷിക്കാനുള്ള ബട്ടണും
-                        Row(
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(Icons.info_outline_rounded, size: 14, color: Colors.orange),
-                            const SizedBox(width: 6),
-                            const Expanded(
-                              child: Text(
-                                'ഇതിൽ മാറ്റം വരുത്തണമെങ്കിൽ അഡ്മിൻ അപ്രൂവൽ (Admin Approval) ആവശ്യമാണ്.',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.black54,
-                                  fontStyle: FontStyle.italic,
-                                ),
-                              ),
-                            ),
-                            TextButton(
-                              style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              onPressed: () {
-                                showDialog(
-                                  context: ctx,
-                                  builder: (dlgCtx) => TharavaduApprovalRequestDialog(
-                                    currentTharavadu: tharavaduCtrl.text.trim(),
-                                    userId: userId,
-                                    memberName: nameCtrl.text.trim(),
+                            const Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Icon(Icons.info_outline_rounded, size: 14, color: Colors.orange),
+                                SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'ഇതിൽ മാറ്റം വരുത്തണമെങ്കിൽ അഡ്മിൻ അപ്രൂവൽ (Admin Approval) ആവശ്യമാണ്.',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.black54,
+                                      fontStyle: FontStyle.italic,
+                                      height: 1.3,
+                                    ),
                                   ),
-                                );
-                              },
-                              child: const Text(
-                                'അഡ്മിൻ അപ്പ്രൂവലിനായി അപേക്ഷിക്കുക',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF0F1E36),
-                                  decoration: TextDecoration.underline,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: InkWell(
+                                onTap: () {
+                                  showDialog(
+                                    context: ctx,
+                                    builder: (dlgCtx) => TharavaduApprovalRequestDialog(
+                                      currentTharavadu: tharavaduCtrl.text.trim(),
+                                      userId: userId,
+                                      memberName: nameCtrl.text.trim(),
+                                    ),
+                                  );
+                                },
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 2, horizontal: 4),
+                                  child: Text(
+                                    'അഡ്മിൻ അപ്പ്രൂവലിനായി അപേക്ഷിക്കുക',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF0F1E36),
+                                      decoration: TextDecoration.underline,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -705,34 +714,45 @@ void showEditMemberBottomSheet(
                                 const Divider(height: 1),
                                 const SizedBox(height: 8),
                                 // ⚠️ അഡ്മിൻ അപ്രൂവൽ സംബന്ധിച്ച നോട്ടിസും അപേക്ഷിക്കാനുള്ള ബട്ടണും
-                                Row(
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Icon(Icons.info_outline_rounded, size: 14, color: Colors.orange),
-                                    const SizedBox(width: 6),
-                                    const Expanded(
-                                      child: Text(
-                                        'ഇതിൽ മാറ്റം വരുത്തണമെങ്കിൽ അഡ്മിൻ അപ്രൂവൽ (Admin Approval) ആവശ്യമാണ്.',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: Colors.black54,
-                                          fontStyle: FontStyle.italic,
+                                    const Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(Icons.info_outline_rounded, size: 14, color: Colors.orange),
+                                        SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            'ഇതിൽ മാറ്റം വരുത്തണമെങ്കിൽ അഡ്മിൻ അപ്രൂവൽ (Admin Approval) ആവശ്യമാണ്.',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: Colors.black54,
+                                              fontStyle: FontStyle.italic,
+                                              height: 1.3,
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ),
-                                    TextButton(
-                                      style: TextButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                        backgroundColor: const Color(0xFF0F1E36).withValues(alpha: 0.06),
-                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-                                      ),
-                                      onPressed: triggerGenderChangeDialog,
-                                      child: const Text(
-                                        'അപേക്ഷിക്കുക',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF0F1E36),
-                                          decoration: TextDecoration.underline,
+                                    const SizedBox(height: 4),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: TextButton(
+                                        style: TextButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                          backgroundColor: const Color(0xFF0F1E36).withValues(alpha: 0.06),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                                        ),
+                                        onPressed: triggerGenderChangeDialog,
+                                        child: const Text(
+                                          'അപേക്ഷിക്കുക',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFF0F1E36),
+                                            decoration: TextDecoration.underline,
+                                          ),
                                         ),
                                       ),
                                     ),

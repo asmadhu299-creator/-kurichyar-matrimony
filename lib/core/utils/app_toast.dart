@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../main.dart' show appNavigatorKey;
+import '../widgets/kurichiyar_matrimony_app.dart';
 import 'haptic_helper.dart';
 
 enum ToastType { success, error, warning, info }

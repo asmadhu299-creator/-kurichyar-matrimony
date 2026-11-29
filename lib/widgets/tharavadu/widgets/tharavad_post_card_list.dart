@@ -10,6 +10,7 @@ import '../../../core/widgets/fullscreen_image_viewer.dart';
 import '../../../core/utils/mock_data.dart';
 import '../../../core/kurichiyar_logic_engine.dart';
 import '../../../core/services/compatibility_filter_service.dart';
+import '../../../core/services/matching_service.dart';
 import '../../../core/services/tharavadu_likes_sync_service.dart';
 import '../../../core/services/notification_manager.dart';
 import '../../../core/services/tharavadu_presence_service.dart';
@@ -1534,15 +1535,39 @@ class _TharavadPostCardListState extends State<TharavadPostCardList> {
 
             final rawProfiles = profilesSnapshot.data ?? [];
             final String activeClan = widget.clan.name.trim().toLowerCase();
+            final String activeClanMl = widget.clan.nameMl.trim().toLowerCase();
             final String currentUserId = _getCurrentUserId();
 
             final eligibleMatches = rawProfiles.where((profile) {
               final pId = profile['id'] ?? '';
-              final pMotherClan = (profile['mother_tharavadu'] ?? '')
+              final pMotherClan = (profile['mother_tharavadu'] ?? profile['mother_clan'] ?? profile['primary_tharavadu'] ?? '')
                   .toString()
                   .trim()
                   .toLowerCase();
-              return pId != currentUserId && !pMotherClan.contains(activeClan);
+              final pFatherClan = (profile['father_tharavadu'] ?? profile['father_clan'] ?? '')
+                  .toString()
+                  .trim()
+                  .toLowerCase();
+              final pMotherClanId = (profile['mother_clan_id'] as num?)?.toInt() ?? 0;
+              final pFatherClanId = (profile['father_clan_id'] as num?)?.toInt() ?? 0;
+
+              // Rule 1: DO NOT show a member inside their own Tharavadu group!
+              if (pMotherClanId == widget.clan.id ||
+                  pFatherClanId == widget.clan.id ||
+                  pMotherClan == activeClan ||
+                  pMotherClan == activeClanMl ||
+                  pFatherClan == activeClan ||
+                  pFatherClan == activeClanMl) {
+                return false;
+              }
+
+              // Rule 2: Check clan-moiety marriage compatibility!
+              final candProfile = UserProfile.fromMap(profile);
+              final me = widget.currentUser ?? MockData().currentUser;
+              if (me != null) {
+                return MatchingService.isMatchEligible(me, candProfile);
+              }
+              return true;
             }).toList();
 
             final List<Map<String, dynamic>> cardMessages = [];
@@ -1685,13 +1710,18 @@ class _TharavadPostCardListState extends State<TharavadPostCardList> {
                                   );
                                 },
                                 icon: const Icon(Icons.how_to_vote, size: 14, color: Color(0xFF000080)),
-                                label: const Text(
-                                  'തറവാട് അഡ്മിൻ തെരഞ്ഞെടുപ്പ് ആരംഭിക്കുക (Start Election)',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Color(0xFF000080),
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                label: Builder(
+                                  builder: (ctx) {
+                                    final isMl = Localizations.localeOf(ctx).languageCode.toLowerCase() == 'ml';
+                                    return Text(
+                                      isMl ? 'തറവാട് അഡ്മിൻ തെരഞ്ഞെടുപ്പ് ആരംഭിക്കുക' : 'Start Election',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: Color(0xFF000080),
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    );
+                                  },
                                 ),
                               ),
                             );

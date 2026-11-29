@@ -339,7 +339,7 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
           // Directly enter Agent Dashboard (Bypass pending screen)
           Navigator.pushNamedAndRemoveUntil(
             context,
-            '/agent_dashboard',
+            '/home',
             (route) => false,
           );
         }
@@ -1369,7 +1369,7 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
             onPressed: () => setState(() => _selectedTab = 1),
             icon: const Icon(Icons.login_rounded, size: 16, color: RegistrationTheme.primaryNavy),
             label: const Text(
-              'ഇതിനകം ഏജന്റായി രജിസ്റ്റർ ചെയ്തവരാണോ? ലോഗിൻ ചെയ്യുക (Login)',
+              'ഇതിനകം ഏജന്റായി രജിസ്റ്റർ ചെയ്തവരാണോ? ലോഗിൻ ചെയ്യുക',
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 13,

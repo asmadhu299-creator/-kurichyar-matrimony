@@ -5,6 +5,7 @@ import 'package:camera/camera.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../core/services/profile_email_lookup_helper.dart';
 import '../../core/utils/flexible_profile_helper.dart';
 
 /// Fully Automated Video Verification Screen with 3-2-1 Countdown,
@@ -48,7 +49,7 @@ class _AutoVideoVerificationScreenState
   Timer? _recordingTimer;
 
   bool _isUploading = false;
-  String _statusMessage = 'ക്യാമറ റെഡിയാകുന്നു... (Initializing Camera...)';
+  String _statusMessage = 'ക്യാമറ ആരംഭിക്കുന്നു...';
 
   @override
   void initState() {
@@ -70,8 +71,9 @@ class _AutoVideoVerificationScreenState
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final cameraController = _cameraController;
-    if (cameraController == null || !cameraController.value.isInitialized)
-  { return; }
+    if (cameraController == null || !cameraController.value.isInitialized) {
+      return;
+    }
 
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
@@ -96,14 +98,23 @@ class _AutoVideoVerificationScreenState
 
     try {
       // Request Camera and Microphone permissions
-      await Permission.camera.request();
-      await Permission.microphone.request();
+      final cameraStatus = await Permission.camera.request();
+      final micStatus = await Permission.microphone.request();
+
+      if (!cameraStatus.isGranted || !micStatus.isGranted) {
+        if (mounted) {
+          setState(() {
+            _statusMessage = 'ക്യാമറ അനുമതി ലഭ്യമല്ല. ക്രമീകരണങ്ങളിൽ ക്യാമറ അനുമതി നൽകുക.';
+          });
+        }
+        return;
+      }
 
       final cameras = await availableCameras();
       if (cameras.isEmpty) {
         if (mounted) {
           setState(() {
-            _statusMessage = 'ക്യാമറ ലഭ്യമല്ല (No Camera Available)';
+            _statusMessage = 'ക്യാമറ ലഭ്യമല്ല';
           });
         }
         return;
@@ -170,8 +181,9 @@ class _AutoVideoVerificationScreenState
 
   /// 3. Begin 5-Second Video Recording
   Future<void> _beginRecording() async {
-    if (_cameraController == null || !_cameraController!.value.isInitialized)
-  { return; }
+    if (_cameraController == null || !_cameraController!.value.isInitialized) {
+      return;
+    }
 
     try {
       await _cameraController!.startVideoRecording();
@@ -180,8 +192,7 @@ class _AutoVideoVerificationScreenState
         _isRecording = true;
         _recordingRemainingSeconds = 5;
         _recordingProgress = 0.0;
-        _statusMessage =
-            'തല പതുക്കെ ഇരുവശങ്ങളിലേക്കും തിരിക്കുക...\n(Blink & turn head slowly...)';
+        _statusMessage = 'തല പതുക്കെ ഇരുവശങ്ങളിലേക്കും തിരിക്കുക...';
       });
 
       const int totalSteps = 50; // 5 seconds * 10 steps per sec
@@ -219,8 +230,9 @@ class _AutoVideoVerificationScreenState
 
   /// 4. Auto-Stop Recording and Upload to Cloud Storage & Profile Table
   Future<void> _stopAndUploadRecording() async {
-    if (_cameraController == null || !_cameraController!.value.isRecordingVideo)
-  { return; }
+    if (_cameraController == null || !_cameraController!.value.isRecordingVideo) {
+      return;
+    }
 
     try {
       final XFile videoFile = await _cameraController!.stopVideoRecording();
@@ -228,51 +240,43 @@ class _AutoVideoVerificationScreenState
       setState(() {
         _isRecording = false;
         _isUploading = true;
-        _statusMessage =
-            'വെരിഫിക്കേഷൻ വീഡിയോ സമർപ്പിക്കുന്നു...\n(Uploading Verification Video...)';
+        _statusMessage = 'വെരിഫിക്കേഷൻ വീഡിയോ സമർപ്പിക്കുന്നു...';
       });
 
-      final userId = widget.userId.isNotEmpty
-          ? widget.userId
-          : (FirebaseAuth.instance.currentUser?.uid ?? 'guest');
+      final fbUser = FirebaseAuth.instance.currentUser;
+      final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(fbUser?.email);
+      final userId = fbUser?.uid ??
+          (widget.userId.isNotEmpty ? widget.userId : (cleanEmail.isNotEmpty ? cleanEmail : 'guest'));
+
       final videoUrl = await uploadLivenessVideo(videoFile.path, userId) ?? '';
 
-      // Update User Profile status with flexible schema fallback
-      try {
-        await updateFlexibleProfile(
-          table: 'kurichiyar_profiles',
-          userId: userId,
-          payload: {
-            'verification_video_url': videoUrl,
-            'verification_status': 'pending_review',
-          },
-        );
-      } catch (dbErr) {
-        debugPrint('[AUTO_VIDEO] DB update notice: $dbErr');
+      final fsPayload = {
+        'video_kyc_status': 'submitted',
+        'video_kyc_required': false,
+        'video_kyc_url': videoUrl,
+        'verification_video_url': videoUrl,
+        'verification_status': 'pending_review',
+        'video_kyc_submitted_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+      };
+
+      // Sync across all profile tables
+      final collections = [
+        'kurichiyar_profiles',
+        'users',
+        'profiles',
+        'admin_approval_requests',
+      ];
+      for (final col in collections) {
+        try {
+          await updateFlexibleProfile(
+            table: col,
+            userId: userId,
+            payload: fsPayload,
+          );
+        } catch (_) {}
       }
 
-      // Update Firestore documents across users and kurichiyar_profiles
-      try {
-        final fsPayload = {
-          'video_kyc_status': 'submitted',
-          'video_kyc_required': false,
-          'video_kyc_url': videoUrl,
-          'video_kyc_submitted_at': FieldValue.serverTimestamp(),
-          'force_screen_override': FieldValue.delete(),
-        };
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(userId)
-            .set(fsPayload, SetOptions(merge: true));
-        await FirebaseFirestore.instance
-            .collection('kurichiyar_profiles')
-            .doc(userId)
-            .set(fsPayload, SetOptions(merge: true));
-      } catch (fsErr) {
-        debugPrint('[AUTO_VIDEO] Firestore update notice: ');
-      }
-
-      // Cleanup memory & navigate back with success feedback
       await _cameraController?.dispose();
 
       if (mounted) {
@@ -310,7 +314,7 @@ class _AutoVideoVerificationScreenState
       if (mounted) {
         setState(() {
           _isUploading = false;
-        _statusMessage = 'വീഡിയോ റെക്കോർഡിംഗ് ആരംഭിക്കാൻ പോകുന്നു...';
+          _statusMessage = 'വീഡിയോ സമർപ്പിക്കുന്നതിൽ തടസ്സം നേരിട്ടു: $e';
         });
       }
     }
@@ -330,164 +334,175 @@ class _AutoVideoVerificationScreenState
         body: SafeArea(
           child: Stack(
             children: [
-              // Main Layout
-              Column(
-                children: [
-                  // Top Header Navigation Bar
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16.0,
-                      vertical: 12.0,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        IconButton(
-                          icon: const Icon(
-                            Icons.arrow_back_ios_new,
-                            color: Colors.white,
-                          ),
-                          onPressed: () {
-                            if (!_isUploading && !_isRecording && mounted) {
-                              _cameraController?.dispose();
-                              if (Navigator.of(context).canPop()) {
-                                Navigator.of(context).pop();
-                              } else {
-                                Navigator.of(
-                                  context,
-                                ).pushReplacementNamed('/home');
-                              }
-                            }
-                          },
+              SingleChildScrollView(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16.0),
+                  child: Column(
+                    children: [
+                      // Top Header Navigation Bar
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            IconButton(
+                              icon: const Icon(
+                                Icons.arrow_back_ios_new,
+                                color: Colors.white,
+                              ),
+                              onPressed: () {
+                                if (!_isUploading && !_isRecording && mounted) {
+                                  _cameraController?.dispose();
+                                  if (Navigator.of(context).canPop()) {
+                                    Navigator.of(context).pop();
+                                  } else {
+                                    Navigator.of(context).pushReplacementNamed('/home');
+                                  }
+                                }
+                              },
+                            ),
+                            const Text(
+                              'വീഡിയോ സ്ഥിരീകരണം',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(width: 48),
+                          ],
                         ),
-                        const Text(
-                          'വീഡിയോ സ്ഥിരീകരണം',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(width: 48), // Balance close icon space
-                      ],
-                    ),
-                  ),
+                      ),
 
-                  const Spacer(),
+                      const SizedBox(height: 24),
 
-                  // Circular Camera Frame Preview with Animated Border
-                  Center(
-                    child: Container(
-                      width: 290,
-                      height: 290,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: _isRecording
-                              ? Colors.redAccent
-                              : (_isCountingDown
-                                    ? Colors.amberAccent
-                                    : Colors.greenAccent),
-                          width: 4,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color:
-                                (_isRecording
+                      // Circular Camera Frame Preview
+                      Center(
+                        child: Container(
+                          width: 280,
+                          height: 280,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: _isRecording
+                                  ? Colors.redAccent
+                                  : (_isCountingDown
+                                        ? Colors.amberAccent
+                                        : Colors.greenAccent),
+                              width: 4,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: (_isRecording
                                         ? Colors.redAccent
                                         : Colors.amberAccent)
                                     .withValues(alpha: 0.3),
-                            blurRadius: 20,
-                            spreadRadius: 4,
-                          ),
-                        ],
-                      ),
-                      child: ClipOval(
-                        child: _isCameraInitialized && _cameraController != null
-                            ? CameraPreview(_cameraController!)
-                            : const Center(
-                                child: CircularProgressIndicator(
-                                  color: Colors.amberAccent,
-                                ),
+                                blurRadius: 20,
+                                spreadRadius: 4,
                               ),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  // Dynamic Instructions / Status Box
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white12),
-                      ),
-                      child: Text(
-                        _statusMessage,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: _isRecording
-                              ? Colors.amberAccent
-                              : Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          height: 1.4,
+                            ],
+                          ),
+                          child: ClipOval(
+                            child: _isCameraInitialized && _cameraController != null
+                                ? CameraPreview(_cameraController!)
+                                : const Center(
+                                    child: CircularProgressIndicator(
+                                      color: Colors.amberAccent,
+                                    ),
+                                  ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
 
-                  const SizedBox(height: 20),
+                      const SizedBox(height: 24),
 
-                  // Linear Progress Bar During 5s Recording
-                  if (_isRecording)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 40.0),
-                      child: Column(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: LinearProgressIndicator(
-                              value: _recordingProgress,
-                              minHeight: 8,
-                              backgroundColor: Colors.white24,
-                              valueColor: const AlwaysStoppedAnimation<Color>(
-                                Colors.redAccent,
-                              ),
+                      // Dynamic Instructions Box
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.white12),
+                          ),
+                          child: Text(
+                            _statusMessage,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: _isRecording
+                                  ? Colors.amberAccent
+                                  : Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'റെക്കോർഡിംഗ് കഴിയാൻ: ${_recordingRemainingSeconds}s',
-                            style: const TextStyle(
-                              color: Colors.redAccent,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
 
-                  const Spacer(),
-                ],
+                      const SizedBox(height: 20),
+
+                      // Linear Progress Bar During Recording
+                      if (_isRecording)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 40.0),
+                          child: Column(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: LinearProgressIndicator(
+                                  value: _recordingProgress,
+                                  minHeight: 8,
+                                  backgroundColor: Colors.white24,
+                                  valueColor: const AlwaysStoppedAnimation<Color>(
+                                    Colors.redAccent,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'റെക്കോർഡിംഗ് കഴിയാൻ: ${_recordingRemainingSeconds}s',
+                                style: const TextStyle(
+                                  color: Colors.redAccent,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                      if (!_isCameraInitialized && !_isUploading)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16.0),
+                          child: ElevatedButton.icon(
+                            onPressed: _startAutoRecordingSequence,
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('വീണ്ടും ശ്രമിക്കുക'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.amber.shade800,
+                              foregroundColor: Colors.white,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
 
-              // 3-2-1 Countdown Big Overlay
+              // 3-2-1 Countdown Overlay
               if (_isCameraInitialized && _isCountingDown)
                 Positioned.fill(
                   child: Container(
                     color: Colors.black.withValues(alpha: 0.65),
                     child: Center(
                       child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                        mainAxisSize: min,
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Container(
                             padding: const EdgeInsets.all(32),
@@ -553,7 +568,7 @@ class _AutoVideoVerificationScreenState
                           ),
                           SizedBox(height: 6),
                           Text(
-                            'ദയവായി കാത്തിരിക്കുക (Uploading Video...)',
+                            'ദയവായി കാത്തിരിക്കുക...',
                             style: TextStyle(
                               color: Colors.white54,
                               fontSize: 12,

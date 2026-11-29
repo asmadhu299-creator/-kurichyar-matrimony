@@ -1,20 +1,19 @@
 import 'package:flutter/material.dart';
+import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
-import 'review_queue_tab.dart';
-import 'forwarded_profiles_tab.dart';
-import 'agent_qr_scanner_screen.dart';
-import 'agent_fast_registration_screen.dart';
+import '../admin/widgets/admin_feature_toggle_panel.dart';
 import 'agent_clients_tab.dart';
 import 'agent_reference_viewer_tab.dart';
-import 'agent_reward_wallet_page.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import '../../core/config/admin_config.dart';
-import '../admin/widgets/admin_feature_toggle_panel.dart';
+import 'forwarded_profiles_tab.dart';
+import 'review_queue_tab.dart';
+import 'widgets/agent_dashboard_data_helper.dart';
+import 'widgets/agent_dashboard_nav.dart';
+import 'widgets/agent_notice_banner.dart';
+import 'widgets/agent_profile_tab.dart';
 
+/// Admin & authorized verification dashboard shell backed by live Firestore data.
 class AgentDashboardShell extends StatefulWidget {
   const AgentDashboardShell({super.key});
-
   @override
   State<AgentDashboardShell> createState() => _AgentDashboardShellState();
 }
@@ -22,293 +21,134 @@ class AgentDashboardShell extends StatefulWidget {
 class _AgentDashboardShellState extends State<AgentDashboardShell> {
   int _currentIndex = 0;
   String _noticeText = '';
-
   int _totalPoints = 0;
+  bool _isChecking = true;
+  bool _isAuthorized = false;
+  bool _isAdmin = false;
+  UserProfile? _currentUser;
 
   @override
   void initState() {
     super.initState();
-    _fetchNotice();
-    _fetchWalletPoints();
+    _initializeShell();
   }
 
-  Future<void> _fetchWalletPoints() async {
-    try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null) return;
-      final doc = await FirebaseFirestore.instance
-          .collection('agent_rewards')
-          .doc(user.uid)
-          .get();
-      if (doc.exists && mounted) {
-        setState(() => _totalPoints = doc.data()?['total_points'] ?? 0);
-      } else {
-        final q = await FirebaseFirestore.instance
-            .collection('agent_rewards')
-            .where('agent_id', isEqualTo: user.uid)
-            .limit(1)
-            .get();
-        if (q.docs.isNotEmpty && mounted) {
-          setState(() => _totalPoints = q.docs.first.data()['total_points'] ?? 0);
-        }
-      }
-    } catch (_) {}
-  }
+  Future<void> _initializeShell() async {
+    final result = await AgentDashboardDataHelper.verifyAdminOrAgentAccess();
+    final notice = await AgentDashboardDataHelper.fetchActiveNotice();
+    final points = await AgentDashboardDataHelper.fetchWalletPoints();
 
-  Future<void> _fetchNotice() async {
-    try {
-      final query = await FirebaseFirestore.instance
-          .collection('agent_notices')
-          .where('is_active', isEqualTo: true)
-          .orderBy('created_at', descending: true)
-          .limit(1)
-          .get();
-      if (query.docs.isNotEmpty && mounted) {
-        setState(() => _noticeText = query.docs.first.data()['message'] ?? '');
-      }
-    } catch (_) {}
+    if (mounted) {
+      setState(() {
+        _isChecking = false;
+        _isAuthorized = result.isAuthorized;
+        _isAdmin = result.isAdmin;
+        _currentUser = result.user;
+        _noticeText = notice;
+        _totalPoints = points;
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final agent = MockData().currentUser;
-    final bool isAdmin = agent?.isAdmin == true ||
-        agent?.role == 'admin' ||
-        agent?.role == 'super_admin' ||
-        AdminConfig.isSuperAdmin(
-          phone: agent?.guardianPhone ?? agent?.publicDisplayNumber,
-          email: agent?.email,
-        );
-
-    if (agent == null || (!agent.isAgent && !isAdmin)) {
-      return const Scaffold(body: Center(child: Text('Unauthorized')));
+    if (_isChecking) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF8FAFC),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const CircularProgressIndicator(color: Color(0xFF000080)),
+              const SizedBox(height: 16),
+              Text(
+                'അഡ്മിൻ പ്രവേശനം പരിശോധിക്കുന്നു...',
+                style: TextStyle(fontSize: 14, color: const Color(0xFF334155), fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
+    if (!_isAuthorized) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF8FAFC),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.shield_outlined, size: 64, color: Color(0xFF000080)),
+                const SizedBox(height: 16),
+                const Text(
+                  'അഡ്മിൻ അനുമതി ആവശ്യമാണ്',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF000080)),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'ഈ പേജ് കാണാൻ അഡ്മിൻ അല്ലെങ്കിൽ ഏജന്റ് അക്കൗണ്ട് പ്രവേശനം ആവശ്യമാണ്.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Color(0xFF64748B), fontSize: 13.5),
+                ),
+                const SizedBox(height: 24),
+                ElevatedButton.icon(
+                  onPressed: () => Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false),
+                  icon: const Icon(Icons.login_rounded),
+                  label: const Text('ലോഗിൻ ചെയ്യുക'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF000080),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: () => Navigator.pushNamedAndRemoveUntil(context, '/guest', (_) => false),
+                  child: const Text('ഗസ്റ്റ് പേജിലേക്ക് പോകുക'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final user = _currentUser ?? MockData().currentUser;
+    final displayName = (user?.name.isNotEmpty == true && user?.name != 'അംഗം')
+        ? user!.name
+        : (_isAdmin ? 'അഡ്മിൻ' : 'ഏജന്റ്');
+
     final pages = [
-      const ReviewQueueTab(),
-      const ForwardedProfilesTab(),
-      const AgentClientsTab(),
+      ReviewQueueTab(currentUser: user),
+      ForwardedProfilesTab(currentUser: user),
+      AgentClientsTab(currentUser: user),
       const AgentReferenceViewerTab(),
-      _buildAgentProfileTab(agent, isAdmin: isAdmin),
+      AgentProfileTab(agent: user, isAdmin: _isAdmin, totalPoints: _totalPoints, onRefresh: _initializeShell),
     ];
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isAdmin ? 'Admin Dashboard: ${agent.name}' : 'Agent Dashboard: ${agent.name}'),
-        backgroundColor: isAdmin ? const Color(0xFF000080) : Colors.indigo.shade900,
+        title: Text(_isAdmin ? 'അഡ്മിൻ ഡാഷ്‌ബോർഡ്: $displayName' : 'ഏജന്റ് ഡാഷ്‌ബോർഡ്: $displayName'),
+        backgroundColor: _isAdmin ? const Color(0xFF000080) : Colors.indigo.shade900,
         foregroundColor: Colors.white,
         actions: [
-          if (isAdmin)
-            IconButton(
-              icon: const Icon(Icons.tune),
-              tooltip: 'ആപ്പ് ഫീച്ചർ കൺട്രോൾ (Feature Controls)',
-              onPressed: () => AdminFeatureTogglePanel.showAsBottomSheet(context),
-            ),
-          IconButton(
-            icon: const Icon(Icons.people_alt_outlined),
-            tooltip: 'Go to Matrimony App',
-            onPressed: () {
-              Navigator.pushReplacementNamed(context, '/dashboard');
-            },
-          ),
+          if (_isAdmin)
+            IconButton(icon: const Icon(Icons.tune), onPressed: () => AdminFeatureTogglePanel.showAsBottomSheet(context)),
+          IconButton(icon: const Icon(Icons.people_alt_outlined), onPressed: () => Navigator.pushReplacementNamed(context, '/dashboard')),
           IconButton(
             icon: const Icon(Icons.logout),
             onPressed: () async {
               await MockData().logout();
-              if (context.mounted) {
-                Navigator.pushNamedAndRemoveUntil(
-                  context,
-                  '/login',
-                  (route) => false,
-                );
-              }
+              if (context.mounted) Navigator.pushNamedAndRemoveUntil(context, '/login', (_) => false);
             },
           ),
         ],
       ),
-      body: Column(
-        children: [
-          if (_noticeText.isNotEmpty)
-            Container(
-              width: double.infinity,
-              color: Colors.amber.shade200,
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                children: [
-                  const Icon(Icons.campaign, color: Colors.deepOrange),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      _noticeText,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          Expanded(child: pages[_currentIndex]),
-        ],
-      ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (index) => setState(() => _currentIndex = index),
-        type: BottomNavigationBarType.fixed,
-        selectedItemColor: Colors.indigo.shade900,
-        unselectedItemColor: Colors.grey.shade600,
-        iconSize: 22,
-        selectedFontSize: 11,
-        unselectedFontSize: 10,
-        showUnselectedLabels: true,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.pending_actions),
-            label: 'Review Queue',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.verified),
-            label: 'Forwarded',
-          ),
-          BottomNavigationBarItem(icon: Icon(Icons.group), label: 'Clients'),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.screen_search_desktop),
-            label: 'Viewer',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.person),
-            label: 'My Profile',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAgentProfileTab(dynamic agent, {bool isAdmin = false}) {
-    final photoUrl = (agent?.photoUrl ?? '').toString().trim();
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircleAvatar(
-              radius: 50,
-              backgroundColor: Colors.grey.shade200,
-              backgroundImage: photoUrl.isNotEmpty ? NetworkImage(photoUrl) : null,
-              child: photoUrl.isEmpty
-                  ? const Icon(Icons.person, size: 50, color: Colors.grey)
-                  : null,
-            ),
-            const SizedBox(height: 16),
-            Text(
-              agent.name ?? 'Agent',
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Agent Code: ${agent.agentCode ?? "-"}',
-              style: const TextStyle(fontSize: 18, color: Colors.indigo),
-            ),
-            const SizedBox(height: 24),
-            FutureBuilder<QuerySnapshot>(
-              future: FirebaseFirestore.instance
-                  .collection('agent_clients')
-                  .where('agent_id', isEqualTo: agent.id)
-                  .get(),
-              builder: (context, snapshot) {
-                final count = snapshot.data?.docs.length ?? 0;
-                return Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.analytics),
-                    title: const Text('Profiles Managed / Verified'),
-                    trailing: Text(
-                      '$count',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-                    ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-            Card(
-              color: Colors.amber.shade100,
-              child: ListTile(
-                leading: const Icon(
-                  Icons.account_balance_wallet,
-                  color: Colors.orange,
-                ),
-                title: const Text('My Reward Wallet'),
-                subtitle: Text(
-                  'Total Points: $_totalPoints',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.green,
-                  ),
-                ),
-                trailing: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const AgentRewardWalletPage(),
-                      ),
-                    ).then((_) => _fetchWalletPoints());
-                  },
-                  child: const Text('Points History'),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const AgentFastRegistrationScreen(),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.person_add),
-              label: const Text('Create Profile for Client'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.green.shade700,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(double.infinity, 50),
-              ),
-            ),
-            if (isAdmin) ...[
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: () => AdminFeatureTogglePanel.openScreen(context),
-                icon: const Icon(Icons.tune),
-                label: const Text('ആപ്പ് ഫീച്ചർ കൺട്രോൾ (App Feature Controls)'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF000080),
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(double.infinity, 50),
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const AgentQrScannerScreen(),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.qr_code_scanner),
-              label: const Text('Scan User QR Code directly'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.indigo.shade900,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(double.infinity, 50),
-              ),
-            ),
-          ],
-        ),
-      ),
+      body: Column(children: [AgentNoticeBanner(noticeText: _noticeText), Expanded(child: pages[_currentIndex])]),
+      bottomNavigationBar: AgentDashboardNav(currentIndex: _currentIndex, onTap: (i) => setState(() => _currentIndex = i)),
     );
   }
 }

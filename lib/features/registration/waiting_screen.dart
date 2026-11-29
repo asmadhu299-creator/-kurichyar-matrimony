@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/services/profile_email_lookup_helper.dart';
+import '../../core/services/registration_route_helper.dart';
+import 'services/pending_status_watcher.dart';
 
 class WaitingScreen extends StatefulWidget {
   const WaitingScreen({super.key});
@@ -21,9 +24,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
   final Map<String, dynamic> _profileData = {};
 
   StreamSubscription<User?>? _authSubscription;
-  StreamSubscription<DocumentSnapshot>? _profileSubscription;
-  StreamSubscription<DocumentSnapshot>? _userSubscription;
-  StreamSubscription<DocumentSnapshot>? _profilesAltSubscription;
+  final PendingStatusWatcher _statusWatcher = PendingStatusWatcher();
 
   @override
   void initState() {
@@ -81,18 +82,14 @@ class _WaitingScreenState extends State<WaitingScreen> {
   }
 
   void _cancelSubscriptions() {
-    _profileSubscription?.cancel();
-    _profileSubscription = null;
-    _userSubscription?.cancel();
-    _userSubscription = null;
-    _profilesAltSubscription?.cancel();
-    _profilesAltSubscription = null;
+    _statusWatcher.dispose();
   }
 
-  /// റിയൽ-ടൈം ഫയർസ്റ്റോർ ലിസണർ സജ്ജീകരിക്കുന്നു (kurichiyar_profiles, users, profiles)
+  /// റിയൽ-ടൈം ഫയർസ്റ്റോർ ലിസണർ സജ്ജീകരിക്കുന്നു (kurichiyar_profiles, users, profiles, normalized email)
   void _startListeningApprovalStatus([String? explicitUid]) {
     final uid = explicitUid ?? FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null || uid.isEmpty) {
+    if ((uid == null || uid.isEmpty) &&
+        (FirebaseAuth.instance.currentUser?.email ?? '').trim().isEmpty) {
       if (mounted) {
         setState(() {
           _errorMessage = 'ലോഗിൻ വിവരങ്ങൾ ലഭ്യമല്ല. ദയവായി വീണ്ടും ലോഗിൻ ചെയ്യുക.';
@@ -103,69 +100,26 @@ class _WaitingScreenState extends State<WaitingScreen> {
     if (_hasNavigated) return;
 
     _cancelSubscriptions();
+    _statusWatcher.start(
+      uid: uid,
+      onData: _processIncomingData,
+      onApproved: _triggerSafeHomeNavigation,
+      onDeleted: _triggerDeletedNavigation,
+    );
+  }
 
-    // 1. `kurichiyar_profiles/{uid}` റിയൽടൈം സ്ട്രീം
-    try {
-      _profileSubscription = FirebaseFirestore.instance
-          .collection('kurichiyar_profiles')
-          .doc(uid)
-          .snapshots()
-          .listen(
-        (doc) {
-          if (!mounted || _hasNavigated) return;
-          if (doc.exists && doc.data() != null) {
-            _processIncomingData(doc.data()!);
-          }
-        },
-        onError: (err) {
-          debugPrint('WaitingScreen kurichiyar_profiles stream notice: $err');
-        },
-      );
-    } catch (e) {
-      debugPrint('Error starting kurichiyar_profiles stream: $e');
-    }
-
-    // 2. `users/{uid}` റിയൽടൈം സ്ട്രീം
-    try {
-      _userSubscription = FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .snapshots()
-          .listen(
-        (doc) {
-          if (!mounted || _hasNavigated) return;
-          if (doc.exists && doc.data() != null) {
-            _processIncomingData(doc.data()!);
-          }
-        },
-        onError: (err) {
-          debugPrint('WaitingScreen users stream notice: $err');
-        },
-      );
-    } catch (e) {
-      debugPrint('Error starting users stream: $e');
-    }
-
-    // 3. `profiles/{uid}` റിയൽടൈം സ്ട്രീം
-    try {
-      _profilesAltSubscription = FirebaseFirestore.instance
-          .collection('profiles')
-          .doc(uid)
-          .snapshots()
-          .listen(
-        (doc) {
-          if (!mounted || _hasNavigated) return;
-          if (doc.exists && doc.data() != null) {
-            _processIncomingData(doc.data()!);
-          }
-        },
-        onError: (err) {
-          debugPrint('WaitingScreen profiles stream notice: $err');
-        },
-      );
-    } catch (e) {
-      debugPrint('Error starting profiles stream: $e');
-    }
+  Future<void> _triggerDeletedNavigation() async {
+    if (_hasNavigated || !mounted) return;
+    _hasNavigated = true;
+    _cancelSubscriptions();
+    _authSubscription?.cancel();
+    _authSubscription = null;
+    await RegistrationRouteHelper.clearStaleSession();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        Navigator.of(context).pushNamedAndRemoveUntil('/guest', (route) => false);
+      }
+    });
   }
 
   /// കളക്ഷനുകളിൽ നിന്നും വരുന്ന വിവരങ്ങൾ ക്രോഡീകരിച്ച് വിലയിരുത്തുന്നു
@@ -180,42 +134,17 @@ class _WaitingScreenState extends State<WaitingScreen> {
       });
     }
 
-    // അപ്രൂവൽ പരിശോധന
+    // അപ്രൂവൽ / ഡിലീറ്റ് പരിശോധന
+    if (ProfileEmailLookupHelper.isDeletedMap(_profileData)) {
+      _triggerDeletedNavigation();
+      return;
+    }
     _checkAndHandleApproval(_profileData);
   }
 
   /// അഡ്മിൻ അപ്രൂവൽ സ്റ്റാറ്റസ് കൃത്യമായി പരിശോധിക്കുന്നു (Fixed validation)
-  bool _isApproved(Map<String, dynamic> data) {
-    // 1. Boolean flags പരിശോധിക്കുന്നു
-    final bool isApprovedBool = data['isApproved'] == true ||
-        data['isApproved']?.toString().toLowerCase() == 'true' ||
-        data['isApproved'] == 1 ||
-        data['is_approved'] == true ||
-        data['is_approved']?.toString().toLowerCase() == 'true' ||
-        data['is_approved'] == 1 ||
-        data['admin_approved'] == true ||
-        data['approved'] == true ||
-        data['verified'] == true;
-
-    if (isApprovedBool) return true;
-
-    // 2. String status values പരിശോധിക്കുന്നു
-    final rawStatus = (data['approval_status'] ??
-            data['approvalStatus'] ??
-            data['status'] ??
-            data['registration_status'] ??
-            data['account_status'] ??
-            '')
-        .toString()
-        .toLowerCase()
-        .trim();
-
-    return rawStatus == 'approved' ||
-        rawStatus == 'verified' ||
-        rawStatus == 'live' ||
-        rawStatus == 'active' ||
-        rawStatus == 'completed';
-  }
+  bool _isApproved(Map<String, dynamic> data) =>
+      ProfileEmailLookupHelper.isApprovedMap(data);
 
   /// അപ്രൂവൽ ഉണ്ടെങ്കിൽ മാത്രം ഹോം സ്ക്രീനിലേക്ക് സുരക്ഷിതമായി നാവിഗേറ്റ് ചെയ്യുക
   void _checkAndHandleApproval(Map<String, dynamic> data) {
@@ -245,6 +174,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
       await prefs.setBool('registration_submitted', false);
       await prefs.setBool('is_approved', true);
       await prefs.setBool('isApproved', true);
+      await prefs.setBool('is_verified', true);
     } catch (e) {
       debugPrint('WaitingScreen SharedPreferences update notice: $e');
     }
@@ -259,7 +189,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
   /// യൂസർ "Refresh Status" ബട്ടൺ അമർത്തുമ്പോൾ ഫയർസ്റ്റോറിൽ നിന്ന് നേരിട്ട് വീണ്ടും പരിശോധിക്കുന്നു
   Future<void> _manualRefreshStatus() async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
+    if (user == null && (_currentUserId == null || _currentUserId!.isEmpty)) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -274,51 +204,18 @@ class _WaitingScreenState extends State<WaitingScreen> {
     setState(() => _isManualRefreshing = true);
 
     try {
-      // സർവറിൽ നിന്ന് നേരിട്ട് ലേറ്റസ്റ്റ് ഡാറ്റ ഫെച്ച് ചെയ്യുന്നു (kurichiyar_profiles, users, profiles)
-      final results = await Future.wait([
-        FirebaseFirestore.instance
-            .collection('kurichiyar_profiles')
-            .doc(user.uid)
-            .get(const GetOptions(source: Source.serverAndCache))
-            .catchError((_) => null as dynamic),
-        FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .get(const GetOptions(source: Source.serverAndCache))
-            .catchError((_) => null as dynamic),
-        FirebaseFirestore.instance
-            .collection('profiles')
-            .doc(user.uid)
-            .get(const GetOptions(source: Source.serverAndCache))
-            .catchError((_) => null as dynamic),
-      ]);
-
-      final kpSnap = results[0] as DocumentSnapshot?;
-      final userSnap = results[1] as DocumentSnapshot?;
-      final profSnap = results[2] as DocumentSnapshot?;
-
-      final Map<String, dynamic> freshData = {};
-      if (profSnap != null && profSnap.exists && profSnap.data() != null) {
-        freshData.addAll(profSnap.data() as Map<String, dynamic>);
-      }
-      if (userSnap != null && userSnap.exists && userSnap.data() != null) {
-        freshData.addAll(userSnap.data() as Map<String, dynamic>);
-      }
-      if (kpSnap != null && kpSnap.exists && kpSnap.data() != null) {
-        freshData.addAll(kpSnap.data() as Map<String, dynamic>);
-      }
-
+      final approved = await _statusWatcher.checkServerNow(
+        uid: _currentUserId ?? user?.uid,
+        onData: (data) {
+          if (mounted && data.isNotEmpty) {
+            setState(() => _profileData.addAll(data));
+          }
+        },
+        onApproved: _triggerSafeHomeNavigation,
+        onDeleted: _triggerDeletedNavigation,
+      );
       if (!mounted) return;
-
-      if (freshData.isNotEmpty) {
-        setState(() {
-          _profileData.addAll(freshData);
-        });
-      }
-
-      if (_isApproved(_profileData)) {
-        await _triggerSafeHomeNavigation();
-      } else {
+      if (!approved && !_hasNavigated) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('പരിശോധന തുടരുകയാണ്. അഡ്മിൻ അപ്രൂവൽ ആയിട്ടില്ല.'),

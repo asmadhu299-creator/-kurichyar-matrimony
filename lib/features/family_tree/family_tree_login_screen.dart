@@ -3,6 +3,8 @@ import '../auth/login_page.dart';
 import 'family_tree_auth_service.dart';
 import '../registration/theme/registration_theme.dart';
 import '../../core/widgets/logo_widget.dart';
+import '../../core/services/feature_toggle_service.dart';
+import 'disabled_family_tree_placeholder.dart';
 
 /// Dedicated Login & Entry Screen for the Kurichiyar Family Tree (കുടുംബമാല)
 class FamilyTreeLoginScreen extends StatelessWidget {
@@ -10,6 +12,9 @@ class FamilyTreeLoginScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!FeatureToggleService.instance.isFamilyTreeEnabled) {
+      return const DisabledFamilyTreePlaceholder(showAppBar: true);
+    }
     return Theme(
       data: RegistrationTheme.theme(context),
       child: Scaffold(

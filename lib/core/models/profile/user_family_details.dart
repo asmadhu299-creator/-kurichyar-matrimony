@@ -1,3 +1,5 @@
+import 'user_profile_parse_helpers.dart';
+
 class UserFamilyDetails {
   final String? fatherName;
   final String? motherName;
@@ -180,9 +182,9 @@ class UserFamilyDetails {
       publicDisplayNumber: row['public_display_number']?.toString() ?? row['publicDisplayNumber']?.toString(),
       childrenCount: effectiveChildrenCount,
       childrenDetails: (row['children_details'] is List)
-          ? (row['children_details'] as List).whereType<Map<String, dynamic>>().toList()
+          ? (row['children_details'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
           : ((row['childrenDetails'] is List)
-              ? (row['childrenDetails'] as List).whereType<Map<String, dynamic>>().toList()
+              ? (row['childrenDetails'] as List).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
               : const []),
       hasChildren: row['has_children'] == true || row['has_children']?.toString().toLowerCase() == 'true',
       readyToAcceptChildren: row['ready_to_accept_children'] == true || row['ready_to_accept_children']?.toString().toLowerCase() == 'true',
@@ -208,16 +210,16 @@ class UserFamilyDetails {
       prefAgeMax: parseInt(row['pref_age_max'] ?? row['prefAgeMax'], 50),
       prefDistrict: row['pref_district']?.toString() ?? row['prefDistrict']?.toString(),
       prefHabits: row['pref_habits']?.toString() ?? row['prefHabits']?.toString(),
-      prefJointFamily: row['pref_joint_family'] as bool?,
-      prefRelocate: row['pref_relocate'] as bool?,
-      prefManageJobFamily: row['pref_manage_job_family'] as bool?,
-      prefDirectTalk: row['pref_direct_talk'] as bool?,
-      prefNuclearFamily: row['pref_nuclear_family'] as bool?,
-      prefShareFinances: row['pref_share_finances'] as bool?,
-      prefNightShift: row['pref_night_shift'] as bool?,
-      prefConsultDecisions: row['pref_consult_decisions'] as bool?,
-      prefDiscloseDebts: row['pref_disclose_debts'] as bool?,
-      prefTravelSocialize: row['pref_travel_socialize'] as bool?,
+      prefJointFamily: UserProfileParseHelpers.parseNullableBool(row['pref_joint_family'] ?? row['prefJointFamily']),
+      prefRelocate: UserProfileParseHelpers.parseNullableBool(row['pref_relocate'] ?? row['prefRelocate']),
+      prefManageJobFamily: UserProfileParseHelpers.parseNullableBool(row['pref_manage_job_family'] ?? row['prefManageJobFamily']),
+      prefDirectTalk: UserProfileParseHelpers.parseNullableBool(row['pref_direct_talk'] ?? row['prefDirectTalk']),
+      prefNuclearFamily: UserProfileParseHelpers.parseNullableBool(row['pref_nuclear_family'] ?? row['prefNuclearFamily']),
+      prefShareFinances: UserProfileParseHelpers.parseNullableBool(row['pref_share_finances'] ?? row['prefShareFinances']),
+      prefNightShift: UserProfileParseHelpers.parseNullableBool(row['pref_night_shift'] ?? row['prefNightShift']),
+      prefConsultDecisions: UserProfileParseHelpers.parseNullableBool(row['pref_consult_decisions'] ?? row['prefConsultDecisions']),
+      prefDiscloseDebts: UserProfileParseHelpers.parseNullableBool(row['pref_disclose_debts'] ?? row['prefDiscloseDebts']),
+      prefTravelSocialize: UserProfileParseHelpers.parseNullableBool(row['pref_travel_socialize'] ?? row['prefTravelSocialize']),
       prefLocation: row['pref_location']?.toString() ?? row['prefLocation']?.toString(),
       height: row['height']?.toString() ?? row['height_cm']?.toString() ?? row['heightCm']?.toString(),
       weight: row['weight']?.toString() ?? row['weight_kg']?.toString() ?? row['weightKg']?.toString(),

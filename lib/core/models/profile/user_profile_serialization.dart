@@ -1,9 +1,8 @@
 import 'dart:typed_data';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import '../enums.dart';
 import '../user_profile.dart';
 import '../../utils/photo_helper.dart';
-import '../../utils/email_helper.dart';
+import 'user_profile_parse_helpers.dart';
 
 class UserProfileSerialization {
   static String? formatDateOnly(DateTime? dt) {
@@ -44,35 +43,7 @@ class UserProfileSerialization {
     int parseInt(dynamic val, [int fallback = 0]) =>
         val is int ? val : int.tryParse(val?.toString() ?? '') ?? fallback;
 
-    DateTime? parseDate(dynamic v) {
-      if (v == null) return null;
-      if (v is DateTime) return v;
-      if (v is Timestamp) return v.toDate();
-      final str = v.toString().trim();
-      if (str.isEmpty || str == 'null') return null;
-      final dateOnly = str.contains('T')
-          ? str.split('T')[0]
-          : (str.contains(' ') ? str.split(' ')[0] : str);
-      final parsed = DateTime.tryParse(dateOnly);
-      if (parsed != null) return parsed;
-      final parts = dateOnly.contains('/')
-          ? dateOnly.split('/')
-          : (dateOnly.contains('-') ? dateOnly.split('-') : null);
-      if (parts != null && parts.length == 3) {
-        if (parts[0].length == 4) {
-          final y = int.tryParse(parts[0]);
-          final m = int.tryParse(parts[1]);
-          final d = int.tryParse(parts[2]);
-          if (y != null && m != null && d != null) return DateTime(y, m, d);
-        } else if (parts[2].length == 4) {
-          final d = int.tryParse(parts[0]);
-          final m = int.tryParse(parts[1]);
-          final y = int.tryParse(parts[2]);
-          if (y != null && m != null && d != null) return DateTime(y, m, d);
-        }
-      }
-      return DateTime.tryParse(str);
-    }
+    DateTime? parseDate(dynamic v) => UserProfileParseHelpers.parseDateFlexible(v);
 
     Gender parseGender(dynamic g) {
       final s = g?.toString().toLowerCase();
@@ -97,28 +68,10 @@ class UserProfileSerialization {
       return [];
     }
 
-    final id = (row['id'] ?? '').toString();
-    final email = getSafeEmail(row['email']);
-    final rawName = row['full_name'] ??
-        row['fullName'] ??
-        row['display_name'] ??
-        row['displayName'] ??
-        row['name'] ??
-        row['candidate_name'] ??
-        row['candidateName'] ??
-        row['user_name'] ??
-        row['userName'] ??
-        row['member_name'] ??
-        row['memberName'] ??
-        row['first_name'] ??
-        row['firstName'];
-    final nameStr = rawName?.toString().trim();
-    final name = (nameStr != null &&
-            nameStr.isNotEmpty &&
-            nameStr.toLowerCase() != 'unknown' &&
-            nameStr.toLowerCase() != 'null')
-        ? nameStr
-        : 'അംഗം';
+    final email = UserProfileParseHelpers.extractNormalizedEmail(row);
+    final rawId = (row['id'] ?? row['uid'] ?? row['user_id'] ?? '').toString().trim();
+    final id = rawId.isNotEmpty ? rawId : email;
+    final name = UserProfileParseHelpers.extractBestName(row);
     final age = parseInt(row['age'], 21);
     final photoUrl = getSafePhotoUrl(row);
     final imageBytes = getSafePhotoBytes(row);
@@ -178,7 +131,10 @@ class UserProfileSerialization {
       agreedMutualMatches: parseStringList(row['agreed_mutual_matches'] ?? row['agreedMutualMatches']),
       mutedUserIds: parseStringList(row['muted_user_ids'] ?? row['mutedUserIds']),
       visitors: (row['visitors'] is List)
-          ? (row['visitors'] as List).whereType<Map<String, dynamic>>().map((v) => ProfileVisitor.fromMap(v)).toList()
+          ? (row['visitors'] as List)
+              .whereType<Map>()
+              .map((v) => ProfileVisitor.fromMap(Map<String, dynamic>.from(v)))
+              .toList()
           : [],
       createdAt: parseDate(row['created_at']),
       lastSeen: parseDate(row['last_seen']),

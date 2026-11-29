@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
@@ -21,6 +22,8 @@ import '../moiety_checker/checker_screen.dart';
 import '../profile_detail/profile_detail_page.dart';
 import '../../core/services/first_use_helper_service.dart';
 import '../../core/services/malayalam_speech_service.dart';
+import '../../core/services/profile_email_lookup_helper.dart';
+import '../../core/utils/mock_data.dart';
 import '../../core/widgets/one_time_malayalam_helper_card.dart';
 import 'support_lobby_screen.dart';
 
@@ -590,26 +593,63 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
     }
   }
 
+  Set<String> _resolveTargetIds() {
+    final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
+      MockData().currentUser?.email ?? FirebaseAuth.instance.currentUser?.email,
+    );
+    final fbUid = FirebaseAuth.instance.currentUser?.uid.trim() ?? '';
+    return {
+      if (widget.userId.trim().isNotEmpty) widget.userId.trim(),
+      if (fbUid.isNotEmpty) fbUid,
+      if (cleanEmail.isNotEmpty) cleanEmail,
+    };
+  }
+
+  bool _matchesDocTarget(Map<String, dynamic> data, Set<String> targetIds) {
+    final msgUid = (data['user_id'] ?? data['recipient_id'] ?? data['uid'] ?? '').toString().trim();
+    if (msgUid.isNotEmpty && targetIds.contains(msgUid)) return true;
+    final msgEmail = ProfileEmailLookupHelper.normalizeEmail(
+      data['email'] ?? data['recipient_email'] ?? data['user_email'],
+    );
+    if (msgEmail.isNotEmpty && targetIds.contains(msgEmail)) return true;
+    final rawTargets = data['target_ids'];
+    if (rawTargets is List) {
+      for (final t in rawTargets) {
+        if (targetIds.contains(t.toString().trim())) return true;
+      }
+    }
+    return false;
+  }
+
   void _subscribeToMessages() {
     _messagesSub?.cancel();
+    final targetIds = _resolveTargetIds();
+
     _messagesSub = FirebaseFirestore.instance
         .collection('support_messages')
-        .where('user_id', isEqualTo: widget.userId)
         .snapshots()
         .listen((snapshot) {
       if (mounted) {
-        final docs = snapshot.docs.map((doc) {
+        final Map<String, Map<String, dynamic>> dedupDocs = {};
+
+        for (final doc in snapshot.docs) {
           final data = Map<String, dynamic>.from(doc.data());
           data['id'] = doc.id;
-          return data;
-        }).toList();
-        docs.sort((a, b) {
+
+          if (_matchesDocTarget(data, targetIds)) {
+            dedupDocs[doc.id] = data;
+          }
+        }
+
+        final docsList = dedupDocs.values.toList();
+        docsList.sort((a, b) {
           final aTime = a['created_at']?.toString() ?? '';
           final bTime = b['created_at']?.toString() ?? '';
           return aTime.compareTo(bTime);
         });
+
         setState(() {
-          _messages = docs;
+          _messages = docsList;
           _isLoading = false;
         });
         _scrollToBottom();
@@ -623,24 +663,32 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
 
   Future<void> _fetchMessages() async {
     try {
+      final targetIds = _resolveTargetIds();
       final snap = await FirebaseFirestore.instance
           .collection('support_messages')
-          .where('user_id', isEqualTo: widget.userId)
           .get();
 
       if (mounted) {
-        final docs = snap.docs.map((doc) {
+        final Map<String, Map<String, dynamic>> dedupDocs = {};
+
+        for (final doc in snap.docs) {
           final data = Map<String, dynamic>.from(doc.data());
           data['id'] = doc.id;
-          return data;
-        }).toList();
-        docs.sort((a, b) {
+
+          if (_matchesDocTarget(data, targetIds)) {
+            dedupDocs[doc.id] = data;
+          }
+        }
+
+        final docsList = dedupDocs.values.toList();
+        docsList.sort((a, b) {
           final aTime = a['created_at']?.toString() ?? '';
           final bTime = b['created_at']?.toString() ?? '';
           return aTime.compareTo(bTime);
         });
+
         setState(() {
-          _messages = docs;
+          _messages = docsList;
           _isLoading = false;
         });
         _scrollToBottom();
@@ -651,32 +699,31 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
     }
   }
 
-  /// Safe update of read status with fallback if read_at column is missing
+  /// Safe update of read status across matched unread admin messages
   Future<void> _markAsRead() async {
     if (_isMarkingAsRead) return;
     _isMarkingAsRead = true;
     try {
       final nowIso = DateTime.now().toUtc().toIso8601String();
-      final unreadAdminMsgs = await FirebaseFirestore.instance
-          .collection('support_messages')
-          .where('user_id', isEqualTo: widget.userId)
-          .where('is_from_admin', isEqualTo: true)
-          .where('read_by_user', isEqualTo: false)
-          .get();
+      final unreadIds = _messages
+          .where((m) => m['is_from_admin'] == true && m['read_by_user'] == false)
+          .map((m) => m['id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty && !id.startsWith('temp_') && !id.startsWith('bot_'))
+          .toSet();
+      if (unreadIds.isEmpty) return;
 
-      if (!mounted) return;
       final batch = FirebaseFirestore.instance.batch();
-      for (final doc in unreadAdminMsgs.docs) {
-        batch.update(doc.reference, {
+      final col = FirebaseFirestore.instance.collection('support_messages');
+      for (final docId in unreadIds) {
+        batch.update(col.doc(docId), {
           'read_by_user': true,
           'is_seen': true,
           'status': 'read',
           'read_at': nowIso,
         });
       }
-      if (unreadAdminMsgs.docs.isNotEmpty) {
-        await batch.commit();
-      }
+      await batch.commit();
+      SupportUnreadService.instance.markAllRead();
     } catch (e) {
       debugPrint('Error marking messages as read: $e');
     } finally {

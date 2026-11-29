@@ -5,6 +5,7 @@ import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import '../../core/services/call_service.dart';
 import '../../core/utils/haptic_helper.dart';
 import 'secure_audio_call_screen.dart';
+import 'webrtc_incoming_call_screen.dart';
 
 /// Incoming Mediated Safe Call Alert Dialog for Receiver (e.g. Madhu).
 /// Displays high-priority incoming audio/video call notification with Accept and Reject actions.
@@ -12,8 +13,9 @@ class IncomingCallDialog extends StatefulWidget {
   final String callId;
   final String callerId;
   final String callerName;
-  final String callType; // 'audio' or 'video'
+  final String callType; // 'audio', 'video', or 'webrtc_voip'
   final String currentUserId;
+  final bool isWebRtcVoip;
 
   static bool isShowing = false;
 
@@ -24,6 +26,7 @@ class IncomingCallDialog extends StatefulWidget {
     required this.callerName,
     required this.callType,
     required this.currentUserId,
+    this.isWebRtcVoip = false,
   });
 
   static Future<void> show(
@@ -33,6 +36,7 @@ class IncomingCallDialog extends StatefulWidget {
     required String callerName,
     required String callType,
     required String currentUserId,
+    bool isWebRtcVoip = false,
   }) async {
     if (isShowing) return;
     isShowing = true;
@@ -46,6 +50,7 @@ class IncomingCallDialog extends StatefulWidget {
           callerName: callerName,
           callType: callType,
           currentUserId: currentUserId,
+          isWebRtcVoip: isWebRtcVoip,
         ),
       );
     } finally {
@@ -118,15 +123,21 @@ class _IncomingCallDialogState extends State<IncomingCallDialog>
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => SecureAudioCallScreen(
-          currentUserId: widget.currentUserId,
-          targetUserId: widget.callerId,
-          targetUserName: widget.callerName,
-          callId: widget.callId,
-          callType: widget.callType,
-          isCaller: false,
-          maxDurationMinutes: 15,
-        ),
+        builder: (_) => widget.isWebRtcVoip || widget.callType == 'webrtc_voip'
+            ? WebRtcIncomingCallScreen(
+                callId: widget.callId,
+                callerName: widget.callerName,
+                currentUserId: widget.currentUserId,
+              )
+            : SecureAudioCallScreen(
+                currentUserId: widget.currentUserId,
+                targetUserId: widget.callerId,
+                targetUserName: widget.callerName,
+                callId: widget.callId,
+                callType: widget.callType,
+                isCaller: false,
+                maxDurationMinutes: 15,
+              ),
       ),
     );
   }

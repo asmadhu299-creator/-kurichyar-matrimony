@@ -15,6 +15,8 @@ import 'widgets/family_tree_app_bar.dart';
 import 'widgets/family_tree_dialogs.dart';
 import 'widgets/family_tree_content.dart';
 import 'services/family_link_service.dart';
+import '../../core/services/feature_toggle_service.dart';
+import 'disabled_family_tree_placeholder.dart';
 
 /// ⚡ ഏകീകൃത തത്സമയ കുടുംബവൃക്ഷ സ്ക്രീൻ (Realtime Family Tree Screen)
 class RealtimeFamilyTreeScreen extends StatefulWidget {
@@ -238,9 +240,12 @@ class _RealtimeFamilyTreeScreenState extends State<RealtimeFamilyTreeScreen> {
                   Map<String, dynamic>.from(jsonDecode(savedData));
             } catch (_) {}
           }
+          _isLoading = false;
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
   }
 
   void _openSubscriptionCheckout() async {
@@ -456,6 +461,9 @@ class _RealtimeFamilyTreeScreenState extends State<RealtimeFamilyTreeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (!FeatureToggleService.instance.isFamilyTreeEnabled) {
+      return DisabledFamilyTreePlaceholder(showAppBar: widget.showAppBar);
+    }
     final uid = _effectiveUserId,
         isWife = _viewPerspective == 'wife' || widget.isMotherAccount;
     final currentAuthUid = FirebaseAuth.instance.currentUser?.uid;

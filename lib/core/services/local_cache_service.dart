@@ -1,42 +1,24 @@
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:math';
+import 'hive_box_helper.dart';
 import '../utils/serialization_sanitizer.dart';
 
 class LocalCacheService {
   static final LocalCacheService instance = LocalCacheService._internal();
   LocalCacheService._internal();
 
-  static const String _clanFeedBox = 'clan_feeds';
-  static const String _profilesBox = 'kurichiyar_profiles';
-  static const String _pendingActionsBox = 'pending_actions';
-  static const String _settingsBox = 'app_settings';
-  static const String _deletedStatusesBox = 'deleted_statuses_blacklist';
-  static const String _statusCacheBox = 'cached_status_posts';
-  static const String _deletedProfilesBox = 'deleted_profiles_blacklist';
-
   Future<void> initialize({bool isTest = false, String? testPath}) async {
-    if (!isTest) {
-      await Hive.initFlutter();
-    } else if (testPath != null) {
-      Hive.init(testPath);
-    }
-    await Hive.openBox(_clanFeedBox);
-    await Hive.openBox(_profilesBox);
-    await Hive.openBox(_pendingActionsBox);
-    await Hive.openBox(_settingsBox);
-    await Hive.openBox(_deletedStatusesBox);
-    await Hive.openBox(_statusCacheBox);
-    await Hive.openBox(_deletedProfilesBox);
-    debugPrint('Hive Local Cache Initialized');
+    await HiveBoxHelper.initializeAll(isTest: isTest, testPath: testPath);
   }
 
   // --- Device ID ---
   String getOrCreateDeviceId() {
-    final box = Hive.box(_settingsBox);
+    final box = HiveBoxHelper.getBoxSync(HiveBoxHelper.settingsBox);
+    if (box == null) {
+      return '${DateTime.now().millisecondsSinceEpoch}-${Random().nextInt(1000000)}';
+    }
     String? deviceId = box.get('device_id');
     if (deviceId == null) {
-      // Generate a simple UUID-like string
       final random = Random();
       deviceId =
           '${DateTime.now().millisecondsSinceEpoch}-${random.nextInt(1000000)}';
@@ -47,7 +29,7 @@ class LocalCacheService {
 
   // --- Clan Feed Cache ---
   Future<void> cacheClanFeeds(List<Map<String, dynamic>> feeds) async {
-    final box = Hive.box(_clanFeedBox);
+    final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.clanFeedBox);
     await box.clear();
     for (int i = 0; i < feeds.length; i++) {
       await box.put(i, feeds[i]);
@@ -55,23 +37,25 @@ class LocalCacheService {
   }
 
   List<Map<String, dynamic>> getCachedClanFeeds() {
-    final box = Hive.box(_clanFeedBox);
+    final box = HiveBoxHelper.getBoxSync(HiveBoxHelper.clanFeedBox);
+    if (box == null) return [];
     return box.values.cast<Map<String, dynamic>>().toList();
   }
 
   // --- Status Blacklist & Cache Management ---
   Future<void> markStatusDeleted(String statusId) async {
-    final box = Hive.box(_deletedStatusesBox);
+    final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.deletedStatusesBox);
     await box.put(statusId, DateTime.now().toIso8601String());
   }
 
   Set<String> getDeletedStatusIds() {
-    final box = Hive.box(_deletedStatusesBox);
+    final box = HiveBoxHelper.getBoxSync(HiveBoxHelper.deletedStatusesBox);
+    if (box == null) return <String>{};
     return box.keys.map((k) => k.toString()).toSet();
   }
 
   Future<void> cacheStatuses(List<Map<String, dynamic>> statuses) async {
-    final box = Hive.box(_statusCacheBox);
+    final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.statusCacheBox);
     await box.clear();
     for (int i = 0; i < statuses.length; i++) {
       await box.put(i, statuses[i]);
@@ -79,12 +63,13 @@ class LocalCacheService {
   }
 
   List<Map<String, dynamic>> getCachedStatuses() {
-    final box = Hive.box(_statusCacheBox);
+    final box = HiveBoxHelper.getBoxSync(HiveBoxHelper.statusCacheBox);
+    if (box == null) return [];
     return box.values.cast<Map<String, dynamic>>().toList();
   }
 
   Future<void> purgeStatusFromCache(String statusId) async {
-    final box = Hive.box(_statusCacheBox);
+    final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.statusCacheBox);
     final keysToDelete = <dynamic>[];
     for (final key in box.keys) {
       final val = box.get(key);
@@ -99,37 +84,54 @@ class LocalCacheService {
 
   // --- Profile Blacklist & Cache Management ---
   Future<void> markProfileDeleted(String profileId) async {
-    final box = Hive.box(_deletedProfilesBox);
+    final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.deletedProfilesBox);
     await box.put(profileId, DateTime.now().toIso8601String());
     await purgeProfileFromCache(profileId);
   }
 
   Set<String> getDeletedProfileIds() {
-    try {
-      if (!Hive.isBoxOpen(_deletedProfilesBox)) return <String>{};
-      final box = Hive.box(_deletedProfilesBox);
-      return box.keys.map((k) => k.toString()).toSet();
-    } catch (_) {
-      return <String>{};
-    }
+    final box = HiveBoxHelper.getBoxSync(HiveBoxHelper.deletedProfilesBox);
+    if (box == null) return <String>{};
+    return box.keys.map((k) => k.toString()).toSet();
   }
 
   bool isProfileDeleted(String profileId) {
+    final box = HiveBoxHelper.getBoxSync(HiveBoxHelper.deletedProfilesBox);
+    if (box == null) return false;
+    return box.containsKey(profileId);
+  }
+
+  Future<void> unmarkProfileDeleted(String profileId) async {
     try {
-      if (!Hive.isBoxOpen(_deletedProfilesBox)) return false;
-      final box = Hive.box(_deletedProfilesBox);
-      return box.containsKey(profileId);
-    } catch (_) {
-      return false;
-    }
+      final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.deletedProfilesBox);
+      await box.delete(profileId);
+    } catch (_) {}
   }
 
   Future<void> purgeProfileFromCache(String profileId) async {
     try {
-      if (Hive.isBoxOpen(_profilesBox)) {
-        final box = Hive.box(_profilesBox);
-        await box.delete(profileId);
+      final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.profilesBox);
+      await box.delete(profileId);
+    } catch (_) {}
+  }
+
+  Future<void> purgeProfilesMatchingEmail(
+    String cleanEmail,
+    Set<String> deletedIds,
+  ) async {
+    try {
+      final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.profilesBox);
+      final toRemove = <dynamic>[];
+      for (final key in box.keys) {
+        final keyStr = key.toString();
+        if (deletedIds.contains(keyStr)) { toRemove.add(key); continue; }
+        final val = box.get(key);
+        if (val is Map && val['data'] is Map) {
+          final e = (val['data']['email'] ?? '').toString().toLowerCase().trim();
+          if (cleanEmail.isNotEmpty && e == cleanEmail) toRemove.add(key);
+        }
       }
+      for (final k in toRemove) { await box.delete(k); }
     } catch (_) {}
   }
 
@@ -137,11 +139,10 @@ class LocalCacheService {
     return SerializationSanitizer.sanitizeForCache(val);
   }
 
-  // --- Profile Cache with TTL (Minimizes Firestore Reads) ---
+  // --- Profile Cache with TTL ---
   Future<void> cacheUserProfile(String userId, Map<String, dynamic> data) async {
     try {
-      if (!Hive.isBoxOpen(_profilesBox)) return;
-      final box = Hive.box(_profilesBox);
+      final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.profilesBox);
       final cacheData = {
         'data': sanitizeValue(data),
         'cached_at': DateTime.now().toIso8601String(),
@@ -158,8 +159,8 @@ class LocalCacheService {
     bool allowExpiredFallback = true,
   }) {
     try {
-      if (!Hive.isBoxOpen(_profilesBox)) return null;
-      final box = Hive.box(_profilesBox);
+      final box = HiveBoxHelper.getBoxSync(HiveBoxHelper.profilesBox);
+      if (box == null) return null;
       final raw = box.get(userId);
       if (raw == null || raw is! Map) return null;
 
@@ -186,7 +187,7 @@ class LocalCacheService {
 
   Future<void> cacheProfilesList(List<Map<String, dynamic>> profiles) async {
     try {
-      if (!Hive.isBoxOpen(_profilesBox)) return;
+      final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.profilesBox);
       for (final p in profiles) {
         final id = p['id']?.toString();
         if (id != null && id.isNotEmpty) {
@@ -203,8 +204,8 @@ class LocalCacheService {
     bool allowExpiredFallback = true,
   }) {
     try {
-      if (!Hive.isBoxOpen(_profilesBox)) return [];
-      final box = Hive.box(_profilesBox);
+      final box = HiveBoxHelper.getBoxSync(HiveBoxHelper.profilesBox);
+      if (box == null) return [];
       final List<Map<String, dynamic>> freshResults = [];
       final List<Map<String, dynamic>> allResults = [];
       final now = DateTime.now();
@@ -237,11 +238,10 @@ class LocalCacheService {
     }
   }
 
-  // --- Matches Cache for Offline Persistence ---
+  // --- Matches Cache ---
   Future<void> cacheMatchesList(List<Map<String, dynamic>> matches) async {
     try {
-      if (!Hive.isBoxOpen(_settingsBox)) return;
-      final box = Hive.box(_settingsBox);
+      final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.settingsBox);
       await box.put('cached_matches_list', matches);
       await box.put('cached_matches_time', DateTime.now().toIso8601String());
     } catch (e) {
@@ -254,8 +254,8 @@ class LocalCacheService {
     bool allowExpiredFallback = true,
   }) {
     try {
-      if (!Hive.isBoxOpen(_settingsBox)) return [];
-      final box = Hive.box(_settingsBox);
+      final box = HiveBoxHelper.getBoxSync(HiveBoxHelper.settingsBox);
+      if (box == null) return [];
       final rawList = box.get('cached_matches_list');
       if (rawList is! List) return [];
 
@@ -285,8 +285,7 @@ class LocalCacheService {
   // --- Announcements Cache ---
   Future<void> cacheAnnouncements(List<Map<String, dynamic>> items) async {
     try {
-      if (!Hive.isBoxOpen(_settingsBox)) return;
-      final box = Hive.box(_settingsBox);
+      final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.settingsBox);
       await box.put('cached_announcements', items);
       await box.put('cached_announcements_time', DateTime.now().toIso8601String());
     } catch (_) {}
@@ -297,8 +296,8 @@ class LocalCacheService {
     bool allowExpiredFallback = true,
   }) {
     try {
-      if (!Hive.isBoxOpen(_settingsBox)) return null;
-      final box = Hive.box(_settingsBox);
+      final box = HiveBoxHelper.getBoxSync(HiveBoxHelper.settingsBox);
+      if (box == null) return null;
       final rawList = box.get('cached_announcements');
       if (rawList is! List) return null;
 
@@ -322,12 +321,12 @@ class LocalCacheService {
     return null;
   }
 
-  // --- Write Action Queueing (Offline Mode) ---
+  // --- Write Action Queueing ---
   Future<void> queueAction(
     String actionType,
     Map<String, dynamic> payload,
   ) async {
-    final box = Hive.box(_pendingActionsBox);
+    final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.pendingActionsBox);
     await box.add({
       'type': actionType,
       'payload': payload,
@@ -336,26 +335,22 @@ class LocalCacheService {
   }
 
   List<Map<dynamic, dynamic>> getPendingActions() {
-    final box = Hive.box(_pendingActionsBox);
+    final box = HiveBoxHelper.getBoxSync(HiveBoxHelper.pendingActionsBox);
+    if (box == null) return [];
     return box.values.cast<Map<dynamic, dynamic>>().toList();
   }
 
   Future<void> clearPendingActions() async {
-    final box = Hive.box(_pendingActionsBox);
+    final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.pendingActionsBox);
     await box.clear();
   }
 
-  /// Clears local Hive caches for profiles and feeds so that fresh Firestore data can be loaded
+  /// Clears local Hive caches for profiles and feeds
   Future<void> clearAllProfileCaches() async {
     try {
-      if (Hive.isBoxOpen(_profilesBox)) {
-        await Hive.box(_profilesBox).clear();
-      }
-      if (Hive.isBoxOpen(_statusCacheBox)) {
-        await Hive.box(_statusCacheBox).clear();
-      }
-      if (Hive.isBoxOpen(_clanFeedBox)) {
-        await Hive.box(_clanFeedBox).clear();
+      for (final b in [HiveBoxHelper.profilesBox, HiveBoxHelper.statusCacheBox, HiveBoxHelper.clanFeedBox]) {
+        final box = await HiveBoxHelper.ensureBoxOpen(b);
+        await box.clear();
       }
       debugPrint('[LocalCacheService] All local profile & status caches cleared.');
     } catch (e) {
@@ -363,27 +358,16 @@ class LocalCacheService {
     }
   }
 
-  /// Completely clears all local storage, Hive boxes, and cached user data
-  /// ensuring a fresh, blank state for production release.
+  /// Completely clears all local storage and Hive boxes
   Future<void> clearEntireLocalStorage() async {
-    final boxes = [
-      _clanFeedBox,
-      _profilesBox,
-      _pendingActionsBox,
-      _settingsBox,
-      _deletedStatusesBox,
-      _statusCacheBox,
-      _deletedProfilesBox,
-    ];
-    for (final b in boxes) {
+    for (final b in HiveBoxHelper.allBoxes) {
       try {
-        if (Hive.isBoxOpen(b)) {
-          await Hive.box(b).clear();
-        }
+        final box = await HiveBoxHelper.ensureBoxOpen(b);
+        await box.clear();
       } catch (e) {
         debugPrint('[LocalCacheService] Error clearing box $b: $e');
       }
     }
-    debugPrint('[LocalCacheService] All local Hive caches cleared successfully for production release.');
+    debugPrint('[LocalCacheService] All local Hive caches cleared successfully.');
   }
 }

@@ -18,86 +18,12 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import '../../features/calls/incoming_call_dialog.dart';
 import '../../features/calls/secure_audio_call_screen.dart';
-import '../../main.dart' show flutterLocalNotificationsPlugin, appNavigatorKey;
+import '../widgets/kurichiyar_matrimony_app.dart';
+import '../bootstrap/app_notifications_setup.dart';
+import '../bootstrap/notification_channels_data.dart';
 import 'call_service.dart';
-
-@pragma('vm:entry-point')
-Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  debugPrint("FCM_BACKGROUND: Received message: ${message.messageId}");
-
-  final type = message.data['type']?.toString().toUpperCase();
-  if (type == 'CALL' ||
-      type == 'INCOMING_CALL' ||
-      type == 'AUDIO_CALL' ||
-      type == 'VIDEO_CALL') {
-    try {
-      final callId =
-          message.data['call_id'] ??
-          message.data['id'] ??
-          'call_${DateTime.now().millisecondsSinceEpoch}';
-      final callType = (message.data['call_type'] ?? message.data['type'])
-          ?.toString()
-          .toUpperCase();
-      final isVideo = callType == 'VIDEO' || callType == 'VIDEO_CALL';
-
-      final CallKitParams params = CallKitParams(
-        id: callId,
-        nameCaller:
-            message.data['caller_name'] ?? 'കുറിച്ച്യർ മാട്രിമോണി (Official)',
-        appName: 'Kurichiyar Matrimony',
-        avatar: 'assets/images/logo_kym.png',
-        handle: 'കമ്മ്യൂണിറ്റി സുരക്ഷിത കോൾ',
-        type: isVideo ? 1 : 0,
-        duration: 35000,
-        textAccept: 'സ്വീകരിക്കുക',
-        textDecline: 'കട്ട് ചെയ്യുക',
-        extra: <String, dynamic>{
-          'call_id': callId,
-          'caller_id': message.data['caller_id'],
-        },
-        android: const AndroidParams(
-          isCustomNotification: true,
-          isShowLogo: false,
-          ringtonePath: 'system_ringtone_default',
-          backgroundColor: '#0F172A',
-          actionColor: '#4CAF50',
-          textColor: '#FFFFFF',
-          incomingCallNotificationChannelName: 'In-App Mediated Calls',
-        ),
-      );
-
-      await FlutterCallkitIncoming.showCallkitIncoming(params);
-      return;
-    } catch (e) {
-      debugPrint('CallKit background alert error: $e');
-    }
-  }
-
-  final soundName = message.data['sound_name'] ?? message.data['tone_category'];
-
-  try {
-    final player = AudioPlayer();
-    player.onPlayerComplete.first.then((_) => player.dispose()).catchError((_) {});
-    if (soundName != null) {
-      await player.play(AssetSource('sounds/$soundName.wav')).catchError((_) {
-        player.play(AssetSource('sounds/general_notification.wav'));
-      });
-    } else {
-      await player.play(AssetSource('sounds/general_notification.wav'));
-    }
-  } catch (e) {
-    debugPrint("FCM_BACKGROUND Audio Error: $e");
-  }
-
-  NotificationManager.showNotification(
-    title:
-        message.notification?.title ?? message.data['title'] ?? 'Notification',
-    body: message.notification?.body ?? message.data['body'] ?? '',
-    type: message.data['type'],
-    payload: message.data['sender_id'] ?? message.data['match_id'],
-    soundName: soundName,
-  );
-}
+import 'fcm_token_sync_helper.dart';
+import 'profile_email_lookup_helper.dart';
 
 class NotificationManager {
   NotificationManager._();
@@ -108,14 +34,31 @@ class NotificationManager {
 
   static void playNotificationTone([String? soundName]) {
     try {
-      _cachedSoundPlayer ??= AudioPlayer();
-      _cachedSoundPlayer!.stop().catchError((_) {});
-      final path = soundName != null && soundName.isNotEmpty
-          ? 'sounds/$soundName.wav'
-          : 'sounds/general_notification.wav';
-      _cachedSoundPlayer!.play(AssetSource(path)).catchError((_) {
-        _cachedSoundPlayer!.play(AssetSource('sounds/general_notification.wav')).catchError((_) {});
-      });
+      // 1. Play system notification tone using FlutterRingtonePlayer (reliable native sound)
+      try {
+        FlutterRingtonePlayer().playNotification();
+      } catch (_) {}
+
+      // 2. Play custom notification asset audio if available
+      try {
+        final player = AudioPlayer();
+        final rawClean =
+            (soundName ?? '').trim().replaceAll('.mp3', '').replaceAll('.wav', '');
+        final soundFile =
+            rawClean.isNotEmpty ? rawClean : 'general_notification';
+
+        player.play(AssetSource('sounds/$soundFile.wav')).then((_) {
+          player.onPlayerComplete.first.then((_) => player.dispose());
+        }).catchError((_) {
+          player.play(AssetSource('sounds/$soundFile.mp3')).then((_) {
+            player.onPlayerComplete.first.then((_) => player.dispose());
+          }).catchError((_) {
+            player.play(AssetSource('sounds/general_notification.wav')).then((_) {
+              player.onPlayerComplete.first.then((_) => player.dispose());
+            }).catchError((_) {});
+          });
+        });
+      } catch (_) {}
     } catch (e) {
       debugPrint('[NotificationManager] Tone error: $e');
     }
@@ -131,99 +74,17 @@ class NotificationManager {
         sound: true,
       );
 
-      const AndroidNotificationChannel chatChannel = AndroidNotificationChannel(
-        'kurichiyar_chat_channel',
-        'ചാറ്റ് സന്ദേശങ്ങൾ (Chat Messages)',
-        description: 'തത്സമയ ചാറ്റ് സന്ദേശങ്ങൾക്കുള്ള അറിയിപ്പുകൾ',
-        importance: Importance.max,
-        playSound: true,
-        enableVibration: true,
-      );
-
-      const AndroidNotificationChannel matchesChannel =
-          AndroidNotificationChannel(
-            'kurichiyar_matches_channel',
-            'പൊരുത്തങ്ങളും അംഗീകാരങ്ങളും (Matches & Approvals)',
-            description: 'പുതിയ താല്പര്യങ്ങൾ, അഡ്മിൻ കണക്റ്റ് അപ്രൂവലുകൾ',
-            importance: Importance.high,
-            playSound: true,
-            enableVibration: true,
-          );
-
-      const AndroidNotificationChannel paymentsChannel =
-          AndroidNotificationChannel(
-            'kurichiyar_payments_channel',
-            'ഇടപാടുകളും രസീതുകളും (Payments & Escrow)',
-            description: 'ഫീസ് അടയ്ക്കൽ, എസ്ക്രോ രസീതുകൾ, ഇടപാട് വിവരങ്ങൾ',
-            importance: Importance.defaultImportance,
-            playSound: true,
-            enableVibration: true,
-          );
-
-      const AndroidNotificationChannel securityChannel =
-          AndroidNotificationChannel(
-            'kurichiyar_security_channel',
-            'സുരക്ഷാ മുന്നറിയിപ്പുകൾ (Security & Account Alerts)',
-            description:
-                'ആന്റി-ലീക്ക് പെനാൽറ്റി, അക്കൗണ്ട് ലോഗിൻ മുന്നറിയിപ്പുകൾ',
-            importance: Importance.high,
-            playSound: true,
-            enableVibration: true,
-          );
-
-      const AndroidNotificationChannel highImportanceChannel =
-          AndroidNotificationChannel(
-            'high_importance_channel',
-            'പ്രധാന അറിയിപ്പുകൾ (High Importance)',
-            description: 'പുതിയ ഉപയോക്താക്കൾ, അപ്രൂവലുകൾ എന്നിവയ്ക്കുള്ള ചാനൽ',
-            importance: Importance.max,
-            playSound: true,
-            enableVibration: true,
-          );
-
-      const AndroidNotificationChannel appUpdatesChannel =
-          AndroidNotificationChannel(
-            'app_updates',
-            'App Updates (ആപ്പ് അപ്ഡേറ്റുകൾ)',
-            description: 'പുതിയ ആപ്പ് അപ്ഡേറ്റുകൾക്കുള്ള അറിയിപ്പുകൾ',
-            importance: Importance.high,
-            playSound: true,
-            enableVibration: true,
-          );
-
-      const AndroidNotificationChannel generalAnnouncementsChannel =
-          AndroidNotificationChannel(
-            'general_announcements',
-            'General Announcements (പൊതു അറിയിപ്പുകൾ)',
-            description: 'കമ്മ്യൂണിറ്റി വാർത്തകളും പ്രധാന അറിയിപ്പുകളും',
-            importance: Importance.high,
-            playSound: true,
-            enableVibration: true,
-          );
-
-      const AndroidNotificationChannel announcementsChannel =
-          AndroidNotificationChannel(
-            'kurichiyar_announcements_channel',
-            'പൊതു അറിയിപ്പുകൾ (General Announcements)',
-            description: 'കമ്മ്യൂണിറ്റി വാർത്തകളും ആപ്പ് അപ്ഡേറ്റുകളും',
-            importance: Importance.high,
-            playSound: true,
-            enableVibration: true,
-          );
-
       final androidPlugin = flutterLocalNotificationsPlugin
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
           >();
       if (androidPlugin != null) {
-        await androidPlugin.createNotificationChannel(highImportanceChannel);
-        await androidPlugin.createNotificationChannel(chatChannel);
-        await androidPlugin.createNotificationChannel(matchesChannel);
-        await androidPlugin.createNotificationChannel(paymentsChannel);
-        await androidPlugin.createNotificationChannel(securityChannel);
-        await androidPlugin.createNotificationChannel(announcementsChannel);
-        await androidPlugin.createNotificationChannel(appUpdatesChannel);
-        await androidPlugin.createNotificationChannel(generalAnnouncementsChannel);
+        for (final legacyId in kLegacyNotificationChannelIds) {
+          await androidPlugin.deleteNotificationChannel(channelId: legacyId);
+        }
+        for (final channel in kAppNotificationChannels) {
+          await androidPlugin.createNotificationChannel(channel);
+        }
       }
 
       // Enable heads-up banner display & sound when app is in foreground
@@ -419,37 +280,21 @@ class NotificationManager {
         final notifId =
             message.notification?.hashCode ?? message.hashCode;
 
-        flutterLocalNotificationsPlugin.show(
+        showNotification(
           id: notifId,
           title: title,
           body: body,
-          notificationDetails: NotificationDetails(
-            android: AndroidNotificationDetails(
-              highImportanceChannel.id,
-              highImportanceChannel.name,
-              channelDescription: highImportanceChannel.description,
-              importance: Importance.max,
-              priority: Priority.high,
-              playSound: true,
-              enableVibration: true,
-              icon: '@mipmap/ic_launcher',
-              styleInformation: BigTextStyleInformation(body, contentTitle: title),
-            ),
-            iOS: const DarwinNotificationDetails(
-              presentAlert: true,
-              presentBadge: true,
-              presentSound: true,
-            ),
-          ),
-          payload: message.data['sender_id'] ?? message.data['match_id'] ?? message.data['userId'],
+          type: message.data['type'],
+          payload: message.data['sender_id'] ??
+              message.data['match_id'] ??
+              message.data['userId'],
+          soundName: message.data['sound_name'] ??
+              message.data['sound'] ??
+              message.data['tone_category'],
         );
       }, onError: (e) {
         debugPrint('FCM_DEBUG onMessage error: $e');
       });
-      // Register background message handler
-      FirebaseMessaging.onBackgroundMessage(
-        _firebaseMessagingBackgroundHandler,
-      );
 
       // Listen for messages opened from background (when user taps notification)
       FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
@@ -600,20 +445,20 @@ class NotificationManager {
         type == 'high_importance';
 
     final String channelId = isMessage
-        ? 'kurichiyar_chat_channel'
+        ? 'kurichiyar_chat_channel_v2'
         : (isMatch || type == 'interest')
-        ? 'kurichiyar_matches_channel'
+        ? 'kurichiyar_matches_channel_v2'
         : isApprovalOrRegistration
-        ? 'high_importance_channel'
+        ? 'high_importance_channel_v2'
         : isUpdate
-        ? 'app_updates'
+        ? 'app_updates_v2'
         : isAnnouncement
-        ? 'general_announcements'
+        ? 'general_announcements_v2'
         : isPayment
-        ? 'kurichiyar_payments_channel'
+        ? 'kurichiyar_payments_channel_v2'
         : isSecurity
-        ? 'kurichiyar_security_channel'
-        : 'high_importance_channel';
+        ? 'kurichiyar_security_channel_v2'
+        : 'high_importance_channel_v2';
 
     final String channelName = isMessage
         ? 'ചാറ്റ് സന്ദേശങ്ങൾ (Chat Messages)'
@@ -633,7 +478,7 @@ class NotificationManager {
 
     final Importance notificationImportance = (isMessage ||
             isApprovalOrRegistration ||
-            channelId == 'high_importance_channel')
+            channelId == 'high_importance_channel_v2')
         ? Importance.max
         : (isMatch ||
                 type == 'interest' ||
@@ -645,7 +490,7 @@ class NotificationManager {
 
     final Priority notificationPriority = (isMessage ||
             isApprovalOrRegistration ||
-            channelId == 'high_importance_channel')
+            channelId == 'high_importance_channel_v2')
         ? Priority.high
         : (isMatch ||
                 type == 'interest' ||
@@ -657,13 +502,15 @@ class NotificationManager {
         ? Priority.defaultPriority
         : Priority.low;
 
-    final soundResource = soundName != null
-        ? RawResourceAndroidNotificationSound(soundName.replaceAll('.mp3', ''))
+    final soundResource = soundName != null && soundName.trim().isNotEmpty
+        ? RawResourceAndroidNotificationSound(
+            soundName.trim().replaceAll('.mp3', '').replaceAll('.wav', ''),
+          )
         : (isMatch
-              ? const RawResourceAndroidNotificationSound('match_sound')
+              ? const RawResourceAndroidNotificationSound('match_found')
               : isMessage
-              ? const RawResourceAndroidNotificationSound('chat_pop')
-              : null);
+              ? const RawResourceAndroidNotificationSound('notification_sound')
+              : const RawResourceAndroidNotificationSound('general_alert'));
 
     final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
@@ -868,20 +715,34 @@ class NotificationManager {
     try {
       final snap = await FirebaseFirestore.instance
           .collection('kurichiyar_profiles')
-          .where('is_admin', isEqualTo: true)
           .get();
 
-      adminTokens = snap.docs
-          .map((d) => d.data()['fcm_token']?.toString() ?? '')
-          .where((t) => t.isNotEmpty)
-          .toList();
+      for (final doc in snap.docs) {
+        final data = doc.data();
+        final role = (data['role'] ?? '').toString().toLowerCase().trim();
+        final isAdmin = data['is_admin'] == true ||
+            data['isAdmin'] == true ||
+            role == 'admin' ||
+            role == 'super_admin';
+        final email = (data['email'] ?? '').toString().toLowerCase().trim();
+        final isKnownAdmin =
+            email == 'kuricha8@gmail.com' || email == 'support@kurichiyar.com';
+
+        if (isAdmin || isKnownAdmin) {
+          final token =
+              data['fcm_token']?.toString() ?? data['fcmToken']?.toString();
+          if (token != null && token.trim().isNotEmpty) {
+            adminTokens.add(token.trim());
+          }
+        }
+      }
     } catch (e) {
       debugPrint('Failed to fetch admin tokens for registration notice: $e');
     }
 
     if (adminTokens.isNotEmpty) {
       await sendPush(
-        tokens: adminTokens,
+        tokens: adminTokens.toSet().toList(),
         title: 'Kurichiyar Matrimony - പുതിയ രജിസ്ട്രേഷൻ',
         body: 'പുതിയ പ്രൊഫൈൽ അപ്രൂവലിനായി വന്നിട്ടുണ്ട്: $userName',
         data: {
@@ -890,7 +751,7 @@ class NotificationManager {
           'phone': userPhone,
           'sound': 'alert_sound',
           'sound_name': 'alert_sound',
-          'channel_id': 'matrimony_alerts_channel',
+          'channel_id': 'high_importance_channel_v2',
           'icon': 'ic_launcher',
         },
       );
@@ -965,10 +826,9 @@ class NotificationManager {
         photoUrl = (approvedRow['photos'] as List).first.toString();
       }
 
-      // 2. Query all candidate profiles with FCM tokens
+      // 2. Query candidate profiles
       final candidateSnap = await FirebaseFirestore.instance
           .collection('kurichiyar_profiles')
-          .where('fcm_token', isNull: false)
           .get();
 
       final candidateRows = candidateSnap.docs
@@ -1010,7 +870,7 @@ class NotificationManager {
         );
 
         if (isCompatible) {
-          final token = row['fcm_token']?.toString();
+          final token = row['fcm_token']?.toString() ?? row['fcmToken']?.toString();
           final candId = row['id']?.toString();
           if (token != null && token.isNotEmpty) {
             matchingTokens.add(token);
@@ -1046,7 +906,7 @@ class NotificationManager {
           'sender_id': approvedUserId,
           'sound': 'match_found',
           'sound_name': 'match_found',
-          'channel_id': 'match_alert_channel',
+          'channel_id': 'kurichiyar_matches_channel_v2',
           'icon': 'ic_launcher',
           if (photoUrl.isNotEmpty) 'image_url': photoUrl,
           if (photoUrl.isNotEmpty) 'image': photoUrl,
@@ -1101,57 +961,59 @@ class NotificationManager {
     await sendTestNotification(token: finalToken, title: title, body: body);
   }
 
-  /// Look up recipient FCM token across:
-  /// 1. Firestore `users/{targetUserId}`
-  /// 2. Firestore `kurichiyar_profiles/{targetUserId}`
-  /// 3. Supabase REST API `users` / `profiles`
-  Future<String?> getUserFcmToken(String targetUserId) async {
-    if (targetUserId.trim().isEmpty) return null;
+  /// Look up recipient FCM token across target UID and normalized email in Firestore and Supabase
+  Future<String?> getUserFcmToken(String targetUserId, [String? targetEmail]) async {
+    if (targetUserId.trim().isEmpty && (targetEmail == null || targetEmail.trim().isEmpty)) return null;
 
-    try {
-      // 1. Try Firestore `users` collection
-      final userDoc = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(targetUserId)
-          .get();
-      if (userDoc.exists && userDoc.data() != null) {
-        final data = userDoc.data()!;
-        final token = data['fcm_token']?.toString() ??
-            data['fcmToken']?.toString() ??
-            data['token']?.toString();
-        if (token != null && token.trim().isNotEmpty) {
-          debugPrint(
-            '[NotificationManager] Found FCM token in users collection for $targetUserId',
-          );
-          return token.trim();
-        }
+    final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
+      targetEmail ?? (targetUserId.contains('@') ? targetUserId : null),
+    );
+    final targetDocIds = <String>{
+      if (targetUserId.trim().isNotEmpty) targetUserId.trim(),
+      if (cleanEmail.isNotEmpty) cleanEmail,
+    };
+
+    // 1. Try direct doc lookup across collections for all target doc IDs
+    for (final docId in targetDocIds) {
+      for (final col in ['kurichiyar_profiles', 'users']) {
+        try {
+          final doc = await FirebaseFirestore.instance.collection(col).doc(docId).get();
+          if (doc.exists && doc.data() != null) {
+            final data = doc.data()!;
+            final token = data['fcm_token']?.toString() ??
+                data['fcmToken']?.toString() ??
+                data['fcm_device_token']?.toString() ??
+                data['token']?.toString();
+            if (token != null && token.trim().isNotEmpty) {
+              debugPrint('[NotificationManager] Found FCM token in $col/$docId');
+              return token.trim();
+            }
+          }
+        } catch (_) {}
       }
-    } catch (e) {
-      debugPrint('[NotificationManager] users collection token lookup note: $e');
     }
 
-    try {
-      // 2. Try Firestore `kurichiyar_profiles` collection
-      final profileDoc = await FirebaseFirestore.instance
-          .collection('kurichiyar_profiles')
-          .doc(targetUserId)
-          .get();
-      if (profileDoc.exists && profileDoc.data() != null) {
-        final data = profileDoc.data()!;
-        final token = data['fcm_token']?.toString() ??
-            data['fcmToken']?.toString() ??
-            data['token']?.toString();
-        if (token != null && token.trim().isNotEmpty) {
-          debugPrint(
-            '[NotificationManager] Found FCM token in kurichiyar_profiles collection for $targetUserId',
-          );
-          return token.trim();
-        }
+    // 2. Query Firestore by email if cleanEmail is present
+    if (cleanEmail.isNotEmpty) {
+      for (final col in ['kurichiyar_profiles', 'users']) {
+        try {
+          final q = await FirebaseFirestore.instance
+              .collection(col)
+              .where('email', isEqualTo: cleanEmail)
+              .limit(1)
+              .get();
+          if (q.docs.isNotEmpty) {
+            final data = q.docs.first.data();
+            final token = data['fcm_token']?.toString() ??
+                data['fcmToken']?.toString() ??
+                data['token']?.toString();
+            if (token != null && token.trim().isNotEmpty) {
+              debugPrint('[NotificationManager] Found FCM token by email in $col for $cleanEmail');
+              return token.trim();
+            }
+          }
+        } catch (_) {}
       }
-    } catch (e) {
-      debugPrint(
-        '[NotificationManager] kurichiyar_profiles token lookup note: $e',
-      );
     }
 
     // 3. Fallback: Query Supabase REST for user token
@@ -1246,98 +1108,39 @@ class NotificationManager {
       debugPrint('========================================');
 
       final authUser = FirebaseAuth.instance.currentUser;
+      final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(authUser?.email);
       final effectiveId = (authUser != null && authUser.uid.isNotEmpty)
           ? authUser.uid
           : userId;
 
-      if (effectiveId.isNotEmpty) {
-        debugPrint('FCM_UPDATE: Updating token for user: $effectiveId');
+      final targetDocIds = <String>{
+        if (effectiveId.isNotEmpty) effectiveId,
+        if (cleanEmail.isNotEmpty) cleanEmail,
+      };
 
-        // 1. Dual-Write to Firestore `users` & `kurichiyar_profiles`
-        try {
-          await FirebaseFirestore.instance
-              .collection('users')
-              .doc(effectiveId)
-              .set({
-                'fcm_token': token,
-                'fcmToken': token,
-                'updated_at': FieldValue.serverTimestamp(),
-              }, SetOptions(merge: true));
-        } catch (e) {
-          debugPrint('FCM_UPDATE users error: $e');
-        }
-
-        try {
-          await FirebaseFirestore.instance
-              .collection('kurichiyar_profiles')
-              .doc(effectiveId)
-              .set({
-                'fcm_token': token,
-                'fcmToken': token,
-                'updated_at': FieldValue.serverTimestamp(),
-              }, SetOptions(merge: true));
-        } catch (e) {
-          debugPrint('FCM_UPDATE kurichiyar_profiles error: $e');
-        }
-
-        // 2. Dual-Write to Supabase via REST
-        try {
-          final supabaseUrl = (dotenv.env['SUPABASE_URL'] ??
-                  'https://noidreeslytswkmsnmcn.supabase.co')
-              .trim()
-              .replaceAll(RegExp(r'/+$'), '');
-          final anonKey = (dotenv.env['SUPABASE_ANON_KEY'] ??
-                  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5vaWRyZWVzbHl0c3drbXNubWNuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM5NTA2ODksImV4cCI6MjA5OTUyNjY4OX0.VnpX0xjRNi89efECRAzMiu79trSQlblpRjfWZLkjMo4')
-              .trim();
-
-          await http.patch(
-            Uri.parse('$supabaseUrl/rest/v1/users?id=eq.$effectiveId'),
-            headers: {
-              'apikey': anonKey,
-              'Authorization': 'Bearer $anonKey',
-              'Content-Type': 'application/json',
-              'Prefer': 'return=minimal',
-            },
-            body: jsonEncode({
+      for (final docId in targetDocIds) {
+        for (final col in ['kurichiyar_profiles', 'users', 'profiles']) {
+          try {
+            await FirebaseFirestore.instance.collection(col).doc(docId).set({
               'fcm_token': token,
-              'updated_at': DateTime.now().toIso8601String(),
-            }),
-          ).timeout(const Duration(seconds: 4));
-        } catch (se) {
-          debugPrint('FCM_UPDATE Supabase users error: $se');
+              'fcmToken': token,
+              'updated_at': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+          } catch (_) {}
         }
-
-        try {
-          final supabaseUrl = (dotenv.env['SUPABASE_URL'] ??
-                  'https://noidreeslytswkmsnmcn.supabase.co')
-              .trim()
-              .replaceAll(RegExp(r'/+$'), '');
-          final anonKey = (dotenv.env['SUPABASE_ANON_KEY'] ??
-                  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5vaWRyZWVzbHl0c3drbXNubWNuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM5NTA2ODksImV4cCI6MjA5OTUyNjY4OX0.VnpX0xjRNi89efECRAzMiu79trSQlblpRjfWZLkjMo4')
-              .trim();
-
-          await http.patch(
-            Uri.parse('$supabaseUrl/rest/v1/profiles?id=eq.$effectiveId'),
-            headers: {
-              'apikey': anonKey,
-              'Authorization': 'Bearer $anonKey',
-              'Content-Type': 'application/json',
-              'Prefer': 'return=minimal',
-            },
-            body: jsonEncode({
-              'fcm_token': token,
-              'updated_at': DateTime.now().toIso8601String(),
-            }),
-          ).timeout(const Duration(seconds: 4));
-        } catch (pe) {
-          debugPrint('FCM_UPDATE Supabase profiles error: $pe');
-        }
-
-        return true;
       }
 
-      debugPrint('FCM_UPDATE: Finished attempts for current user.');
-      return false;
+      if (cleanEmail.isNotEmpty) {
+        try {
+          await FirebaseFirestore.instance.collection('email_lookup').doc(cleanEmail).set({
+            'fcm_token': token,
+            'fcmToken': token,
+            'updated_at': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (_) {}
+      }
+
+      return true;
     } catch (e, stack) {
       debugPrint('registerFCMToken ERROR: $e');
       debugPrint('STACKTRACE: $stack');

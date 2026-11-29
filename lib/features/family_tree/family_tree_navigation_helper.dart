@@ -1,27 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import '../../core/services/feature_toggle_service.dart';
 import 'family_tree_login_screen.dart';
-import 'realtime_family_tree_screen.dart';
 
-/// Alias for FamilyTreeLoginScreen to support universal naming
 typedef LoginScreen = FamilyTreeLoginScreen;
 
-/// Universal Family Tree Navigation Handler
-/// Directly navigates into RealtimeFamilyTreeScreen with live Firestore sync
+/// Always displays the clean Coming Soon dialog when Family Tree ("കുടുംബമാല") is tapped.
 Future<void> handleFamilyTreeNavigation(BuildContext context) async {
-  final user = FirebaseAuth.instance.currentUser;
-  Navigator.push(
+  FeatureToggleService.showComingSoonDialog(
     context,
-    MaterialPageRoute(
-      builder: (context) => RealtimeFamilyTreeScreen(
-        currentUserId: user?.uid,
-      ),
-    ),
+    featureName: 'കുടുംബമാല (Family Tree)',
   );
 }
 
-/// Universal Family Tree Guide Card Widget
-/// Reusable card component for Guest Screen, Main Screen, and Dashboard
+/// On-screen Family Tree button card kept visible with Coming Soon behavior.
 class FamilyTreeGuideCardWidget extends StatelessWidget {
   final VoidCallback? onTap;
 
@@ -32,18 +23,16 @@ class FamilyTreeGuideCardWidget extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       elevation: 3,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       color: const Color(0xFFE8F5E9),
       child: InkWell(
         onTap: onTap ?? () => handleFamilyTreeNavigation(context),
         borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.all(14.0),
+        child: const Padding(
+          padding: EdgeInsets.all(14),
           child: Row(
             children: [
-              const CircleAvatar(
+              CircleAvatar(
                 backgroundColor: Colors.teal,
                 child: Icon(
                   Icons.account_tree_outlined,
@@ -51,37 +40,28 @@ class FamilyTreeGuideCardWidget extends StatelessWidget {
                   size: 22,
                 ),
               ),
-              const SizedBox(width: 12),
+              SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'കുടുംബ വൃക്ഷം / പാരമ്പര്യം (Family Tree Guide)',
+                    Text(
+                      'കുടുംബമാല (Coming Soon)',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                         color: Colors.teal,
-                        height: 1.25,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    SizedBox(height: 3),
                     Text(
-                      '57 തറവാടുകളുടെയും പന്തി/ബന്ധു പാരമ്പര്യത്തിന്റെയും വിവരങ്ങൾ കാണുക',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        color: Colors.grey.shade800,
-                        height: 1.35,
-                      ),
+                      'കുടുംബമാല ഫീച്ചർ ഉടൻ വരുന്നു (Coming Soon)',
+                      style: TextStyle(fontSize: 11.5),
                     ),
                   ],
                 ),
               ),
-              const Icon(
-                Icons.arrow_forward_ios,
-                size: 16,
-                color: Colors.teal,
-              ),
+              Icon(Icons.arrow_forward_ios, size: 16, color: Colors.teal),
             ],
           ),
         ),
