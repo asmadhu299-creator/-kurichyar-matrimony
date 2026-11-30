@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/widgets.dart';
@@ -5,6 +6,8 @@ import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../../firebase_options.dart';
+import '../services/call_signal_guard.dart';
+import '../services/fcm_call_guard_helper.dart';
 import '../services/notification_manager.dart';
 import 'notification_channels_data.dart';
 
@@ -17,25 +20,37 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await setupLocalNotifications();
 
-  final type = message.data['type']?.toString().toUpperCase() ?? '';
-  if (type == 'CALL' ||
-      type == 'INCOMING_CALL' ||
-      type == 'AUDIO_CALL' ||
-      type == 'VIDEO_CALL') {
-    final callId = message.data['call_id']?.toString() ??
-        'call_${DateTime.now().millisecondsSinceEpoch}';
-    final isVideo = type == 'VIDEO_CALL' ||
-        message.data['call_type']?.toString().toLowerCase() == 'video';
+  if (FcmCallGuardHelper.isIncomingCallPush(message.data)) {
+    final allow = await FcmCallGuardHelper.shouldDisplayPushCall(
+      message,
+      firestore: FirebaseFirestore.instance,
+    );
+    if (!allow) return;
+
+    final callId = (message.data['call_id'] ?? message.data['callId'] ?? '')
+        .toString()
+        .trim();
+    if (callId.isEmpty) return;
+    final callType =
+        (message.data['call_type'] ?? 'audio').toString().toLowerCase();
+    final isVideo = message.data['type']?.toString().toUpperCase() == 'VIDEO_CALL' ||
+        callType == 'video';
+    final remainingMs =
+        CallSignalGuard.remainingActiveSeconds(message.data).clamp(5, 45) * 1000;
     await FlutterCallkitIncoming.showCallkitIncoming(
       CallKitParams(
         id: callId,
-        nameCaller: message.data['caller_name']?.toString() ?? 'കുറിച്ച്യർ മാട്രിമോണി',
+        nameCaller: message.data['caller_name']?.toString() ?? 'അഡ്മിൻ സപ്പോർട്ട്',
         appName: 'Kurichiyar Matrimony',
         type: isVideo ? 1 : 0,
-        duration: 35000,
+        duration: remainingMs,
         textAccept: 'സ്വീകരിക്കുക',
         textDecline: 'കട്ട് ചെയ്യുക',
-        extra: <String, dynamic>{'call_id': callId},
+        extra: <String, dynamic>{
+          'call_id': callId,
+          'caller_id': message.data['caller_id']?.toString() ?? '',
+          'call_type': callType,
+        },
       ),
     );
     return;

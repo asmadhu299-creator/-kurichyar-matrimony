@@ -499,41 +499,44 @@ class MatchingController extends ChangeNotifier {
         debugPrint('Firestore users fetch error: $e');
       }
 
-      // 3. Fallback to cached matches list (offline persistence)
-      if (finalFeed.isEmpty) {
-        final cachedMatches = LocalCacheService.instance.getCachedMatchesList(allowExpiredFallback: true);
-        for (final row in cachedMatches) {
-          try {
-            final candProfile = UserProfile.fromMap(row);
-            if (candProfile.id == currentMe.id ||
-                (currentMe.email.isNotEmpty && candProfile.email == currentMe.email)) {
-              continue;
-            }
-            if (candProfile.gender == currentMe.gender) continue;
-            if (!isApprovedStatus(row) && !isApprovedStatus(candProfile)) continue;
-            if (!MatchingService.isMatchEligible(
-              currentMe,
-              candProfile,
-              poolCategory: _poolCategory,
-            )) {
-              continue;
-            }
-            if (!finalFeed.any((p) => p.id == candProfile.id)) {
-              finalFeed.add(candProfile);
-            }
-          } catch (_) {}
+      // 3. Always merge eligible approved profiles from MockData & LocalCacheService (deduplicated by ID & email)
+      for (final candProfile in MockData().profiles) {
+        if (candProfile.id == currentMe.id ||
+            (currentMe.email.isNotEmpty &&
+                candProfile.email.isNotEmpty &&
+                currentMe.email.toLowerCase() == candProfile.email.toLowerCase())) {
+          continue;
+        }
+        if (candProfile.gender == currentMe.gender) continue;
+        if (!isApprovedStatus(candProfile)) continue;
+        if (!MatchingService.isMatchEligible(
+          currentMe,
+          candProfile,
+          poolCategory: _poolCategory,
+        )) {
+          continue;
+        }
+        if (!finalFeed.any((p) =>
+            p.id == candProfile.id ||
+            (p.email.isNotEmpty &&
+                candProfile.email.isNotEmpty &&
+                p.email.toLowerCase() == candProfile.email.toLowerCase()))) {
+          finalFeed.add(candProfile);
         }
       }
 
-      // 4. Fallback to in-memory profiles (MockData.profiles and LocalCacheService)
-      if (finalFeed.isEmpty) {
-        for (final candProfile in MockData().profiles) {
+      final cachedList = LocalCacheService.instance.getCachedProfilesList(allowExpiredFallback: true);
+      for (final row in cachedList) {
+        try {
+          final candProfile = UserProfile.fromMap(row);
           if (candProfile.id == currentMe.id ||
-              (currentMe.email.isNotEmpty && candProfile.email == currentMe.email)) {
+              (currentMe.email.isNotEmpty &&
+                  candProfile.email.isNotEmpty &&
+                  currentMe.email.toLowerCase() == candProfile.email.toLowerCase())) {
             continue;
           }
           if (candProfile.gender == currentMe.gender) continue;
-          if (!isApprovedStatus(candProfile)) continue;
+          if (!isApprovedStatus(row) && !isApprovedStatus(candProfile)) continue;
           if (!MatchingService.isMatchEligible(
             currentMe,
             candProfile,
@@ -541,35 +544,14 @@ class MatchingController extends ChangeNotifier {
           )) {
             continue;
           }
-          if (!finalFeed.any((p) => p.id == candProfile.id)) {
+          if (!finalFeed.any((p) =>
+              p.id == candProfile.id ||
+              (p.email.isNotEmpty &&
+                  candProfile.email.isNotEmpty &&
+                  p.email.toLowerCase() == candProfile.email.toLowerCase()))) {
             finalFeed.add(candProfile);
           }
-        }
-      }
-
-      if (finalFeed.isEmpty) {
-        final cachedList = LocalCacheService.instance.getCachedProfilesList(allowExpiredFallback: true);
-        for (final row in cachedList) {
-          try {
-            final candProfile = UserProfile.fromMap(row);
-            if (candProfile.id == currentMe.id ||
-                (currentMe.email.isNotEmpty && candProfile.email == currentMe.email)) {
-              continue;
-            }
-            if (candProfile.gender == currentMe.gender) continue;
-            if (!isApprovedStatus(row) && !isApprovedStatus(candProfile)) continue;
-            if (!MatchingService.isMatchEligible(
-              currentMe,
-              candProfile,
-              poolCategory: _poolCategory,
-            )) {
-              continue;
-            }
-            if (!finalFeed.any((p) => p.id == candProfile.id)) {
-              finalFeed.add(candProfile);
-            }
-          } catch (_) {}
-        }
+        } catch (_) {}
       }
 
       finalFeed.sort((a, b) {

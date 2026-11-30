@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,7 +6,7 @@ import '../../../core/services/profile_email_lookup_helper.dart';
 import '../../premium_packages/cashfree_service.dart';
 import 'paywall_membership_store.dart';
 
-/// Handles Cashfree ₹29 payment execution and Firestore persistence.
+/// Handles Cashfree ₹99 (1 Year Ad-Free Guest Pass + Moiety Checker) payment execution and Firestore persistence.
 class PaywallPaymentHelper {
   static Future<String> resolveNormalizedEmail(String phone, User? user) async {
     final prefs = await SharedPreferences.getInstance();
@@ -45,7 +46,7 @@ class PaywallPaymentHelper {
     required VoidCallback onSuccess,
     required ValueChanged<String> onFailure,
   }) async {
-    final orderId = 'KM_LIFETIME_${DateTime.now().millisecondsSinceEpoch}';
+    final orderId = 'KM_GUEST99_${DateTime.now().millisecondsSinceEpoch}';
     final user = FirebaseAuth.instance.currentUser;
     final userId = user?.uid ?? 'user_${DateTime.now().millisecondsSinceEpoch}';
     final email = await resolveNormalizedEmail(phone, user);
@@ -60,11 +61,36 @@ class PaywallPaymentHelper {
     }
 
     await CashfreeService().startPayment(
-      orderId: orderId, orderAmount: 29.0, customerId: userId,
+      orderId: orderId, orderAmount: 99.0, customerId: userId,
       customerPhone: phone, customerName: name, customerEmail: email,
-      planName: 'Lifetime Membership Fee', tierName: 'Lifetime', durationMonths: 999,
+      planName: '1 Year Ad-Free Guest Pass + Moiety Checker', tierName: 'GuestPass99', durationMonths: 12,
       onSuccess: () async {
         try {
+          final passUntilIso = DateTime.now().add(const Duration(days: 365)).toIso8601String();
+          final passData = {
+            'guest_ad_free': true,
+            'guest_pass_until': passUntilIso,
+            'moiety_pass_active': true,
+            'moiety_pass_until': passUntilIso,
+            'guest_pass_order_id': orderId,
+            'updated_at': FieldValue.serverTimestamp(),
+          };
+
+          if (user?.uid != null && user!.uid.isNotEmpty) {
+            await FirebaseFirestore.instance.collection('users').doc(user.uid).set(passData, SetOptions(merge: true));
+            await FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(user.uid).set(passData, SetOptions(merge: true));
+          }
+          if (email.isNotEmpty) {
+            await FirebaseFirestore.instance.collection('users').doc(email).set(passData, SetOptions(merge: true));
+            await FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(email).set(passData, SetOptions(merge: true));
+          }
+
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setBool('guest_ad_free', true);
+          await prefs.setString('guest_pass_until', passUntilIso);
+          await prefs.setBool('moiety_pass_active', true);
+          await prefs.setString('moiety_pass_until', passUntilIso);
+
           await PaywallMembershipStore.saveRecord(userId, orderId, buildMembershipPayload(
             userId: userId, orderId: orderId, name: name, phone: phone,
             normalizedEmail: email, paymentStatus: 'PAID',

@@ -174,6 +174,108 @@ class PersonalDetailsSection extends StatelessWidget {
         ),
         const SizedBox(height: 12),
 
+        // Locked OR Selectable Gender Field
+        Builder(
+          builder: (ctx) {
+            final String? rawGender = (user.gender == Gender.female)
+                ? 'പെൺ'
+                : ((user.gender == Gender.male) ? 'ആൺ' : (profile['gender']?.toString().trim()));
+            final bool isGenderLocked = rawGender != null &&
+                rawGender.isNotEmpty &&
+                rawGender != 'null' &&
+                rawGender != 'undefined';
+
+            final String genderDisplay = (selectedGender == Gender.female || rawGender == 'പെൺ' || rawGender == 'female')
+                ? (isMl ? 'പെൺ (Female)' : 'Female')
+                : (isMl ? 'ആൺ (Male)' : 'Male');
+
+            if (isGenderLocked) {
+              return InputDecorator(
+                decoration: _buildInputDecoration(
+                  context,
+                  'ലിംഗഭേദം',
+                  'Gender (Locked)',
+                  Icons.lock,
+                  isReadOnly: true,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      (selectedGender == Gender.female || rawGender == 'പെൺ' || rawGender == 'female')
+                          ? Icons.female_rounded
+                          : Icons.male_rounded,
+                      color: const Color(0xFF000080),
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      genderDisplay,
+                      style: TextStyle(
+                        color: Colors.grey.shade800,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isMl ? 'ലിംഗഭേദം തിരഞ്ഞെടുക്കുക' : 'Select Gender',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF5C3E00),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ChoiceChip(
+                        label: Text(isMl ? 'ആൺ (Male)' : 'Male'),
+                        selected: selectedGender == Gender.male,
+                        onSelected: (selected) {
+                          if (selected) {
+                            onRefresh();
+                          }
+                        },
+                        selectedColor: const Color(0xFF000080),
+                        labelStyle: TextStyle(
+                          color: selectedGender == Gender.male ? Colors.white : Colors.black87,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ChoiceChip(
+                        label: Text(isMl ? 'പെൺ (Female)' : 'Female'),
+                        selected: selectedGender == Gender.female,
+                        onSelected: (selected) {
+                          if (selected) {
+                            onRefresh();
+                          }
+                        },
+                        selectedColor: Colors.pink.shade700,
+                        labelStyle: TextStyle(
+                          color: selectedGender == Gender.female ? Colors.white : Colors.black87,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+
         // Locked Date of Birth & Age
         Row(
           children: [

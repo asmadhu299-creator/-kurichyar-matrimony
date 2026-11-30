@@ -451,6 +451,19 @@ service cloud.firestore {
       );
     }
 
+    match /fcm_tokens/{tokenId} {
+      allow read: if isAuthenticated() && (
+        isOwner(tokenId) ||
+        (request.auth.token.email != null && tokenId == request.auth.token.email.lower()) ||
+        isAppAdmin()
+      );
+      allow write: if isAuthenticated() && (
+        isOwner(tokenId) ||
+        (request.auth.token.email != null && tokenId == request.auth.token.email.lower()) ||
+        isAppAdmin()
+      );
+    }
+
     match /calls/{callId} {
       allow read, write: if isAuthenticated();
     }

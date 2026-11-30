@@ -14,7 +14,20 @@ class EmailRegistrationStatusEval {
   }) async {
     final merged = <String, dynamic>{};
     for (final c in candidates) {
-      merged.addAll(c);
+      c.forEach((k, v) {
+        if (v == null) return;
+        final vStr = v.toString().trim();
+        if (vStr.isEmpty || vStr == 'null' || vStr == 'undefined') return;
+
+        // Non-destructive merge: preserve existing non-empty profile fields (photos, tharavadu, name, age, etc.)
+        if (!merged.containsKey(k) || (merged[k]?.toString().trim().isEmpty ?? true)) {
+          merged[k] = v;
+        } else if (v is List && (merged[k] is! List || (merged[k] as List).isEmpty)) {
+          merged[k] = v;
+        } else if (v is Map && (merged[k] is! Map || (merged[k] as Map).isEmpty)) {
+          merged[k] = v;
+        }
+      });
     }
     final eff = (candidates.first['_id'] ?? fallbackUid)?.toString();
     final anyApproved = candidates.any(ProfileEmailLookupHelper.isApprovedMap);

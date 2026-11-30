@@ -51,6 +51,7 @@ class UniversalProfileCard extends StatelessWidget {
   final Color backgroundColor;
   final bool showLikeOverlay;
   final bool showDefaultActionRow;
+  final bool hideTharavaduAndMoiety;
   final BoxFit imageFit;
 
   const UniversalProfileCard({
@@ -73,6 +74,7 @@ class UniversalProfileCard extends StatelessWidget {
     this.backgroundColor = const Color(0xFFFFFBF5),
     this.showLikeOverlay = true,
     this.showDefaultActionRow = true,
+    this.hideTharavaduAndMoiety = false,
   }) : assert(
   profile != null || rawProfileData != null,
   'Either profile or rawProfileData must be provided',
@@ -625,27 +627,52 @@ class UniversalProfileCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
 
-                    // Tharavadu with ClanDisplayWidget & Moiety badge
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        ClanDisplayWidget(
-                          clanId: _clanId,
-                          clanName: _mainTharavad,
-                          subName: _subName,
-                          showMoietyBadge: true,
-                          fallbackText:
-                          _clanOrTharavadu ?? 'രേഖപ്പെടുത്തിയിട്ടില്ല',
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF000080),
-                          ),
+                    // Info badge (when guest / hidden tharavadu) OR Tharavadu with ClanDisplayWidget
+                    if (hideTharavaduAndMoiety || isGuest)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF000080).withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFF000080).withValues(alpha: 0.2)),
                         ),
-                      ],
-                    ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.info_outline_rounded, size: 14, color: Color(0xFF000080)),
+                            SizedBox(width: 5),
+                            Text(
+                              'ഇൻഫോ (Info)',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF000080),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          ClanDisplayWidget(
+                            clanId: _clanId,
+                            clanName: _mainTharavad,
+                            subName: _subName,
+                            showMoietyBadge: true,
+                            fallbackText:
+                            _clanOrTharavadu ?? 'രേഖപ്പെടുത്തിയിട്ടില്ല',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF000080),
+                            ),
+                          ),
+                        ],
+                      ),
 
                     const SizedBox(height: 6),
 
@@ -827,20 +854,45 @@ class UniversalProfileCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 3),
-                    // Tharavad with Moiety badge
-                    ClanDisplayWidget(
-                      clanId: _clanId,
-                      clanName: _mainTharavad,
-                      subName: _subName,
-                      showMoietyBadge: true,
-                      fallbackText:
-                      _clanOrTharavadu ?? 'രേഖപ്പെടുത്തിയിട്ടില്ല',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF000080),
+                    // Info badge (when guest / hidden tharavadu) OR Tharavad with Moiety badge
+                    if (hideTharavaduAndMoiety || isGuest)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF000080).withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFF000080).withValues(alpha: 0.2)),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.info_outline_rounded, size: 12, color: Color(0xFF000080)),
+                            SizedBox(width: 4),
+                            Text(
+                              'ഇൻഫോ (Info)',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF000080),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      ClanDisplayWidget(
+                        clanId: _clanId,
+                        clanName: _mainTharavad,
+                        subName: _subName,
+                        showMoietyBadge: true,
+                        fallbackText:
+                        _clanOrTharavadu ?? 'രേഖപ്പെടുത്തിയിട്ടില്ല',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF000080),
+                        ),
                       ),
-                    ),
                     if (actionFooter != null) ...[
                       const SizedBox(height: 8),
                       actionFooter!,

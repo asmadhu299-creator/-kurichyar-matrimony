@@ -832,12 +832,12 @@ mixin EditProfileStateMixin<T extends StatefulWidget>
         // Remove prefixes like "BANDHU (" or "PANTHI (" or "BANDHU - "
         s = s.replaceAll(
           RegExp(
-            r'^(BANDHU|PANTHI|NATTOOR|OTHERS)\s*[\(\-\:]\s*',
+            r'^(BANDHU|PANTHI|NATTOOR|OTHERS)\s*[(-:]\s*',
             caseSensitive: false,
           ),
           '',
         );
-        s = s.replaceAll(RegExp(r'[\)]\s*$'), '');
+        s = s.replaceAll(RegExp(r'\)\s*$'), '');
         return s.trim();
       }
 

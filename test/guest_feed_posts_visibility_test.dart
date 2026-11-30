@@ -40,7 +40,7 @@ void main() {
       expect(find.byIcon(Icons.favorite), findsWidgets);
     });
 
-    testWidgets('GuestPublicHubFeedTab displays Member Posts & Photos stream section', (tester) async {
+    testWidgets('GuestPublicHubFeedTab displays Public Hub header and filter options', (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
@@ -51,13 +51,11 @@ void main() {
 
       await tester.pump();
 
-      // Verify the Member Posts & Photos stream header is displayed
-      expect(find.text('അംഗങ്ങൾ പങ്കുവെച്ച ചിത്രങ്ങൾ & പോസ്റ്റുകൾ'), findsOneWidget);
-      expect(find.text('Latest Member Posts & Photos'), findsOneWidget);
-      expect(find.text('എല്ലാം (View All)'), findsOneWidget);
+      // Verify the Public Hub header is displayed
+      expect(find.text('കുറിച്ച്യർ മാട്രിമോണി പൊതു ഹബ്ബ്'), findsOneWidget);
 
-      // Verify Status Updates filter chip exists
-      expect(find.text('Status Updates (സ്റ്റാറ്റസുകൾ)'), findsOneWidget);
+      // Verify Content filter chips exist
+      expect(find.text('Profiles (പ്രൊഫൈലുകൾ)'), findsOneWidget);
     });
   });
 }

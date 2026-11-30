@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../services/in_app_plan_sync_service.dart';
 
 /// Local business promotional model for in-feed sponsored ads.
 class LocalBusinessPromo {
@@ -33,11 +34,6 @@ class LocalBusinessPromo {
 }
 
 /// In-Feed Local Business & Sponsored Banner Card
-///
-/// Displayed every 4 or 5 profiles in feed ListViews.
-/// Includes top label "പ്രാദേശിക സേവനങ്ങൾ / Sponsored", rich visuals, and direct
-/// "വിളിക്കുക" (Call) and "വാട്സാപ്പ്" (WhatsApp) action buttons.
-/// Provides a slot to swap with Google AdMob Banner widget when AdMob is enabled.
 class SponsoredBannerCard extends StatelessWidget {
   final int itemIndex;
   final LocalBusinessPromo? customPromo;
@@ -61,7 +57,7 @@ class SponsoredBannerCard extends StatelessWidget {
   }
 
   Future<void> _makePhoneCall(BuildContext context, String phone) async {
-    final clean = phone.replaceAll(RegExp(r'[^\d\+]'), '');
+    final clean = phone.replaceAll(RegExp(r'[^\d+]'), '');
     final uri = Uri.parse('tel:$clean');
     try {
       if (await canLaunchUrl(uri)) {
@@ -86,7 +82,7 @@ class SponsoredBannerCard extends StatelessWidget {
     String waNumber,
     String businessName,
   ) async {
-    final clean = waNumber.replaceAll(RegExp(r'[^\d]'), '');
+    final clean = waNumber.replaceAll(RegExp(r'\D'), '');
     final message =
         'ഹലോ $businessName, കുറിച്ച്യർ മാട്രിമോണി ആപ്പിലെ പരസ്യം വഴി ബന്ധപ്പെടുകയാണ്. കൂടുതൽ വിവരങ്ങൾ അറിയാൻ താല്പര്യമുണ്ട്.';
     final uri = Uri.parse(
@@ -112,311 +108,320 @@ class SponsoredBannerCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Prepared slot for Google AdMob Banner widget when enabled
-    if (adMobBannerWidget != null) {
-      return Container(
-        margin: margin,
-        child: adMobBannerWidget,
-      );
-    }
+    return FutureBuilder<UserPlanEntitlements>(
+      future: InAppPlanSyncService.instance.resolveEntitlements(),
+      builder: (context, snapshot) {
+        if (snapshot.hasData && snapshot.data!.isAdFreeGuest) {
+          return const SizedBox.shrink();
+        }
 
-    final promo = _activePromo;
-    if (promo == null) {
-      return const SizedBox.shrink();
-    }
+        // Prepared slot for Google AdMob Banner widget when enabled
+        if (adMobBannerWidget != null) {
+          return Container(
+            margin: margin,
+            child: adMobBannerWidget,
+          );
+        }
 
-    return Container(
-      margin: margin,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFD97706).withValues(alpha: 0.35),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // ── Header: Top label & Sponsored Badge ──
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  const Color(0xFFFFFBEB),
-                  const Color(0xFFFEF3C7),
-                ],
-              ),
-              border: Border(
-                bottom: BorderSide(
-                  color: const Color(0xFFFCD34D).withValues(alpha: 0.5),
-                ),
-              ),
+        final promo = _activePromo;
+        if (promo == null) {
+          return const SizedBox.shrink();
+        }
+
+        return Container(
+          margin: margin,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: const Color(0xFFD97706).withValues(alpha: 0.35),
+              width: 1.2,
             ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD97706),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.verified, color: Colors.white, size: 12),
-                      SizedBox(width: 4),
-                      Text(
-                        'Sponsored',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.4,
-                        ),
-                      ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.05),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // ── Header: Top label & Sponsored Badge ──
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [
+                      Color(0xFFFFFBEB),
+                      Color(0xFFFEF3C7),
                     ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    'പ്രാദേശിക സേവനങ്ങൾ (Local Services)',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFF92400E),
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFFBBF24)),
-                  ),
-                  child: Text(
-                    promo.categoryMalayalam,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFB45309),
+                  border: Border(
+                    bottom: BorderSide(
+                      color: const Color(0xFFFCD34D).withValues(alpha: 0.5),
                     ),
                   ),
                 ),
-              ],
-            ),
-          ),
-
-          // ── Promo Image & Overlay ──
-          Stack(
-            children: [
-              AspectRatio(
-                aspectRatio: 16 / 7.5,
-                child: Image.network(
-                  promo.imageUrl,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => Container(
-                    color: const Color(0xFF1E3A8A),
-                    child: const Center(
-                      child: Icon(Icons.business, color: Colors.white70, size: 48),
-                    ),
-                  ),
-                ),
-              ),
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.transparent,
-                        Colors.black.withValues(alpha: 0.65),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                bottom: 10,
-                left: 12,
-                right: 12,
                 child: Row(
                   children: [
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
+                        horizontal: 8,
                         vertical: 3,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.6),
+                        color: const Color(0xFFD97706),
                         borderRadius: BorderRadius.circular(6),
                       ),
-                      child: Row(
+                      child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.star, color: Color(0xFFFFD700), size: 13),
-                          const SizedBox(width: 3),
+                          Icon(Icons.verified, color: Colors.white, size: 12),
+                          SizedBox(width: 4),
                           Text(
-                            '${promo.rating} (${promo.reviewsCount})',
-                            style: const TextStyle(
+                            'Sponsored',
+                            style: TextStyle(
                               color: Colors.white,
-                              fontSize: 11,
+                              fontSize: 10,
                               fontWeight: FontWeight.bold,
+                              letterSpacing: 0.4,
                             ),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Expanded(
+                    const Expanded(
                       child: Text(
-                        promo.categoryEnglish,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
+                        'പ്രാദേശിക സേവനങ്ങൾ (Local Services)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF92400E),
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFFBBF24)),
+                      ),
+                      child: Text(
+                        promo.categoryMalayalam,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFB45309),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // ── Promo Image & Overlay ──
+              Stack(
+                children: [
+                  AspectRatio(
+                    aspectRatio: 16 / 7.5,
+                    child: Image.network(
+                      promo.imageUrl,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => Container(
+                        color: const Color(0xFF1E3A8A),
+                        child: const Center(
+                          child: Icon(Icons.business, color: Colors.white70, size: 48),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            Colors.black.withValues(alpha: 0.65),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 10,
+                    left: 12,
+                    right: 12,
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.6),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.star, color: Color(0xFFFFD700), size: 13),
+                              const SizedBox(width: 3),
+                              Text(
+                                '${promo.rating} (${promo.reviewsCount})',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            promo.categoryEnglish,
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+
+              // ── Business Details ──
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      promo.businessName,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1E293B),
+                        height: 1.25,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.location_on_outlined,
+                          size: 14,
+                          color: Color(0xFF64748B),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            promo.locationMalayalam,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF64748B),
+                              fontWeight: FontWeight.w500,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      promo.tagline,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF475569),
+                        height: 1.35,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 12),
+
+                    // ── Direct Action Buttons (Call / WhatsApp) ──
+                    Row(
+                      children: [
+                        // വിളിക്കുക (Call) Button
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: () => _makePhoneCall(context, promo.phoneNumber),
+                            icon: const Icon(Icons.call, size: 16),
+                            label: const Text(
+                              'വിളിക്കുക (Call)',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF1E3A8A), // Navy Blue
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+
+                        // വാട്സാപ്പ് (WhatsApp) Button
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: () => _openWhatsApp(
+                              context,
+                              promo.whatsappNumber,
+                              promo.businessName,
+                            ),
+                            icon: const Icon(Icons.chat_bubble_outline, size: 16),
+                            label: const Text(
+                              'വാട്സാപ്പ് (Chat)',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF25D366), // WhatsApp Green
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
             ],
           ),
-
-          // ── Business Details ──
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  promo.businessName,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E293B),
-                    height: 1.25,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.location_on_outlined,
-                      size: 14,
-                      color: Color(0xFF64748B),
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        promo.locationMalayalam,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF64748B),
-                          fontWeight: FontWeight.w500,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  promo.tagline,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF475569),
-                    height: 1.35,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 12),
-
-                // ── Direct Action Buttons (Call / WhatsApp) ──
-                Row(
-                  children: [
-                    // വിളിക്കുക (Call) Button
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () => _makePhoneCall(context, promo.phoneNumber),
-                        icon: const Icon(Icons.call, size: 16),
-                        label: const Text(
-                          'വിളിക്കുക (Call)',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1E3A8A), // Navy Blue
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-
-                    // വാട്സാപ്പ് (WhatsApp) Button
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () => _openWhatsApp(
-                          context,
-                          promo.whatsappNumber,
-                          promo.businessName,
-                        ),
-                        icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                        label: const Text(
-                          'വാട്സാപ്പ് (Chat)',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF25D366), // WhatsApp Green
-                          foregroundColor: Colors.white,
-                          elevation: 0,
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

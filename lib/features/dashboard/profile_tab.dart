@@ -2,9 +2,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 import '../../core/models/models.dart';
 import '../../core/theme/subscription_theme.dart';
+import '../../core/services/email_registration_lookup.dart';
+import '../../core/services/profile_email_lookup_helper.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/utils/photo_helper.dart';
 import '../../features/clan_feed/tharavadu_list.dart';
@@ -51,38 +54,69 @@ class _ProfileTabState extends State<ProfileTab> {
         setState(() => _myProfile = me);
       }
 
-      final profileId = FirebaseAuth.instance.currentUser?.uid ??
-          me?.id ??
-          '';
-      if (profileId.isEmpty) return;
+      final fbUser = FirebaseAuth.instance.currentUser;
+      final prefs = await SharedPreferences.getInstance();
+      final uid = fbUser?.uid ?? me?.id ?? '';
+      final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
+        fbUser?.email ?? me?.email ?? prefs.getString('pending_user_email') ?? prefs.getString('auth_user_email'),
+      );
 
-      // 1. One-time fetch with serverAndCache
+      if (uid.isEmpty && cleanEmail.isEmpty) return;
+
+      // Non-destructive profile resolution across UID & normalized email
       try {
-        final doc = await FirebaseFirestore.instance
-            .collection('kurichiyar_profiles')
-            .doc(profileId)
-            .get(const GetOptions(source: Source.serverAndCache));
+        final outcome = await EmailRegistrationLookup.resolveMatrimonial(
+          db: FirebaseFirestore.instance,
+          prefs: prefs,
+          uid: uid.isNotEmpty ? uid : null,
+          rawEmail: cleanEmail.isNotEmpty ? cleanEmail : null,
+        );
 
-        if (doc.exists && doc.data() != null && mounted) {
-          final data = Map<String, dynamic>.from(doc.data()!);
-          data['id'] = data['id'] ?? doc.id;
-          final profile = UserProfile.fromMap(data);
-          setState(() => _myProfile = profile);
-          MockData().syncProfileData(profile);
+        final freshData = outcome.bestProfile;
+        if (freshData != null && freshData.isNotEmpty) {
+          final existingMap = _myProfile?.toMap() ?? me?.toMap() ?? {};
+          final mergedMap = <String, dynamic>{...existingMap};
+
+          freshData.forEach((k, v) {
+            if (v != null) {
+              final vStr = v.toString().trim();
+              if (vStr.isNotEmpty && vStr != 'null' && vStr != 'undefined') {
+                mergedMap[k] = v;
+              }
+            }
+          });
+
+          final updatedProfile = UserProfile.fromMap(mergedMap);
+          if (mounted) {
+            setState(() => _myProfile = updatedProfile);
+          }
+          MockData().syncProfileData(updatedProfile);
         }
       } catch (err) {
-        debugPrint('ProfileTab profile load note: $err');
+        debugPrint('ProfileTab profile load notice: $err');
       }
 
-      _fetchLikesAndCommentsCount(profileId);
+      await _fetchLikesAndCommentsCount(uid: uid, email: cleanEmail, fallbackId: me?.id);
     } catch (_) {}
   }
 
-  Future<void> _fetchLikesAndCommentsCount(String profileId) async {
+  Future<void> _fetchLikesAndCommentsCount({
+    required String uid,
+    required String email,
+    String? fallbackId,
+  }) async {
     try {
+      final targetKeys = <String>{
+        if (uid.isNotEmpty) uid,
+        if (email.isNotEmpty) email,
+        if (fallbackId != null && fallbackId.isNotEmpty) fallbackId,
+      }.toList();
+
+      if (targetKeys.isEmpty) return;
+
       final likesSnap = await FirebaseFirestore.instance
           .collection('profile_card_likes')
-          .where('profile_id', isEqualTo: profileId)
+          .where('profile_id', whereIn: targetKeys.take(10).toList())
           .limit(100)
           .get(const GetOptions(source: Source.serverAndCache));
 
@@ -92,7 +126,7 @@ class _ProfileTabState extends State<ProfileTab> {
 
       final commentsSnap = await FirebaseFirestore.instance
           .collection('profile_card_comments')
-          .where('profile_id', isEqualTo: profileId)
+          .where('profile_id', whereIn: targetKeys.take(10).toList())
           .limit(100)
           .get(const GetOptions(source: Source.serverAndCache));
 

@@ -4,7 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kurichiyar_matrimony/core/models/models.dart';
 import 'package:kurichiyar_matrimony/core/utils/mock_data.dart';
 import 'package:kurichiyar_matrimony/features/chat/chat_tab.dart';
-import 'package:kurichiyar_matrimony/features/clan_feed/widgets/tharavad_horizontal_circles.dart';
+import 'package:kurichiyar_matrimony/features/clan_feed/widgets/global_feed_header.dart';
+import 'package:kurichiyar_matrimony/widgets/tharavadu/tharavadu_chat_feed.dart';
 
 void main() {
   late UserProfile mockUser;
@@ -72,25 +73,59 @@ void main() {
       expect(find.text('Premium Secure Inbox'), findsOneWidget);
     });
 
-    testWidgets('TharavadHorizontalCircles renders story row with Home Icon and Send Message Button', (tester) async {
+    testWidgets('GlobalFeedHeader renders + സ്റ്റാറ്റസ് button and no Send Message Button', (tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
 
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: Scaffold(
-            body: TharavadHorizontalCircles(currentUser: mockUser),
+            body: GlobalFeedHeader(),
           ),
         ),
       );
 
       await tester.pump();
 
-      // Verify story circle and 'മെസ്സേജ് അയക്കുക' button are present
-      expect(find.widgetWithText(ElevatedButton, 'മെസ്സേജ് അയക്കുക'), findsOneWidget);
-      expect(find.byIcon(Icons.home), findsOneWidget);
-      expect(find.text('എന്റെ തറവാട്'), findsOneWidget);
+      // Verify 'മെസ്സേജ് അയക്കുക' button is completely removed
+      expect(find.text('മെസ്സേജ് അയക്കുക'), findsNothing);
+      expect(find.widgetWithText(ElevatedButton, 'മെസ്സേജ് അയക്കുക'), findsNothing);
+
+      // Verify + സ്റ്റാറ്റസ് button is present on the feed header
+      expect(find.text('+ സ്റ്റാറ്റസ്'), findsOneWidget);
+    });
+
+    testWidgets('TharavaduChatFeed renders read-only banner when viewing other Tharavad group', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final otherClan = Clan(
+        id: 99,
+        name: 'കരിമ്പൻ',
+        nameMl: 'കരിമ്പൻ',
+        nameEn: 'Karimban',
+        type: 'pandi',
+        clanGroup: 'പന്തി',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TharavaduChatFeed(
+              clan: otherClan,
+              currentUser: mockUser,
+              onClanImageUpdate: (_) {},
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+
+      // Verify read-only banner is displayed for non-own Tharavad
+      expect(find.textContaining('സ്വന്തം തറവാട്ടിൽ മാത്രമേ മെസ്സേജ് അയക്കാൻ സാധിക്കൂ'), findsOneWidget);
     });
   });
 }

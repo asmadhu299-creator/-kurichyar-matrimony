@@ -109,6 +109,17 @@ class _SupportLobbyScreenState extends State<SupportLobbyScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          tooltip: 'പിന്നോട്ട് (Back)',
+          onPressed: () {
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            } else {
+              Navigator.pushReplacementNamed(context, '/home');
+            }
+          },
+        ),
         title: const Text(
           'സപ്പോർട്ട് ലോബി',
           style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),

@@ -18,10 +18,13 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import '../../features/calls/incoming_call_dialog.dart';
 import '../../features/calls/secure_audio_call_screen.dart';
+import '../../features/calls/webrtc_incoming_call_screen.dart';
 import '../widgets/kurichiyar_matrimony_app.dart';
 import '../bootstrap/app_notifications_setup.dart';
 import '../bootstrap/notification_channels_data.dart';
 import 'call_service.dart';
+import 'call_signal_guard.dart';
+import 'fcm_call_guard_helper.dart';
 import 'fcm_token_sync_helper.dart';
 import 'profile_email_lookup_helper.dart';
 
@@ -30,7 +33,6 @@ class NotificationManager {
   static final NotificationManager instance = NotificationManager._();
 
   static String? currentActiveChatId;
-  static AudioPlayer? _cachedSoundPlayer;
 
   static void playNotificationTone([String? soundName]) {
     try {
@@ -115,20 +117,32 @@ class NotificationManager {
                   event.body?['extra']?['caller_id']?.toString() ?? '';
               final callerName =
                   event.body?['nameCaller']?.toString() ?? 'കുറിച്ച്യർ ഉപയോക്താവ്';
+              final rawCallType = event.body?['extra']?['call_type']?.toString() ?? '';
+              final isWebRtc = rawCallType == 'webrtc_voip';
               final callType = (event.body?['type'] == 1) ? 'video' : 'audio';
 
+              if (callId.isNotEmpty) {
+                await CallSignalGuard.instance.markHandled(callId);
+                IncomingCallDialog.dismissIfActive(callId);
+              }
               if (callId.isNotEmpty && appNavigatorKey.currentState != null) {
                 appNavigatorKey.currentState!.push(
                   MaterialPageRoute(
-                    builder: (_) => SecureAudioCallScreen(
-                      currentUserId: currentUserId,
-                      targetUserId: callerId,
-                      targetUserName: callerName,
-                      callId: callId,
-                      callType: callType,
-                      isCaller: false,
-                      maxDurationMinutes: 15,
-                    ),
+                    builder: (_) => isWebRtc
+                        ? WebRtcIncomingCallScreen(
+                            callId: callId,
+                            callerName: callerName,
+                            currentUserId: currentUserId,
+                          )
+                        : SecureAudioCallScreen(
+                            currentUserId: currentUserId,
+                            targetUserId: callerId,
+                            targetUserName: callerName,
+                            callId: callId,
+                            callType: callType,
+                            isCaller: false,
+                            maxDurationMinutes: 15,
+                          ),
                   ),
                 );
               }
@@ -168,6 +182,13 @@ class NotificationManager {
               try {
                 FlutterRingtonePlayer().stop();
               } catch (_) {}
+              final endedId = event.body?['extra']?['call_id']?.toString() ??
+                  event.body?['id']?.toString() ??
+                  '';
+              if (endedId.isNotEmpty) {
+                await CallSignalGuard.instance.markHandled(endedId);
+                IncomingCallDialog.dismissIfActive(endedId);
+              }
               break;
 
             default:
@@ -179,26 +200,37 @@ class NotificationManager {
       }
 
       // Listen for foreground notifications and display high-importance local alert
-      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      FirebaseMessaging.onMessage.listen((RemoteMessage message) async {
         debugPrint(
           "FCM_DEBUG: Received FOREGROUND message: ${message.notification?.title}",
         );
 
         final type = message.data['type']?.toString().toUpperCase();
-        if (type == 'CALL' ||
-            type == 'INCOMING_CALL' ||
-            type == 'AUDIO_CALL' ||
-            type == 'VIDEO_CALL') {
-          final callId = message.data['call_id'] ??
-              message.data['id'] ??
-              'call_${DateTime.now().millisecondsSinceEpoch}';
+        if (FcmCallGuardHelper.isIncomingCallPush(message.data)) {
+          final allow = await FcmCallGuardHelper.shouldDisplayPushCall(
+            message,
+            firestore: FirebaseFirestore.instance,
+          );
+          if (!allow) return;
+
+          final callId = (message.data['call_id'] ??
+                  message.data['callId'] ??
+                  message.data['id'] ??
+                  '')
+              .toString()
+              .trim();
+          if (callId.isEmpty) return;
           final callerId = message.data['caller_id']?.toString() ?? '';
           final callerName = message.data['caller_name']?.toString() ??
-              'കുറിച്ച്യർ ഉപയോക്താവ്';
+              'അഡ്മിൻ സപ്പോർട്ട്';
           final callType =
               (message.data['call_type'] ?? 'audio').toString().toLowerCase();
+          final isWebRtc =
+              callType == 'webrtc_voip' || type == 'INCOMING_WEBRTC_CALL';
           final isVideo = callType == 'video' || type == 'VIDEO_CALL';
           final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
+          final remainingSec =
+              CallSignalGuard.remainingActiveSeconds(message.data).clamp(5, 45);
 
           // Play system ringtone
           try {
@@ -215,8 +247,10 @@ class NotificationManager {
               callId: callId,
               callerId: callerId,
               callerName: callerName,
-              callType: isVideo ? 'video' : 'audio',
+              callType: isWebRtc ? 'webrtc_voip' : (isVideo ? 'video' : 'audio'),
               currentUserId: currentUserId,
+              isWebRtcVoip: isWebRtc,
+              autoDismissSeconds: remainingSec,
             );
           }
 
@@ -229,12 +263,13 @@ class NotificationManager {
               avatar: 'assets/images/logo_kym.png',
               handle: 'കമ്മ്യൂണിറ്റി സുരക്ഷിത കോൾ',
               type: isVideo ? 1 : 0,
-              duration: 35000,
+              duration: remainingSec * 1000,
               textAccept: 'സ്വീകരിക്കുക',
               textDecline: 'കട്ട് ചെയ്യുക',
               extra: <String, dynamic>{
                 'call_id': callId,
                 'caller_id': callerId,
+                'call_type': callType,
               },
               android: const AndroidParams(
                 isCustomNotification: true,
@@ -973,6 +1008,13 @@ class NotificationManager {
       if (cleanEmail.isNotEmpty) cleanEmail,
     };
 
+    final fastToken = await FcmTokenSyncHelper.lookupTokenFromTokensAndLookup(
+      FirebaseFirestore.instance,
+      targetDocIds,
+      cleanEmail,
+    );
+    if (fastToken != null) return fastToken;
+
     // 1. Try direct doc lookup across collections for all target doc IDs
     for (final docId in targetDocIds) {
       for (final col in ['kurichiyar_profiles', 'users']) {
@@ -1107,38 +1149,11 @@ class NotificationManager {
       debugPrint('REAL_FCM_TOKEN_REGISTERED: $token');
       debugPrint('========================================');
 
-      final authUser = FirebaseAuth.instance.currentUser;
-      final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(authUser?.email);
-      final effectiveId = (authUser != null && authUser.uid.isNotEmpty)
-          ? authUser.uid
-          : userId;
-
-      final targetDocIds = <String>{
-        if (effectiveId.isNotEmpty) effectiveId,
-        if (cleanEmail.isNotEmpty) cleanEmail,
-      };
-
-      for (final docId in targetDocIds) {
-        for (final col in ['kurichiyar_profiles', 'users', 'profiles']) {
-          try {
-            await FirebaseFirestore.instance.collection(col).doc(docId).set({
-              'fcm_token': token,
-              'fcmToken': token,
-              'updated_at': FieldValue.serverTimestamp(),
-            }, SetOptions(merge: true));
-          } catch (_) {}
-        }
-      }
-
-      if (cleanEmail.isNotEmpty) {
-        try {
-          await FirebaseFirestore.instance.collection('email_lookup').doc(cleanEmail).set({
-            'fcm_token': token,
-            'fcmToken': token,
-            'updated_at': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
-        } catch (_) {}
-      }
+      await FcmTokenSyncHelper.persistFcmTokenSafely(
+        db: FirebaseFirestore.instance,
+        token: token,
+        fallbackUserId: userId,
+      );
 
       return true;
     } catch (e, stack) {

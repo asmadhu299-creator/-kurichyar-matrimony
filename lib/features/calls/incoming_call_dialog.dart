@@ -1,284 +1,117 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
+import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import '../../core/services/call_service.dart';
+import '../../core/services/call_signal_guard.dart';
 import '../../core/utils/haptic_helper.dart';
+import 'incoming_call_dialog_ui.dart';
 import 'secure_audio_call_screen.dart';
 import 'webrtc_incoming_call_screen.dart';
 
-/// Incoming Mediated Safe Call Alert Dialog for Receiver (e.g. Madhu).
-/// Displays high-priority incoming audio/video call notification with Accept and Reject actions.
+/// High-priority incoming call dialog with immediate remote dismissal and replay protection.
 class IncomingCallDialog extends StatefulWidget {
-  final String callId;
-  final String callerId;
-  final String callerName;
-  final String callType; // 'audio', 'video', or 'webrtc_voip'
-  final String currentUserId;
+  final String callId, callerId, callerName, callType, currentUserId;
   final bool isWebRtcVoip;
-
+  final int autoDismissSeconds;
   static bool isShowing = false;
+  static String? _activeCallId;
+  static BuildContext? _activeDialogContext;
 
   const IncomingCallDialog({
-    super.key,
-    required this.callId,
-    required this.callerId,
-    required this.callerName,
-    required this.callType,
-    required this.currentUserId,
-    this.isWebRtcVoip = false,
+    super.key, required this.callId, required this.callerId, required this.callerName,
+    required this.callType, required this.currentUserId, this.isWebRtcVoip = false, this.autoDismissSeconds = 30,
   });
 
   static Future<void> show(
     BuildContext context, {
-    required String callId,
-    required String callerId,
-    required String callerName,
-    required String callType,
-    required String currentUserId,
-    bool isWebRtcVoip = false,
+    required String callId, required String callerId, required String callerName,
+    required String callType, required String currentUserId,
+    bool isWebRtcVoip = false, int autoDismissSeconds = 30,
   }) async {
-    if (isShowing) return;
-    isShowing = true;
+    if (isShowing || CallSignalGuard.instance.isHandled(callId)) return;
+    isShowing = true; _activeCallId = callId;
     try {
       await showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (ctx) => IncomingCallDialog(
-          callId: callId,
-          callerId: callerId,
-          callerName: callerName,
-          callType: callType,
-          currentUserId: currentUserId,
-          isWebRtcVoip: isWebRtcVoip,
+        context: context, barrierDismissible: false,
+        builder: (_) => IncomingCallDialog(
+          callId: callId, callerId: callerId, callerName: callerName, callType: callType,
+          currentUserId: currentUserId, isWebRtcVoip: isWebRtcVoip, autoDismissSeconds: autoDismissSeconds,
         ),
       );
     } finally {
       isShowing = false;
+      if (_activeCallId == callId) { _activeCallId = null; _activeDialogContext = null; }
     }
+  }
+
+  static void dismissIfActive(String callId) {
+    if (_activeCallId != callId) return;
+    _stopAudio(callId);
+    final ctx = _activeDialogContext; _activeDialogContext = null; _activeCallId = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (ctx != null && ctx.mounted && Navigator.canPop(ctx)) Navigator.pop(ctx); });
+  }
+
+  static void _stopAudio(String callId) {
+    try { FlutterRingtonePlayer().stop(); } catch (_) {}
+    try { FlutterCallkitIncoming.endCall(callId); } catch (_) {}
   }
 
   @override
   State<IncomingCallDialog> createState() => _IncomingCallDialogState();
 }
 
-class _IncomingCallDialogState extends State<IncomingCallDialog>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _pulseController;
+class _IncomingCallDialogState extends State<IncomingCallDialog> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
   Timer? _autoDismissTimer;
+  bool _dismissed = false;
 
   @override
   void initState() {
     super.initState();
+    IncomingCallDialog._activeDialogContext = context;
+    if (CallSignalGuard.instance.isHandled(widget.callId)) { WidgetsBinding.instance.addPostFrameCallback((_) => _closeLocally()); return; }
     HapticHelper.heavyImpact();
-    try {
-      FlutterRingtonePlayer().playRingtone(looping: true);
-    } catch (_) {}
-
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    )..repeat(reverse: true);
-
-    // 30 seconds auto-dismiss ringing timeout
-    _autoDismissTimer = Timer(const Duration(seconds: 30), () {
-      try {
-        FlutterRingtonePlayer().stop();
-      } catch (_) {}
-      try {
-        FlutterCallkitIncoming.endCall(widget.callId);
-      } catch (_) {}
-      if (mounted && Navigator.canPop(context)) {
-        Navigator.pop(context);
-      }
+    try { FlutterRingtonePlayer().playRingtone(looping: true); } catch (_) {}
+    _autoDismissTimer = Timer(Duration(seconds: widget.autoDismissSeconds), () {
+      if (_dismissed) return;
+      CallService.instance.updateCallSessionStatus(widget.callId, 'missed', endReason: 'No Answer Timeout', targetUserId: widget.currentUserId);
+      _closeLocally();
     });
+  }
+
+  void _silenceAndMark() {
+    if (_dismissed) return;
+    _dismissed = true; _autoDismissTimer?.cancel();
+    CallSignalGuard.instance.markHandled(widget.callId);
+    IncomingCallDialog._stopAudio(widget.callId);
+  }
+
+  void _closeLocally() { _silenceAndMark(); if (mounted && Navigator.canPop(context)) Navigator.pop(context); }
+
+  void _acceptCall() {
+    _silenceAndMark();
+    final nav = Navigator.of(context); if (nav.canPop()) nav.pop();
+    nav.push(MaterialPageRoute(builder: (_) => widget.isWebRtcVoip || widget.callType == 'webrtc_voip'
+        ? WebRtcIncomingCallScreen(callId: widget.callId, callerName: widget.callerName, currentUserId: widget.currentUserId)
+        : SecureAudioCallScreen(currentUserId: widget.currentUserId, targetUserId: widget.callerId, targetUserName: widget.callerName, callId: widget.callId, callType: widget.callType, isCaller: false)));
+  }
+
+  Future<void> _rejectCall() async {
+    _silenceAndMark();
+    await CallService.instance.rejectCallSession(widget.callId, widget.currentUserId);
+    if (mounted && Navigator.canPop(context)) Navigator.pop(context);
   }
 
   @override
   void dispose() {
-    try {
-      FlutterRingtonePlayer().stop();
-    } catch (_) {}
-    try {
-      FlutterCallkitIncoming.endCall(widget.callId);
-    } catch (_) {}
-    _pulseController.dispose();
     _autoDismissTimer?.cancel();
-    super.dispose();
-  }
-
-  void _acceptCall() {
-    _autoDismissTimer?.cancel();
-    try {
-      FlutterRingtonePlayer().stop();
-    } catch (_) {}
-    try {
-      FlutterCallkitIncoming.endCall(widget.callId);
-    } catch (_) {}
-
-    if (Navigator.canPop(context)) {
-      Navigator.pop(context);
-    }
-
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => widget.isWebRtcVoip || widget.callType == 'webrtc_voip'
-            ? WebRtcIncomingCallScreen(
-                callId: widget.callId,
-                callerName: widget.callerName,
-                currentUserId: widget.currentUserId,
-              )
-            : SecureAudioCallScreen(
-                currentUserId: widget.currentUserId,
-                targetUserId: widget.callerId,
-                targetUserName: widget.callerName,
-                callId: widget.callId,
-                callType: widget.callType,
-                isCaller: false,
-                maxDurationMinutes: 15,
-              ),
-      ),
-    );
-  }
-
-  Future<void> _rejectCall() async {
-    _autoDismissTimer?.cancel();
-    try {
-      FlutterRingtonePlayer().stop();
-    } catch (_) {}
-    try {
-      FlutterCallkitIncoming.endCall(widget.callId);
-    } catch (_) {}
-
-    await CallService.instance.rejectCallSession(
-      widget.callId,
-      widget.currentUserId,
-    );
-    if (mounted && Navigator.canPop(context)) {
-      Navigator.pop(context);
-    }
+    if (IncomingCallDialog._activeDialogContext == context) IncomingCallDialog._activeDialogContext = null;
+    IncomingCallDialog._stopAudio(widget.callId); _pulse.dispose(); super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final bool isVideo = widget.callType == 'video';
-
-    return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      backgroundColor: const Color(0xFF0F172A),
-      child: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Pulse Avatar
-            AnimatedBuilder(
-              animation: _pulseController,
-              builder: (context, child) {
-                return Transform.scale(
-                  scale: 1.0 + (_pulseController.value * 0.12),
-                  child: CircleAvatar(
-                    radius: 44,
-                    backgroundColor: isVideo
-                        ? Colors.blue.shade700
-                        : Colors.green.shade700,
-                    child: Icon(
-                      isVideo ? Icons.videocam : Icons.phone,
-                      size: 44,
-                      color: Colors.white,
-                    ),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(height: 20),
-
-            Text(
-              isVideo ? '📹 ഇൻകമിംഗ് വീഡിയോ കോൾ' : '📞 ഇൻകമിംഗ് ഓഡിയോ കോൾ',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Colors.amber,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            Text(
-              widget.callerName,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 6),
-
-            const Text(
-              'അഡ്മിൻ മധ്യസ്ഥതയിലുള്ള സുരക്ഷിത കോൾ',
-              style: TextStyle(fontSize: 12, color: Colors.white54),
-            ),
-            const SizedBox(height: 28),
-
-            // Action Buttons (Reject & Accept)
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                // Reject Button
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton.filled(
-                      iconSize: 32,
-                      onPressed: _rejectCall,
-                      icon: const Icon(Icons.call_end),
-                      style: IconButton.styleFrom(
-                        backgroundColor: Colors.red,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.all(16),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'നിരസിക്കുക',
-                      style: TextStyle(color: Colors.redAccent, fontSize: 12),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(width: 24),
-
-                // Accept Button
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton.filled(
-                      iconSize: 32,
-                      onPressed: _acceptCall,
-                      icon: Icon(isVideo ? Icons.videocam : Icons.call),
-                      style: IconButton.styleFrom(
-                        backgroundColor: const Color(0xFF22C55E),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.all(16),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'സ്വീകരിക്കുക',
-                      style: TextStyle(
-                        color: Color(0xFF22C55E),
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => IncomingCallDialogBody(
+    pulseController: _pulse, isVideo: widget.callType == 'video', callerName: widget.callerName, onAccept: _acceptCall, onReject: _rejectCall,
+  );
 }

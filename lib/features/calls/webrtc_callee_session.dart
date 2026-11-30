@@ -11,25 +11,60 @@ class WebRtcCalleeSession {
   final Set<String> _addedCandidates = {};
   RTCPeerConnection? _pc;
   MediaStream? _localStream;
+  MediaStream? _remoteStream;
   bool _remoteSet = false;
   bool _isMuted = false;
 
   bool get isMuted => _isMuted;
+  MediaStream? get remoteStream => _remoteStream;
 
   Future<bool> acceptCall({required String callId, required void Function(String) onStateChange}) async {
     try {
       _localStream = await navigator.mediaDevices.getUserMedia({'audio': true, 'video': false});
       _pc = await createPeerConnection(WebRtcIceHelper.configuration);
+
       for (final track in _localStream!.getTracks()) {
         await _pc!.addTrack(track, _localStream!);
       }
+
+      _pc!.onTrack = (RTCTrackEvent event) {
+        debugPrint('[WebRtcCalleeSession] onTrack event: ${event.track.kind}, id: ${event.track.id}');
+        if (event.track.kind == 'audio') {
+          event.track.enabled = true;
+          if (event.streams.isNotEmpty) {
+            _remoteStream = event.streams.first;
+            for (final t in _remoteStream!.getAudioTracks()) {
+              t.enabled = true;
+            }
+          }
+        }
+      };
+
+      _pc!.onAddStream = (MediaStream stream) {
+        debugPrint('[WebRtcCalleeSession] onAddStream event: ${stream.id}');
+        _remoteStream = stream;
+        for (final t in _remoteStream!.getAudioTracks()) {
+          t.enabled = true;
+        }
+      };
+
       _pc!.onIceCandidate = (c) {
         if ((c.candidate ?? '').isNotEmpty) WebRtcIceHelper.writeCalleeCandidate(_firestore, callId, c);
       };
+
       _pc!.onConnectionState = (s) {
-        if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnected) onStateChange('connected');
-        if (s == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected || s == RTCPeerConnectionState.RTCPeerConnectionStateFailed) onStateChange('ended');
+        if (s == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+          if (!kIsWeb) {
+            try { Helper.setSpeakerphoneOn(true); } catch (_) {}
+          }
+          onStateChange('connected');
+        }
+        if (s == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
+            s == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+          onStateChange('ended');
+        }
       };
+
       _listenSignaling(callId, onStateChange);
       for (final col in WebRtcIceHelper.collections) {
         final snap = await _firestore.collection(col).doc(callId).get();
@@ -70,6 +105,9 @@ class WebRtcCalleeSession {
       final ans = await _pc!.createAnswer();
       await _pc!.setLocalDescription(ans);
       await WebRtcIceHelper.publishAnswer(_firestore, callId, ans.sdp ?? '');
+      if (!kIsWeb) {
+        try { await Helper.setSpeakerphoneOn(true); } catch (_) {}
+      }
       onState('connected');
       return true;
     }

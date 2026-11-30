@@ -55,16 +55,12 @@ class MalayalamSpeechService {
     );
   }
 
-  /// Evaluates whether the recorded audio buffer contains sufficient vocal energy,
-  /// using high-sensitivity thresholds (-75.0 dBFS and >= 250 bytes).
+  /// Evaluates whether the recorded audio buffer contains valid vocal data.
   bool hasSufficientAudioEnergy({
     required double maxRecordedAmplitude,
     required int byteLength,
   }) {
-    // If amplitude was measured, check against high-sensitivity threshold (-75.0 dBFS)
-    final bool amplitudeValid = maxRecordedAmplitude > audioEnergySensitivityThreshold;
-    final bool bufferValid = byteLength >= minAudioBufferBytes;
-
-    return bufferValid && amplitudeValid;
+    if (byteLength >= 100) return true;
+    return maxRecordedAmplitude > audioEnergySensitivityThreshold;
   }
 }

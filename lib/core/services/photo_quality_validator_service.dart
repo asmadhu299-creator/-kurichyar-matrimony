@@ -49,6 +49,16 @@ class PhotoQualityValidatorService {
   static const String kFaceNotClearEn =
       'Face is not clearly visible. Please face straight without mask, helmet, or dark eyewear.';
 
+  static const String kFarAwayDistantMl =
+      'അകലെയുള്ള അല്ലെങ്കിൽ വ്യക്തതയില്ലാത്ത ഫോട്ടോ സ്വീകരിക്കില്ല. പ്രൊഫൈലിനായി മുഖവും തോൾഭാഗവും വ്യക്തമായി കാണുന്ന ക്ലോസപ്പ് / ഹാഫ് സൈസ് ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക.';
+  static const String kFarAwayDistantEn =
+      'Far-away or distant photos are not permitted. Please upload a clear close-up or half-size face portrait.';
+
+  static const String kFeaturesObscuredMl =
+      'മുഖത്തിന്റെ കണ്ണ്, മൂക്ക്, ചുണ്ട് എന്നീ സവിശേഷതകൾ വ്യക്തമായി കാണുന്നില്ല. മാസ്ക്, കണ്ണട, തലമുടി മറഞ്ഞ ചിത്രങ്ങൾ എന്നിവ ഒഴിവാക്കുക.';
+  static const String kFeaturesObscuredEn =
+      'Facial features (eyes, nose, mouth) are not clearly recognizable. Please upload an unobscured clear portrait.';
+
   // Static legacy aliases for backward compatibility across the app
   static const String kFaceNotClearMsg = kFaceNotClearMl;
   static const String kMultipleFacesMsg = kMultipleFacesMl;
@@ -234,7 +244,7 @@ class PhotoQualityValidatorService {
     }
   }
 
-  /// Verifies face clarity, single face, orientation (+/- 15 deg), and unobscured landmarks
+  /// Verifies face clarity, single face, close-up ratio, and unobscured landmarks (eyes, nose, mouth)
   Future<PhotoValidationResult> _checkFaceClarity(
     InputImage inputImage, {
     bool isFullLength = false,
@@ -245,7 +255,7 @@ class PhotoQualityValidatorService {
         enableLandmarks: true,
         enableClassification: true,
         performanceMode: FaceDetectorMode.accurate,
-        minFaceSize: isFullLength ? 0.03 : 0.08,
+        minFaceSize: isFullLength ? 0.03 : 0.20,
       );
 
       faceDetector = FaceDetector(options: options);
@@ -261,19 +271,35 @@ class PhotoQualityValidatorService {
 
       final face = faces.first;
 
+      // 1. Close-up / Half-size Ratio Check (Rejects distant/wide-angle photos where person is standing far away)
+      if (!isFullLength) {
+        final boundingBox = face.boundingBox;
+        final imgWidth = inputImage.metadata?.size.width;
+        final imgHeight = inputImage.metadata?.size.height;
+
+        if (imgWidth != null && imgHeight != null && imgWidth > 0 && imgHeight > 0) {
+          final faceAreaRatio = (boundingBox.width * boundingBox.height) / (imgWidth * imgHeight);
+          if (faceAreaRatio < 0.04) {
+            return PhotoValidationResult.failure(kFarAwayDistantMl, kFarAwayDistantEn);
+          }
+        }
+      }
+
+      // 2. Pose & Orientation Check
       final double? yaw = face.headEulerAngleY;
       final double? roll = face.headEulerAngleZ;
       final double? pitch = face.headEulerAngleX;
 
-      if ((yaw != null && (yaw < -12.0 || yaw > 12.0)) ||
-          (roll != null && (roll < -12.0 || roll > 12.0)) ||
-          (pitch != null && (pitch < -12.0 || pitch > 12.0))) {
+      if ((yaw != null && (yaw < -15.0 || yaw > 15.0)) ||
+          (roll != null && (roll < -15.0 || roll > 15.0)) ||
+          (pitch != null && (pitch < -15.0 || pitch > 15.0))) {
         return PhotoValidationResult.failure(
           'മുഖം ക്യാമറയിലേക്ക് നേരെ നോക്കുന്ന ചിത്രം നൽകുക. തല ചരിഞ്ഞതോ വശങ്ങളിലേക്ക് തിരിഞ്ഞതോ പാടില്ല.',
           'Please face straight towards the camera. Tilted or side-facing photos are not permitted.',
         );
       }
 
+      // 3. Facial Feature Recognition Check (eyes, nose, mouth/lips)
       final leftEye = face.landmarks[FaceLandmarkType.leftEye];
       final rightEye = face.landmarks[FaceLandmarkType.rightEye];
       final noseBase = face.landmarks[FaceLandmarkType.noseBase];
@@ -283,7 +309,7 @@ class PhotoQualityValidatorService {
           rightEye == null ||
           noseBase == null ||
           bottomMouth == null) {
-        return PhotoValidationResult.failure(kFaceNotClearMl, kFaceNotClearEn);
+        return PhotoValidationResult.failure(kFeaturesObscuredMl, kFeaturesObscuredEn);
       }
 
       return PhotoValidationResult.success;

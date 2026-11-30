@@ -59,14 +59,9 @@ class AppBackgroundServices {
 
   static void _attachFcmTokenListener() {
     FirebaseAuth.instance.authStateChanges().listen((user) async {
-      if (user == null || kIsWeb) return;
+      if (user == null || user.isAnonymous || kIsWeb) return;
       try {
-        final token = await FirebaseMessaging.instance.getToken();
-        if (token == null) return;
-        await FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(user.uid).set(
-          {'fcm_token': token, 'updated_at': FieldValue.serverTimestamp()},
-          SetOptions(merge: true),
-        );
+        await NotificationManager.instance.registerFCMToken(user.uid);
       } catch (_) {}
     }, onError: (_) {});
   }

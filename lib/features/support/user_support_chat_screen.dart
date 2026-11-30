@@ -23,6 +23,8 @@ import '../profile_detail/profile_detail_page.dart';
 import '../../core/services/first_use_helper_service.dart';
 import '../../core/services/malayalam_speech_service.dart';
 import '../../core/services/profile_email_lookup_helper.dart';
+import '../../core/services/registration_route_helper.dart';
+import '../../core/widgets/voiceover_player.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/widgets/one_time_malayalam_helper_card.dart';
 import 'support_lobby_screen.dart';
@@ -72,6 +74,7 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
   // Two-Way Live Conversational Voice Mode (Interactive Voice Chat)
   bool _isLiveVoiceMode = false;
   LiveVoiceState _liveVoiceState = LiveVoiceState.off;
+  int _unclearVoiceCount = 0;
 
   // Current user lineage context for smart Tharavadu matching
   String? _userGender;
@@ -203,6 +206,13 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
     if (!_isLiveVoiceMode || !mounted) return;
 
     try {
+      try { await MalayalamTtsService.instance.stop(); } catch (_) {}
+      try { await VoiceoverPlayer.instance.stop(); } catch (_) {}
+
+      // Flush OS speaker buffer before opening microphone to prevent self-hearing TTS
+      await Future.delayed(const Duration(milliseconds: 300));
+      if (!_isLiveVoiceMode || !mounted) return;
+
       String? filePath;
       if (kIsWeb) {
         await _audioRecorder.start(
@@ -335,8 +345,23 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
 
   /// Polite clarifying follow-up when speech input is unclear, silent, or drowned by ambient noise
   Future<void> _handleUnclearVoiceInput() async {
+    if (_unclearVoiceCount > 0) {
+      if (_isLiveVoiceMode && mounted) {
+        setState(() {
+          _liveVoiceState = LiveVoiceState.listening;
+        });
+        Future.delayed(const Duration(milliseconds: 1000), () {
+          if (_isLiveVoiceMode && mounted && !_isRecording) {
+            _startLiveVoiceTurn();
+          }
+        });
+      }
+      return;
+    }
+
+    _unclearVoiceCount++;
     const unclearPrompt =
-        "ക്ഷമിക്കണം, പശ്ചാത്തല ശബ്ദം കാരണം താങ്കൾ പറഞ്ഞത് വ്യക്തമായി കേൾക്കാൻ സാധിച്ചില്ല. ദയവായി ചോദ്യം ഒന്നുകൂടി ചോദിക്കാമോ? (ഉദാഹരണത്തിന്: നിങ്ങളുടെ തറവാട്ടുപേര്, മാച്ചിംഗ് ആലോചനകൾ, അല്ലെങ്കിൽ പ്രൊഫൈൽ വിവരങ്ങൾ)";
+        "ശബ്ദം വ്യക്തമായി കേൾക്കാൻ കഴിഞ്ഞില്ല. ദയവായി ചോദ്യം ഒന്നുകൂടി ചോദിക്കാമോ? (അല്ലെങ്കിൽ താഴെ ടൈപ്പ് ചെയ്യാവുന്നതാണ്)";
 
     final botNowIso = DateTime.now().toUtc().toIso8601String();
     final botMsg = {
@@ -381,7 +406,7 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
         unclearPrompt,
         onComplete: () {
           if (_isLiveVoiceMode && mounted) {
-            Future.delayed(const Duration(milliseconds: 600), () {
+            Future.delayed(const Duration(milliseconds: 1000), () {
               if (_isLiveVoiceMode && mounted) {
                 _startLiveVoiceTurn();
               }
@@ -749,6 +774,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
     final text = (customText ?? _msgController.text).trim();
     if (text.isEmpty) return;
 
+    _unclearVoiceCount = 0;
+
     if (customText == null) {
       _msgController.clear();
     }
@@ -798,50 +825,33 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
       List<Map<String, dynamic>> matchingProfiles = [];
       bool show57CardsDeck = false;
 
-      // Check if user is querying or specifying a Tharavadu for matching profiles
+      // Conversational Step-by-Step Tharavadu Compatibility Assistant (No Profile Cards)
       final detectedTharavadu =
           TharavaduChatMatchingService.instance.findTharavadu(text);
 
-      if (detectedTharavadu != null) {
-        final tharavaduName = detectedTharavadu['name_ml']?.toString() ??
-            detectedTharavadu['name']?.toString() ??
-            text;
-        final matchRes = await TharavaduChatMatchingService.instance
-            .findSpecificMatchingProfilesForTharavadu(
-          userTharavaduInput: tharavaduName,
-          currentUserId: widget.userId,
-          userGender: _userGender,
+      if (detectedTharavadu != null ||
+          text.contains("തറവാട്") ||
+          text.contains("പൊരുത്തം") ||
+          text.contains("ചെക്കൻ") ||
+          text.contains("പെൺ") ||
+          text.contains("ആൺ")) {
+        botResponseText = RuleBasedChatbotService.instance.processConversationalCompatibility(
+          text,
+          currentUserName: widget.userName,
+          currentUserGender: _userGender,
+          currentUserTharavadu: _userTharavadu,
         );
-        botResponseText = matchRes.explanationMalayalam;
-        matchingProfiles = matchRes.matchingProfiles;
-      } else if (TharavaduChatMatchingService.instance
-              .is57TharavaduListRequested(text) ||
-          text.contains("തറവാട് മാച്ചിംഗ്") ||
-          text.contains("family matching") ||
-          text.contains("കുടുംബ മാച്ചിംഗ്") ||
-          text.contains("മാച്ചുകൾ കണ്ടെത്തുക")) {
-        botResponseText =
-            TharavaduChatMatchingService.instance.get57TharavadusIntroText();
-        show57CardsDeck = true;
-      } else if (text.contains("തറവാട് മാച്ചിംഗ് പ്രൊഫൈലുകൾ") &&
-          _userTharavadu != null &&
-          _userTharavadu!.trim().isNotEmpty) {
-        final matchRes = await TharavaduChatMatchingService.instance
-            .findSpecificMatchingProfilesForTharavadu(
-          userTharavaduInput: _userTharavadu!,
-          currentUserId: widget.userId,
-          userGender: _userGender,
-        );
-        botResponseText = matchRes.explanationMalayalam;
-        matchingProfiles = matchRes.matchingProfiles;
+        matchingProfiles = []; // Strictly no profile cards rendered in Support Assistant
       }
 
       // 0ms Fast-Path: If query matches known community rules, chips or intents, respond instantly
       if (botResponseText == null &&
           RuleBasedChatbotService.instance.hasDirectMatch(text)) {
-        botResponseText = RuleBasedChatbotService.instance.getResponse(
+        botResponseText = RuleBasedChatbotService.instance.processConversationalCompatibility(
           text,
-          language: 'ml',
+          currentUserName: widget.userName,
+          currentUserGender: _userGender,
+          currentUserTharavadu: _userTharavadu,
         );
       }
 
@@ -948,6 +958,18 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
         }).timeout(const Duration(seconds: 4));
       } catch (e) {
         debugPrint('Error saving bot message to DB: $e');
+      }
+
+      // Registration Flow Link: navigate seamlessly when user requests registration
+      if (text.contains("രജിസ്ട്രേഷൻ ആരംഭിക്കുക") ||
+          text.contains("രജിസ്റ്റർ ചെയ്യണം") ||
+          text.contains("പുതിയ രജിസ്ട്രേഷൻ") ||
+          text.contains("start registration")) {
+        Future.delayed(const Duration(milliseconds: 1800), () {
+          if (mounted) {
+            RegistrationRouteHelper.openMatrimonyRegistration(context);
+          }
+        });
       }
 
       // 3. Admin Escalation handling
@@ -1076,52 +1098,79 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
         backgroundColor: const Color(0xFF000080),
         foregroundColor: Colors.white,
         elevation: 2,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'കുറിച്ച്യർ എഐ സപ്പോർട്ട്',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: const BoxDecoration(
-                    color: Colors.greenAccent,
-                    shape: BoxShape.circle,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          tooltip: 'പിന്നോട്ട് (Back)',
+          onPressed: () {
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            } else {
+              Navigator.pushReplacementNamed(context, '/home');
+            }
+          },
+        ),
+        titleSpacing: 0,
+        title: Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'കുറിച്ച്യർ എഐ സപ്പോർട്ട്',
+                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: const BoxDecoration(
+                      color: Colors.greenAccent,
+                      shape: BoxShape.circle,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                const Text(
-                  'എഐ & ലൈവ് സപ്പോർട്ട് ആക്ടീവ്',
-                  style: TextStyle(fontSize: 11, color: Colors.white70),
-                ),
-              ],
-            ),
-          ],
+                  const SizedBox(width: 4),
+                  const Flexible(
+                    child: Text(
+                      'എഐ & ലൈവ് സപ്പോർട്ട്',
+                      style: TextStyle(fontSize: 10, color: Colors.white70),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
         actions: [
           // Two-Way Live Conversational Voice Mode (Interactive Voice Chat)
           IconButton(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            constraints: const BoxConstraints(),
             tooltip: _isLiveVoiceMode
                 ? 'ലൈവ് വോയ്‌സ് മോഡ് നിർത്തുക (Exit Live Voice)'
                 : 'തത്സമയ സംഭാഷണം (Two-Way Live Voice Mode)',
             icon: Icon(
               _isLiveVoiceMode ? Icons.record_voice_over : Icons.record_voice_over_outlined,
               color: _isLiveVoiceMode ? Colors.amberAccent : Colors.white,
-              size: 22,
+              size: 20,
             ),
             onPressed: _toggleLiveVoiceMode,
           ),
           IconButton(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            constraints: const BoxConstraints(),
             tooltip: _isSpeakerOn
                 ? 'ശബ്ദം ഓഫ് ചെയ്യുക (Mute Voice)'
                 : 'ശബ്ദം ഓൺ ചെയ്യുക (വനിതാ ശബ്ദം - Female Voice)',
             icon: Icon(
               _isSpeakerOn ? Icons.volume_up : Icons.volume_off,
               color: _isSpeakerOn ? Colors.greenAccent : Colors.white70,
+              size: 21,
             ),
             onPressed: () {
               setState(() {
@@ -1132,23 +1181,25 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
               });
             },
           ),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.green.shade700,
-              foregroundColor: Colors.white,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            ),
-            icon: const Icon(Icons.phone_in_talk, color: Colors.white, size: 16),
-            label: const Text(
-              'സഹായത്തിനായി വിളിക്കുക',
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+          IconButton(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            constraints: const BoxConstraints(),
+            tooltip: 'സഹായത്തിനായി വിളിക്കുക (Live Call)',
+            icon: Container(
+              padding: const EdgeInsets.all(5),
+              decoration: BoxDecoration(
+                color: Colors.green.shade700,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.phone_in_talk, color: Colors.white, size: 15),
             ),
             onPressed: _initiateLiveAdminCall,
           ),
           IconButton(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            constraints: const BoxConstraints(),
             tooltip: 'സപ്പോർട്ട് ലോബി',
-            icon: const Icon(Icons.meeting_room_outlined, color: Colors.white),
+            icon: const Icon(Icons.meeting_room_outlined, color: Colors.white, size: 20),
             onPressed: () {
               Navigator.push(
                 context,
@@ -1162,10 +1213,13 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
             },
           ),
           IconButton(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            constraints: const BoxConstraints(),
             tooltip: 'Refresh Chat',
-            icon: const Icon(Icons.refresh, color: Colors.white),
+            icon: const Icon(Icons.refresh, color: Colors.white, size: 20),
             onPressed: _fetchMessages,
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: _isLoading

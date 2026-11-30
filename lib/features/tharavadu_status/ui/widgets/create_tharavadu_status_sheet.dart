@@ -64,7 +64,7 @@ class _CreateTharavaduStatusSheetState extends State<CreateTharavaduStatusSheet>
   bool _isPlayingAudio = false;
 
   // Audience & Broadcast state
-  bool _isPublicBroadcast = false;
+  bool _isPublicBroadcast = true;
   late Clan _selectedClan;
 
   // Categorization & Customization
@@ -107,6 +107,7 @@ class _CreateTharavaduStatusSheetState extends State<CreateTharavaduStatusSheet>
   @override
   void initState() {
     super.initState();
+    _isPublicBroadcast = true;
     _audioRecorder = AudioRecorder();
     _audioPlayer = ap.AudioPlayer();
 

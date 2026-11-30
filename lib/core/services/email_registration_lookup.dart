@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'email_registration_status_eval.dart';
+import 'fcm_token_sync_helper.dart';
 import 'profile_email_lookup_helper.dart';
 import 'registration_route_helper.dart';
 
@@ -69,13 +70,17 @@ class EmailRegistrationLookup {
         final doc = await _getDocFresh(db.collection(col).doc(targetId));
         if (doc != null) serverChecked = true;
         if (doc != null && doc.exists && doc.data() != null) {
-          candidates.add({'_id': doc.id, ...doc.data()!});
+          final data = doc.data()!;
+          if (!FcmTokenSyncHelper.isFcmOnlyStub(data)) {
+            candidates.add({'_id': doc.id, ...data});
+          }
         }
       }
     }
 
     if (uid != null && uid.isNotEmpty) await collectId(uid);
     if (cleanEmail.isNotEmpty) {
+      if (cleanEmail != uid) await collectId(cleanEmail);
       final mapped = await _getDocFresh(db.collection('email_lookup').doc(cleanEmail));
       final mappedUid = mapped?.data()?['uid']?.toString().trim() ?? '';
       if (mappedUid.isNotEmpty && mappedUid != uid) await collectId(mappedUid);
@@ -84,8 +89,10 @@ class EmailRegistrationLookup {
         if (snap != null) serverChecked = true;
         if (snap != null) {
           for (final d in snap.docs) {
+            final data = d.data();
+            if (FcmTokenSyncHelper.isFcmOnlyStub(data)) continue;
             effectiveId ??= d.id;
-            candidates.add({'_id': d.id, ...d.data()});
+            candidates.add({'_id': d.id, ...data});
           }
         }
       }

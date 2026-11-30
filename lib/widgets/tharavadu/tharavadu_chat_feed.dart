@@ -19,6 +19,24 @@ class TharavaduChatFeed extends StatelessWidget {
     required this.onClanImageUpdate,
   });
 
+  String _normalizeTharavad(String? str) {
+    if (str == null) return '';
+    return str
+        .toLowerCase()
+        .replaceAll(RegExp(r'[()[\]{}\-_,.:;/\\|]'), ' ')
+        .replaceAll('panthi', '')
+        .replaceAll('bandhu', '')
+        .replaceAll('പന്തി', '')
+        .replaceAll('ബന്ധു', '')
+        .replaceAll('തറവാട്', '')
+        .replaceAll('tharavadu', '')
+        .replaceAll('tharavad', '')
+        .replaceAll('ഗ്രൂപ്പ്', '')
+        .replaceAll('group', '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
   bool _computeIsClanMember(UserProfile? me) {
     if (clan.id == 9999) return true;
     if (me == null || me.id == 'guest' || me.id.isEmpty) return false;
@@ -35,26 +53,35 @@ class TharavaduChatFeed extends StatelessWidget {
       }
     }
 
-    final cName = clan.name.trim().toLowerCase();
-    final cNameMl = clan.nameMl.trim().toLowerCase();
-    final cNameEn = clan.nameEn.trim().toLowerCase();
+    final userTharavadStr = (me.motherTharavadu ??
+            me.motherTharavadName ??
+            me.mothersTarawad ??
+            me.tharavaduName ??
+            '')
+        .trim();
 
-    final userTharavaduNames = <String>[
-      me.tharavaduName.trim().toLowerCase(),
-      (me.motherTharavadu ?? '').trim().toLowerCase(),
-      (me.mothersTarawad ?? '').trim().toLowerCase(),
-      (me.fatherTharavadu ?? '').trim().toLowerCase(),
-    ];
+    final normUser = _normalizeTharavad(userTharavadStr);
+    final normClanName = _normalizeTharavad(clan.name);
+    final normClanMl = _normalizeTharavad(clan.nameMl);
+    final normClanEn = _normalizeTharavad(clan.nameEn);
 
-    for (final name in userTharavaduNames) {
-      if (name.isNotEmpty &&
-          (name == cName ||
-              name == cNameMl ||
-              name == cNameEn ||
-              cName.contains(name) ||
-              cNameMl.contains(name) ||
-              name.contains(cName) ||
-              name.contains(cNameMl))) {
+    if (normUser.isNotEmpty) {
+      if (normClanName.isNotEmpty &&
+          (normUser == normClanName ||
+              normUser.contains(normClanName) ||
+              normClanName.contains(normUser))) {
+        return true;
+      }
+      if (normClanMl.isNotEmpty &&
+          (normUser == normClanMl ||
+              normUser.contains(normClanMl) ||
+              normClanMl.contains(normUser))) {
+        return true;
+      }
+      if (normClanEn.isNotEmpty &&
+          (normUser == normClanEn ||
+              normUser.contains(normClanEn) ||
+              normClanEn.contains(normUser))) {
         return true;
       }
     }
@@ -73,90 +100,42 @@ class TharavaduChatFeed extends StatelessWidget {
         children: [
           TharavadFeedHeader(canPost: isClanMember),
           Expanded(
-            child: isClanMember
-                ? TharavadPostCardList(
-                    clan: clan,
-                    currentUser: currentUser,
-                    onClanImageUpdate: onClanImageUpdate,
-                  )
-                : _buildRestrictedNotice(context),
+            child: TharavadPostCardList(
+              clan: clan,
+              currentUser: currentUser,
+              onClanImageUpdate: onClanImageUpdate,
+            ),
           ),
         ],
       ),
       bottomNavigationBar: isClanMember
           ? TharavadChatInputBar(clan: clan, currentUser: currentUser)
-          : null,
-    );
-  }
-
-  Widget _buildRestrictedNotice(BuildContext context) {
-    final clanTitle = clan.nameMl.isNotEmpty ? clan.nameMl : clan.name;
-
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(22),
-              decoration: BoxDecoration(
-                color: const Color(0xFF000080).withValues(alpha: 0.08),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.lock_person_rounded,
-                size: 52,
-                color: Color(0xFF000080),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              '$clanTitle തറവാട് ചാറ്റ് & ഫീഡ്',
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF0F172A),
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          : Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
                 color: Colors.amber.shade50,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.amber.shade300),
+                border: Border(top: BorderSide(color: Colors.amber.shade300)),
               ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.shield_outlined, size: 14, color: Color(0xFF854D0E)),
-                  SizedBox(width: 6),
-                  Text(
-                    'അംഗങ്ങൾക്ക് മാത്രം പ്രവേശനം (Members Only)',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF854D0E),
+              child: const SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    Icon(Icons.lock_outline, size: 18, color: Color(0xFF854D0E)),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'സ്വന്തം തറവാട്ടിൽ മാത്രമേ മെസ്സേജ് അയക്കാൻ സാധിക്കൂ (വായന മാത്രം)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF854D0E),
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 12),
-            Text(
-              'ഈ തറവാട്ടിലെ കുടുംബാംഗങ്ങൾക്ക് മാത്രമേ ഇവിടുത്തെ സന്ദേശങ്ങളും പോസ്റ്റുകളും കാണാനും പങ്കുവെക്കാനും അനുവാദമുള്ളൂ.\n(Messages and posts are strictly restricted to members belonging to this specific Tharavadu)',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12.5,
-                color: Colors.grey.shade600,
-                height: 1.5,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

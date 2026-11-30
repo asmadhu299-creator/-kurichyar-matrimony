@@ -14,8 +14,7 @@ class DashboardDrawerHeader extends StatelessWidget {
     if (email.isNotEmpty) return email;
     final phone = user.guardianPhone?.trim() ?? user.publicDisplayNumber?.trim() ?? '';
     if (phone.isNotEmpty) return phone.startsWith('+91') ? phone : '+91 $phone';
-    final shortId = user.id.length >= 6 ? user.id.substring(0, 6) : user.id;
-    return 'KM-${shortId.toUpperCase()}';
+    return user.id.toLowerCase().trim();
   }
 
   ImageProvider _avatarImage() {

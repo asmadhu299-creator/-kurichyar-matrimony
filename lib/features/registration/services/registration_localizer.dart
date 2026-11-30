@@ -412,6 +412,11 @@ class RegistrationLocalizer {
   static String getOptionLabel(String value, BuildContext context) {
     final trimmed = value.trim();
 
+    // Default "Any" Option
+    if (trimmed == 'Any' || trimmed == 'any' || trimmed == 'ഏതും' || trimmed == 'ഏതെങ്കിലും') {
+      return tr(context, ml: 'ഏതും', en: 'Any', hi: 'कोई भी');
+    }
+
     // ID Document Options
     if (trimmed == 'Aadhaar Card' || trimmed == 'ആധാർ കാർഡ്') {
       return tr(context, ml: 'ആധാർ കാർഡ്', en: 'Aadhaar Card', hi: 'आधार कार्ड');
@@ -464,20 +469,20 @@ class RegistrationLocalizer {
     }
 
     // Career Options
-    if (trimmed == 'Government Job' || trimmed == 'സർക്കാർ ജോലി') {
-      return tr(context, ml: 'സർക്കാർ ജോലി', en: 'Government Job', hi: 'सरकारी नौकरी');
+    if (trimmed == 'Government/Public Sector' || trimmed == 'Government Job' || trimmed == 'Government' || trimmed == 'സർക്കാർ മേഖല' || trimmed == 'സർക്കാർ ജോലി') {
+      return tr(context, ml: 'സർക്കാർ മേഖല', en: 'Government / Public Sector', hi: 'सरकारी क्षेत्र');
     }
-    if (trimmed == 'Private Job' || trimmed == 'Private' || trimmed == 'സ്വകാര്യ മേഖല') {
+    if (trimmed == 'Private Sector' || trimmed == 'Private Job' || trimmed == 'Private' || trimmed == 'സ്വകാര്യ മേഖല') {
       return tr(context, ml: 'സ്വകാര്യ മേഖല', en: 'Private Sector', hi: 'निजी क्षेत्र');
     }
-    if (trimmed == 'Business' || trimmed == 'Self-Employed / Business' || trimmed == 'സ്വയം തൊഴിൽ / ബിസിനസ്സ്') {
-      return tr(context, ml: 'സ്വയം തൊഴിൽ / ബിസിനസ്സ്', en: 'Self-Employed / Business', hi: 'स्व-रोजगार / व्यवसाय');
+    if (trimmed == 'Business/Self Employed' || trimmed == 'Business/Self-Employed' || trimmed == 'Business' || trimmed == 'Self-Employed / Business' || trimmed == 'സ്വയം തൊഴിൽ / ബിസിനസ്സ്') {
+      return tr(context, ml: 'സ്വയം തൊഴിൽ / ബിസിനസ്സ്', en: 'Business / Self-Employed', hi: 'व्यवसाय / स्व-रोजगार');
     }
     if (trimmed == 'Agriculture / Farming' || trimmed == 'Agriculture' || trimmed == 'കൃഷി') {
       return tr(context, ml: 'കൃഷി', en: 'Agriculture / Farming', hi: 'कृषि');
     }
-    if (trimmed == 'Unemployed' || trimmed == 'തൊഴിൽ ഇല്ല' || trimmed == 'തൊഴിൽരഹിതൻ/തൊഴിൽരഹിത') {
-      return tr(context, ml: 'തൊഴിൽ ഇല്ല', en: 'Unemployed', hi: 'बेरोजगार');
+    if (trimmed == 'Not Working' || trimmed == 'Unemployed' || trimmed == 'തൊഴിൽ ഇല്ല' || trimmed == 'തൊഴിൽരഹിതൻ/തൊഴിൽരഹിത') {
+      return tr(context, ml: 'തൊഴിൽ ഇല്ല', en: 'Not Working', hi: 'बेरोजगार');
     }
     if (trimmed == 'Home Maker' || trimmed == 'വീട്ടമ്മ') {
       return tr(context, ml: 'വീട്ടമ്മ', en: 'Home Maker', hi: 'गृहणी');

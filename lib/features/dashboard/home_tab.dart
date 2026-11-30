@@ -10,6 +10,7 @@ import '../subscriptions/subscription_page.dart';
 import '../../core/widgets/native_ad_card.dart';
 import 'package:kurichiyar_matrimony/l10n/app_localizations.dart';
 import '../matching/flash_match_stack.dart';
+import '../matching/controllers/matching_controller.dart';
 import 'package:shake/shake.dart';
 import '../../core/widgets/community_widgets.dart';
 import '../../core/widgets/skeleton_loaders.dart';
@@ -247,9 +248,7 @@ class _HomeTabState extends State<HomeTab> {
         }
       }
 
-      if (profile.accountStatus != AccountStatus.approved ||
-          profile.status.toLowerCase() != 'approved' ||
-          !profile.isApproved) {
+      if (!MatchingController().isApprovedStatus(profile) && !profile.isApproved) {
         return false;
       }
       if (profile.profileStatus == ProfileStatus.married) return false;
@@ -331,17 +330,17 @@ class _HomeTabState extends State<HomeTab> {
       }
 
       // Education matching
-      if (me.prefEducation != null && me.prefEducation != 'Any') {
+      if (me.prefEducation != null && me.prefEducation != 'Any' && me.prefEducation != 'ഏതും' && me.prefEducation != 'any') {
          if (profile.educationLevel != me.prefEducation) return false;
       }
 
       // Career matching
-      if (me.prefCareer != null && me.prefCareer != 'Any') {
+      if (me.prefCareer != null && me.prefCareer != 'Any' && me.prefCareer != 'ഏതും' && me.prefCareer != 'any') {
          if (profile.careerSector != me.prefCareer) return false;
       }
 
       // Income matching
-      if (me.prefIncome != null && me.prefIncome != 'Any') {
+      if (me.prefIncome != null && me.prefIncome != 'Any' && me.prefIncome != 'ഏതും' && me.prefIncome != 'any') {
         // Simple string matching based on the defined tiers
         // In a real app, this should be parsed into ints, but since these are fixed strings:
         final tierValues = {
@@ -874,6 +873,7 @@ class _HomeTabState extends State<HomeTab> {
                           final badge = _tierBadge(profile);
 
                           return UniversalProfileCard(
+                            key: ValueKey('home_profile_${profile.id}'),
                             profile: profile,
                             isVip: profile.isVip,
                             margin: const EdgeInsets.only(bottom: 16),

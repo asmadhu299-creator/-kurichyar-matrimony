@@ -83,7 +83,7 @@ class UserLineageDetails {
     final m = (motherTharavadu ?? mothersTarawad ?? '').trim();
     final hasFather = (f.isNotEmpty && f != '—' && f != '-' && f != 'null') || fatherClanId > 0;
     final hasMother = (m.isNotEmpty && m != '—' && m != '-' && m != 'null') || motherClanId > 0;
-    return hasFather && hasMother;
+    return hasMother || hasFather;
   }
 
   factory UserLineageDetails.fromMap(Map<String, dynamic> row) {
@@ -130,7 +130,7 @@ class UserLineageDetails {
       if (fTharavadu != null && fTharavadu.toLowerCase().contains(houseName.toLowerCase())) {
         fTharavadu = fTharavadu
             .replaceAll(housePattern, '')
-            .replaceAll(RegExp(r'[\(\)]'), '')
+            .replaceAll(RegExp(r'[()]'), '')
             .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
         if (fTharavadu.isEmpty) fTharavadu = null;
@@ -138,7 +138,7 @@ class UserLineageDetails {
       if (mTharavadu != null && mTharavadu.toLowerCase().contains(houseName.toLowerCase())) {
         mTharavadu = mTharavadu
             .replaceAll(housePattern, '')
-            .replaceAll(RegExp(r'[\(\)]'), '')
+            .replaceAll(RegExp(r'[()]'), '')
             .replaceAll(RegExp(r'\s+'), ' ')
             .trim();
         if (mTharavadu.isEmpty) mTharavadu = null;

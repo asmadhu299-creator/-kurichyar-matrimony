@@ -4,6 +4,7 @@ import '../../../core/services/matching_service.dart';
 import '../../../core/widgets/watermarked_image.dart';
 import '../../../core/widgets/fullscreen_image_viewer.dart';
 import '../../../core/security/guest_security_service.dart';
+import '../../../core/services/profile_email_lookup_helper.dart';
 import '../../../core/utils/photo_helper.dart';
 
 
@@ -191,12 +192,21 @@ class ProfileHeaderWidget extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 4),
-              Text(
-                'ID: KM-${profile.id.toUpperCase()}',
-                style: const TextStyle(
-                  color: Colors.grey,
-                  fontWeight: FontWeight.w600,
-                ),
+              Builder(
+                builder: (_) {
+                  final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(profile.email);
+                  final displayId = (cleanEmail.isNotEmpty && !cleanEmail.endsWith('@auth.kurichiyar.com'))
+                      ? cleanEmail
+                      : (profile.id.contains('@') ? profile.id.toLowerCase().trim() : (cleanEmail.isNotEmpty ? cleanEmail : profile.id.toLowerCase().trim()));
+                  return Text(
+                    'Profile ID: $displayId',
+                    style: const TextStyle(
+                      color: Colors.grey,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  );
+                },
               ),
               _buildTrustBadgeChip(profile),
               const SizedBox(height: 12),

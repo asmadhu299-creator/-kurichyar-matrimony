@@ -5,6 +5,8 @@ import 'package:audioplayers/audioplayers.dart' hide Source;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:intl/intl.dart';
 import '../../core/models/models.dart';
 import '../../core/services/clan_matching_engine.dart';
 import '../../core/services/kinship_service.dart';
@@ -14,6 +16,11 @@ import '../../core/services/admin_moiety_audio_cache_service.dart';
 import '../../core/services/web_audio_tts_helper.dart';
 import 'checker_form_widget.dart';
 import 'checker_action_buttons.dart';
+import 'moiety_checker_cashfree_paywall_sheet.dart';
+import 'moiety_checker_payment_history_sheet.dart';
+import '../registration/public_hub_cashfree_paywall_sheet.dart';
+import '../../core/services/profile_email_lookup_helper.dart';
+import '../../core/services/in_app_plan_sync_service.dart';
 import 'widgets/traditional_match_celebration_card.dart';
 
 class CheckerWidget extends StatefulWidget {
@@ -134,109 +141,107 @@ class _CheckerWidgetState extends State<CheckerWidget> {
     // Complete Cutoff Protection: Immediately stop any running audio
     await _killAllAudio();
 
-    // Premium bypass logic
-    bool isPremium = false;
-    if (!widget.isGuest) {
+    // Daily Limit & 1-Year Pass check via InAppPlanSyncService
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final prefs = await SharedPreferences.getInstance();
+    final todayCountKey = 'moiety_checks_count_$todayStr';
+    int todayCount = prefs.getInt(todayCountKey) ?? 0;
+
+    final entitlements = await InAppPlanSyncService.instance.resolveEntitlements();
+    if (entitlements.hasUnlimitedMoietyChecker) {
+      return _executeMatchingLogic(groomClan, brideClan, speakerOn);
+    }
+
+    // Daily Limit Check: After 5 completed checks (todayCount >= 5)
+    if (todayCount >= 5) {
+      if (mounted) {
+        MoietyCheckerPaymentHistorySheet.show(
+          context,
+          onUnlocked: () {
+            _executeMatchingLogic(groomClan, brideClan, speakerOn);
+          },
+        );
+      }
+      return;
+    }
+
+    // Increment today's count
+    todayCount++;
+    await prefs.setInt(todayCountKey, todayCount);
+
+    // 4th check of the day: Load & Show Interstitial Ad
+    if (todayCount == 4) {
+      setState(() => _isCheckingAd = true);
       try {
-        final userId = FirebaseAuth.instance.currentUser?.uid;
-        if (userId != null) {
-          final doc = await FirebaseFirestore.instance
-              .collection('kurichiyar_profiles')
-              .doc(userId)
-              .get();
-          if (doc.exists && doc.data() != null) {
-            final tier = doc.data()!['subscription_tier']?.toString() ?? 'tier0';
-            if (tier == 'tier1' || tier == 'tier2' || tier == 'tier3') {
-              isPremium = true;
-            }
+        final snap = await FirebaseFirestore.instance
+            .collection('admin_app_settings')
+            .get();
+
+        bool enabled = false;
+        String adUnitId = '';
+        for (var doc in snap.docs) {
+          final key = doc.data()['key']?.toString();
+          final value = doc.data()['value'];
+          if (key == 'admob_enabled' || doc.id == 'admob_enabled') {
+            enabled = (value ?? doc.data()['enabled'] ?? false).toString().toLowerCase() == 'true';
+          }
+          if (key == 'admob_interstitial_unit_id' || doc.id == 'admob_interstitial_unit_id') {
+            adUnitId = (value ?? doc.data()['unit_id'] ?? '').toString();
           }
         }
-      } catch (_) {}
-    }
 
-    if (isPremium) {
-      return _executeMatchingLogic(groomClan, brideClan, speakerOn);
-    }
-
-    _clickCount++;
-    if (_clickCount < 3) {
-      return _executeMatchingLogic(groomClan, brideClan, speakerOn);
-    }
-
-    // 3rd click onwards: Load & Show Interstitial
-    setState(() => _isCheckingAd = true);
-    try {
-      final snap = await FirebaseFirestore.instance
-          .collection('admin_app_settings')
-          .get();
-
-      bool enabled = false;
-      String adUnitId = '';
-      for (var doc in snap.docs) {
-        final key = doc.data()['key']?.toString();
-        final value = doc.data()['value'];
-        if (key == 'admob_enabled' || doc.id == 'admob_enabled') {
-          enabled = (value ?? doc.data()['enabled'] ?? false).toString().toLowerCase() == 'true';
+        if (kIsWeb || !enabled || adUnitId.isEmpty) {
+          if (mounted) setState(() => _isCheckingAd = false);
+          return await _executeMatchingLogic(groomClan, brideClan, speakerOn);
         }
-        if (key == 'admob_interstitial_unit_id' || doc.id == 'admob_interstitial_unit_id') {
-          adUnitId = (value ?? doc.data()['unit_id'] ?? '').toString();
-        }
-      }
 
-      if (kIsWeb || !enabled || adUnitId.isEmpty) {
+        bool adShown = false;
+        await InterstitialAd.load(
+          adUnitId: adUnitId,
+          request: const AdRequest(),
+          adLoadCallback: InterstitialAdLoadCallback(
+            onAdLoaded: (ad) {
+              ad.fullScreenContentCallback = FullScreenContentCallback(
+                onAdDismissedFullScreenContent: (ad) {
+                  ad.dispose();
+                  if (mounted) {
+                    setState(() => _isCheckingAd = false);
+                    _executeMatchingLogic(groomClan, brideClan, speakerOn);
+                  }
+                },
+                onAdFailedToShowFullScreenContent: (ad, err) {
+                  ad.dispose();
+                  if (mounted) {
+                    setState(() => _isCheckingAd = false);
+                    _executeMatchingLogic(groomClan, brideClan, speakerOn);
+                  }
+                },
+              );
+              adShown = true;
+              ad.show();
+            },
+            onAdFailedToLoad: (err) {
+              if (mounted) {
+                setState(() => _isCheckingAd = false);
+                _executeMatchingLogic(groomClan, brideClan, speakerOn);
+              }
+            },
+          ),
+        );
+
+        Future.delayed(const Duration(seconds: 3), () {
+          if (mounted && _isCheckingAd && !adShown) {
+            setState(() => _isCheckingAd = false);
+            _executeMatchingLogic(groomClan, brideClan, speakerOn);
+          }
+        });
+        return;
+      } catch (e) {
         if (mounted) setState(() => _isCheckingAd = false);
-        return await _executeMatchingLogic(groomClan, brideClan, speakerOn);
-      }
-
-      bool adShown = false;
-      await InterstitialAd.load(
-        adUnitId: adUnitId,
-        request: const AdRequest(),
-        adLoadCallback: InterstitialAdLoadCallback(
-          onAdLoaded: (ad) {
-            ad.fullScreenContentCallback = FullScreenContentCallback(
-              onAdDismissedFullScreenContent: (ad) {
-                ad.dispose();
-                if (mounted) {
-                  setState(() => _isCheckingAd = false);
-                  _executeMatchingLogic(groomClan, brideClan, speakerOn);
-                }
-              },
-              onAdFailedToShowFullScreenContent: (ad, err) {
-                ad.dispose();
-                if (mounted) {
-                  setState(() => _isCheckingAd = false);
-                  _executeMatchingLogic(groomClan, brideClan, speakerOn);
-                }
-              },
-            );
-            adShown = true;
-            ad.show();
-          },
-          onAdFailedToLoad: (err) {
-            debugPrint('Failed to load interstitial ad: ');
-            if (mounted) {
-              setState(() => _isCheckingAd = false);
-              _executeMatchingLogic(groomClan, brideClan, speakerOn);
-            }
-          },
-        ),
-      );
-
-      // Graceful timeout if the callback doesn't fire
-      Future.delayed(const Duration(seconds: 3), () {
-        if (mounted && _isCheckingAd && !adShown) {
-          setState(() => _isCheckingAd = false);
-          _executeMatchingLogic(groomClan, brideClan, speakerOn);
-        }
-      });
-    } catch (e) {
-      debugPrint('Error preparing interstitial: ');
-      if (mounted) {
-        setState(() => _isCheckingAd = false);
-        _executeMatchingLogic(groomClan, brideClan, speakerOn);
       }
     }
+
+    return _executeMatchingLogic(groomClan, brideClan, speakerOn);
   }
 
   Future<void> _executeMatchingLogic(

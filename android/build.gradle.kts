@@ -6,7 +6,7 @@ allprojects {
     configurations.all {
         resolutionStrategy.eachDependency {
             if (requested.group == "org.jetbrains.kotlin") {
-                useVersion("2.3.20")
+                useVersion("2.1.0")
             }
             if (requested.group == "com.google.android.gms" && requested.name == "play-services-ads") {
                 useVersion("25.3.0")

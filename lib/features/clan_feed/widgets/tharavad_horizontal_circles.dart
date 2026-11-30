@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../core/models/models.dart';
 import '../../../core/utils/mock_data.dart';
 import '../../../core/widgets/animated_gradient_avatar_ring.dart';
 import '../../../core/services/tharavadu_stories_service.dart';
 import '../../tharavadu_status/ui/widgets/create_tharavadu_status_sheet.dart';
-import '../../chat/tharavad_community_chat_screen.dart';
 import '../tharavadu_list.dart';
 import '../tharavadu_details_page.dart';
 import 'tharavadu_story_full_screen_viewer.dart';
@@ -64,8 +62,6 @@ class _TharavadHorizontalCirclesState extends State<TharavadHorizontalCircles> {
           ),
         ),
       );
-    } else if (isMyTharavad) {
-      CreateTharavaduStatusSheet.show(context, preselectedClan: clan);
     } else {
       Navigator.push(
         context,
@@ -74,188 +70,6 @@ class _TharavadHorizontalCirclesState extends State<TharavadHorizontalCircles> {
         ),
       );
     }
-  }
-
-  void _openTharavaduChat(String tharavaduId) {
-    Clan? targetClan;
-    final intId = int.tryParse(tharavaduId);
-    if (intId != null && intId > 0) {
-      targetClan = allClans.where((c) => c.id == intId).firstOrNull;
-    }
-    if (targetClan == null) {
-      final clean = tharavaduId.trim().toLowerCase();
-      targetClan = allClans.where((c) {
-        return c.name.toLowerCase().contains(clean) ||
-            c.nameMl.toLowerCase().contains(clean) ||
-            c.nameEn.toLowerCase().contains(clean);
-      }).firstOrNull;
-    }
-
-    final me = widget.currentUser ?? MockData().currentUser;
-
-    if (targetClan != null) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => TharavaduDetailsPage(clan: targetClan!, currentUser: me),
-        ),
-      );
-    } else {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => TharavadCommunityChatScreen(
-            tharavadId: tharavaduId,
-            tharavadName: me?.motherTharavadu ?? 'തറവാട്',
-            moiety: 'PANTHI',
-          ),
-        ),
-      );
-    }
-  }
-
-  void _openMessageComposer() {
-    final me = widget.currentUser ?? MockData().currentUser;
-    final tharavaduName = me?.motherTharavadu ?? me?.motherTharavadName ?? 'തറവാട്';
-    final tharavaduId = me?.motherClanId.toString() ?? 'my_tharavadu';
-    final TextEditingController messageController = TextEditingController();
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom,
-          ),
-          child: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            ),
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.chat_bubble_outline, color: Colors.blueAccent, size: 22),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '$tharavaduName തറവാട്ടിലേക്ക് മെസ്സേജ് അയക്കുക',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                          color: Color(0xFF000080),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => Navigator.pop(ctx),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: messageController,
-                  maxLines: 3,
-                  autofocus: true,
-                  decoration: InputDecoration(
-                    hintText: 'നിങ്ങളുടെ സന്ദേശം ഇവിടെ എഴുതുക...',
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    filled: true,
-                    fillColor: Colors.grey.shade50,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  alignment: WrapAlignment.end,
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('റദ്ദാക്കുക'),
-                    ),
-                    ElevatedButton.icon(
-                      onPressed: () async {
-                        final text = messageController.text.trim();
-                        if (text.isEmpty) return;
-                        Navigator.pop(ctx);
-
-                        try {
-                          final senderName = me?.name.isNotEmpty == true ? me!.name : 'അംഗം';
-                          final senderId = me?.id ?? 'guest';
-
-                          await FirebaseFirestore.instance
-                              .collection('tharavadu_chats')
-                              .doc(tharavaduId)
-                              .collection('messages')
-                              .add({
-                            'message': text,
-                            'sender_id': senderId,
-                            'sender_name': senderName,
-                            'timestamp': FieldValue.serverTimestamp(),
-                          });
-
-                          await FirebaseFirestore.instance
-                              .collection('tharavadu_posts')
-                              .add({
-                            'clan_id': me?.motherClanId ?? 0,
-                            'text': text,
-                            'message': text,
-                            'author_id': senderId,
-                            'author_name': senderName,
-                            'visibility': 'members_only',
-                            'created_at': FieldValue.serverTimestamp(),
-                          });
-
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('✅ തറവാട്ടിലേക്ക് മെസ്സേജ് വിജയകരമായി അയച്ചു!'),
-                                backgroundColor: Colors.green,
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                          }
-                        } catch (e) {
-                          debugPrint('Error sending message: $e');
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('സന്ദേശം അയക്കുന്നതിൽ പിശക്: $e'),
-                                backgroundColor: Colors.red,
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                          }
-                        }
-                      },
-                      icon: const Icon(Icons.send, size: 16, color: Colors.white),
-                      label: const Text('അയക്കുക', style: TextStyle(color: Colors.white)),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.blueAccent,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
   }
 
   @override
@@ -403,96 +217,6 @@ class _TharavadHorizontalCirclesState extends State<TharavadHorizontalCircles> {
                   final clanStories = TharavaduStoriesService.instance.getStoriesForClan(clan.id);
                   final bool hasActiveStories = clanStories.isNotEmpty;
                   final bool hasUnviewed = hasActiveStories && !TharavaduStoriesService.instance.isGroupAllViewed(clanStories);
-
-                  if (index == 0 && isMyTharavad) {
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 14.0),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              // നിലവിലുള്ള സ്റ്റോറി / തറവാട് ഐക്കൺ
-                              GestureDetector(
-                                onTap: () {
-                                  // തറവാട് ചാറ്റ് / ഫീഡ് തുറക്കാനുള്ള ഫങ്ഷൻ
-                                  _openTharavaduChat(clan.id.toString());
-                                },
-                                child: const CircleAvatar(
-                                  radius: 28,
-                                  backgroundColor: Colors.green,
-                                  child: Icon(Icons.home, color: Colors.white),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-
-                              // പുതിയതായി ചേർക്കുന്ന 'മെസ്സേജ് അയക്കുക' (Send Message) ബട്ടൺ
-                              ElevatedButton.icon(
-                                onPressed: () {
-                                  // സ്വന്തം തറവാട്ടിലേക്ക് മെസ്സേജ് അയക്കാനുള്ള സ്ക്രീൻ അല്ലെങ്കിൽ ഡയലോഗ് തുറക്കാൻ
-                                  _openMessageComposer();
-                                },
-                                icon: const Icon(Icons.chat_bubble_outline, size: 16, color: Colors.white),
-                                label: const Text('മെസ്സേജ് അയക്കുക', style: TextStyle(color: Colors.white, fontSize: 12)),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.blueAccent,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          SizedBox(
-                            width: 140,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  displayName,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.green.shade900,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 2),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 1.5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.orange.shade100,
-                                    borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(
-                                      color: Colors.deepOrange.shade300,
-                                      width: 0.8,
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    'എന്റെ തറവാട്',
-                                    style: TextStyle(
-                                      fontSize: 8.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.deepOrange,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
 
                   return GestureDetector(
                     onTap: () => _onClanTap(context, clan, hasActiveStories, me, isMyTharavad),
@@ -646,4 +370,5 @@ class _TharavadHorizontalCirclesState extends State<TharavadHorizontalCircles> {
     );
   }
 }
+
 

@@ -18,6 +18,7 @@ import '../../core/widgets/notification_bell_icon.dart';
 import '../settings/guest_settings_screen.dart';
 import '../../core/services/biometric_auth_service.dart';
 import '../../core/services/personalized_feed_service.dart';
+import '../../core/kurichiyar_logic_engine.dart';
 import '../../core/services/local_cache_service.dart';
 import '../../core/widgets/sponsored_banner_card.dart';
 import '../clan_feed/widgets/tharavadu_story_tray.dart';
@@ -153,7 +154,7 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
     final int fClanId = p['father_clan_id'] is int ? p['father_clan_id'] as int : int.tryParse(p['father_clan_id']?.toString() ?? '') ?? 0;
     final bool hasM = (mTharavadu.isNotEmpty && mTharavadu != '—' && mTharavadu != '-') || mClanId > 0;
     final bool hasF = (fTharavadu.isNotEmpty && fTharavadu != '—' && fTharavadu != '-') || fClanId > 0;
-    return hasM && hasF;
+    return hasM || hasF;
   }
 
   Future<void> _fetchProfilesPage({bool refresh = false}) async {
@@ -161,7 +162,6 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
     if (!refresh && !_hasMore) return;
 
     if (refresh) {
-      WatermarkedImage.clearWebImageCache();
       setState(() {
         _isLoading = true;
         _hasMore = true;
@@ -180,21 +180,22 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
       final List<Map<String, dynamic>> newItems =
           rawMaps.where(_isApprovedProfile).toList();
 
-      // Strictly rely on Firestore profiles; no mock fallbacks
-      _hasMore = false;
+      _hasMore = newItems.length >= 40;
 
-      final personalizedList =
-          PersonalizedFeedService.instance.sortFeed(newItems);
+      // Public Hub Feed: open to all approved profiles (respecting mutual block rules)
+      final orderedProfiles = PersonalizedFeedService.instance.sortFeed(newItems);
 
       if (mounted) {
         setState(() {
           if (refresh) {
-            _profiles.clear();
-            _profiles.addAll(personalizedList);
+            if (orderedProfiles.isNotEmpty) {
+              _profiles.clear();
+              _profiles.addAll(orderedProfiles);
+            }
           } else {
             final existingIds = _profiles.map((p) => p['id']?.toString()).toSet();
             _profiles.addAll(
-              personalizedList.where((p) => !existingIds.contains(p['id']?.toString())),
+              orderedProfiles.where((p) => !existingIds.contains(p['id']?.toString())),
             );
           }
           _isLoading = false;
@@ -210,250 +211,6 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
         });
       }
     }
-  }
-
-  Widget _buildPublicFeedPostsStream() {
-    return StreamBuilder<QuerySnapshot>(
-      stream: _publicFeedPostsStream,
-      builder: (context, snapshot) {
-        final docs = snapshot.data?.docs ?? [];
-        final List<Map<String, dynamic>> postItems = [];
-        final now = DateTime.now();
-
-        for (final d in docs) {
-          final row = d.data() as Map<String, dynamic>;
-          final expStr = row['expires_at']?.toString();
-          if (expStr != null && expStr.isNotEmpty) {
-            final expDt = DateTime.tryParse(expStr);
-            if (expDt != null && now.isAfter(expDt)) continue;
-          }
-          final vis = (row['visibility'] ?? row['privacy_level'] ?? 'PUBLIC').toString().toUpperCase();
-          if (vis.contains('THARAVAD_ONLY') || vis.contains('PRIVATE')) continue;
-
-          final photoStr = getSafePhotoUrl(row);
-          final postBytes = getSafePhotoBytes(row);
-          final mediaUrl = photoStr.isNotEmpty ? photoStr : null;
-          final text = (row['text'] ?? row['content'] ?? row['caption'] ?? '').toString();
-          final senderName = (row['sender_name'] ?? row['author_name'] ?? row['creator_name'] ?? 'കുടുംബാംഗം').toString();
-          final senderTharavadu = (row['sender_tharavadu'] ?? row['tharavadu_name'] ?? row['clan_name'] ?? 'കുറിച്ച്യർ തറവാട്').toString();
-          final likesList = (row['likes'] is List) ? List<String>.from(row['likes']) : <String>[];
-          final likesCount = (row['likes_count'] as num?)?.toInt() ?? likesList.length;
-
-          postItems.add({
-            'id': d.id,
-            'text': text,
-            'mediaUrl': mediaUrl,
-            'photoUrl': mediaUrl,
-            'imageUrl': mediaUrl,
-            'imageBytes': postBytes,
-            'senderName': senderName,
-            'senderTharavadu': senderTharavadu,
-            'likesCount': likesCount,
-          });
-        }
-
-        // Rely strictly on dynamic Firestore posts; do not show dummy posts
-        if (postItems.isEmpty) {
-          return const SizedBox.shrink();
-        }
-
-        return Container(
-          padding: const EdgeInsets.all(12.0),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.amber.shade200),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Expanded(
-                    child: Row(
-                      children: [
-                        Icon(Icons.photo_library, size: 18, color: Color(0xFF000080)),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'അംഗങ്ങൾ പങ്കുവെച്ച ചിത്രങ്ങൾ & പോസ്റ്റുകൾ',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF000080),
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              Text(
-                                'Latest Member Posts & Photos (Public View)',
-                                style: TextStyle(fontSize: 10, color: Colors.grey),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const GuestStatusPage(),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.arrow_forward_ios, size: 11, color: Color(0xFF000080)),
-                    label: const Text(
-                      'എല്ലാം (View All)',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF000080),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 195,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: postItems.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
-                  itemBuilder: (context, i) {
-                    final item = postItems[i];
-                    final mediaUrl = getSafePhotoUrl(item);
-                    final postBytes = getSafePhotoBytes(item);
-                    final text = item['text'] as String? ?? '';
-                    final senderName = item['senderName'] as String? ?? '';
-                    final senderTharavadu = item['senderTharavadu'] as String? ?? '';
-                    final likes = item['likesCount'] as int? ?? 0;
-                    final hasMedia = mediaUrl.isNotEmpty || (postBytes != null && postBytes.isNotEmpty);
-
-                    return InkWell(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const GuestStatusPage(),
-                          ),
-                        );
-                      },
-                      child: Container(
-                        width: 170,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFBF9F5),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.grey.shade200),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                          Expanded(
-                            child: hasMedia
-                                ? ResponsiveFeedPhotoCard(
-                                    imageUrl: mediaUrl ?? '',
-                                    imageBytes: postBytes,
-                                    maxHeight: 160,
-                                    minHeight: 120,
-                                    fit: BoxFit.cover,
-                                    alignment: Alignment.topCenter,
-                                  )
-                                : Container(
-                                    color: const Color(0xFF000080).withValues(alpha: 0.08),
-                                    padding: const EdgeInsets.all(8),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      text,
-                                      maxLines: 4,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        color: Color(0xFF000080),
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(8.0),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        senderName,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF000080),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    Row(
-                                      children: [
-                                        const Icon(Icons.favorite, size: 11, color: Colors.red),
-                                        const SizedBox(width: 2),
-                                        Text(
-                                          '$likes',
-                                          style: const TextStyle(fontSize: 10, color: Colors.grey),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  senderTharavadu,
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    color: Colors.amber.shade900,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
   }
 
   @override
@@ -547,10 +304,6 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
 
             // ── Dynamic WhatsApp / Instagram-style Tharavadu Stories Tray ──
             const TharavaduStoryTray(isGuest: true),
-            const SizedBox(height: 14),
-
-            // ── Dynamic Member Feed Posts & Photos Stream (അംഗങ്ങൾ പങ്കുവെച്ച ചിത്രങ്ങൾ) ──
-            _buildPublicFeedPostsStream(),
             const SizedBox(height: 14),
 
             // Top Feature Card (Register)
@@ -799,17 +552,30 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
                                   style: const TextStyle(color: Colors.grey, fontSize: 12),
                                 ),
                               ],
-                              if (pClan.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  "Clan: $pClan",
-                                  style: const TextStyle(
-                                    color: Color(0xFF1E3A8A),
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 12,
-                                  ),
+                              Container(
+                                margin: const EdgeInsets.only(top: 4),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF000080).withValues(alpha: 0.08),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: const Color(0xFF000080).withValues(alpha: 0.2)),
                                 ),
-                              ],
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.info_outline_rounded, size: 12, color: Color(0xFF000080)),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'ഇൻഫോ (Info)',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF000080),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ),

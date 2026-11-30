@@ -501,7 +501,7 @@ class _AutoVideoVerificationScreenState
                     color: Colors.black.withValues(alpha: 0.65),
                     child: Center(
                       child: Column(
-                        mainAxisSize: min,
+                        mainAxisSize: MainAxisSize.min,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Container(

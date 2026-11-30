@@ -19,6 +19,7 @@ class WebRtcIncomingCallScreen extends StatefulWidget {
 
 class _WebRtcIncomingCallScreenState extends State<WebRtcIncomingCallScreen> {
   final WebRtcCalleeSession _session = WebRtcCalleeSession();
+  final RTCVideoRenderer _remoteRenderer = RTCVideoRenderer();
   Timer? _timer;
   int _seconds = 0;
   String _status = 'connecting';
@@ -28,7 +29,14 @@ class _WebRtcIncomingCallScreenState extends State<WebRtcIncomingCallScreen> {
   @override
   void initState() {
     super.initState();
+    _initRenderer();
     _startCall();
+  }
+
+  Future<void> _initRenderer() async {
+    try {
+      await _remoteRenderer.initialize();
+    } catch (_) {}
   }
 
   Future<void> _startCall() async {
@@ -37,6 +45,9 @@ class _WebRtcIncomingCallScreenState extends State<WebRtcIncomingCallScreen> {
       onStateChange: (state) {
         if (!mounted) return;
         if (state == 'connected') {
+          if (_session.remoteStream != null) {
+            try { _remoteRenderer.srcObject = _session.remoteStream; } catch (_) {}
+          }
           _timer ??= Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() => _seconds++); });
           setState(() => _status = 'connected');
         } else if (state == 'ended') {
@@ -51,6 +62,10 @@ class _WebRtcIncomingCallScreenState extends State<WebRtcIncomingCallScreen> {
     if (_ended) return;
     _ended = true;
     _timer?.cancel();
+    try {
+      _remoteRenderer.srcObject = null;
+      await _remoteRenderer.dispose();
+    } catch (_) {}
     await _session.dispose();
     if (!fromRemote) await CallService.instance.updateCallSessionStatus(widget.callId, 'ended', targetUserId: widget.currentUserId);
     if (mounted && Navigator.canPop(context)) Navigator.pop(context);
@@ -59,6 +74,7 @@ class _WebRtcIncomingCallScreenState extends State<WebRtcIncomingCallScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    try { _remoteRenderer.dispose(); } catch (_) {}
     _session.dispose();
     super.dispose();
   }

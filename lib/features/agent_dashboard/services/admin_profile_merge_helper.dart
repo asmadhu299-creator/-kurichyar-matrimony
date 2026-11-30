@@ -1,5 +1,6 @@
 import '../../../core/models/models.dart';
 import '../../../core/models/profile/user_profile_parse_helpers.dart';
+import '../../../core/services/fcm_token_sync_helper.dart';
 import '../../../core/services/profile_email_lookup_helper.dart';
 
 /// Merges old and new Firestore profile records by normalized email / UID without dropping valid members.
@@ -64,7 +65,10 @@ class AdminProfileMergeHelper {
       final dedupKey = cleanEmail.isNotEmpty ? 'email:$cleanEmail' : 'id:$docId';
       byKey[dedupKey] = byKey.containsKey(dedupKey) ? mergeTwoMaps(byKey[dedupKey]!, row) : row;
     }
-    return [for (final row in byKey.values) parseSafely(row)];
+    return [
+      for (final row in byKey.values)
+        if (!FcmTokenSyncHelper.isFcmOnlyStub(row)) parseSafely(row),
+    ];
   }
 
   static UserProfile parseSafely(Map<String, dynamic> row) {

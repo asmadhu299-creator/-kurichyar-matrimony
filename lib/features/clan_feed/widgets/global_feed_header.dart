@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../../core/utils/mock_data.dart';
+import '../../tharavadu_status/ui/widgets/create_tharavadu_status_sheet.dart';
 
 class GlobalFeedHeader extends StatefulWidget {
   final String selectedFilter;
@@ -139,7 +140,7 @@ class _GlobalFeedHeaderState extends State<GlobalFeedHeader> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Feed Title Bar
+          // Feed Title Bar with + സ്റ്റാറ്റസ്
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             color: const Color(0xFF000080).withValues(alpha: 0.04),
@@ -159,13 +160,43 @@ class _GlobalFeedHeaderState extends State<GlobalFeedHeader> {
                       fontWeight: FontWeight.bold,
                       color: Color(0xFF000080),
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                if (!_isLoading)
-                  Text(
-                    '$_postCount പോസ്റ്റുകൾ',
-                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: () => CreateTharavaduStatusSheet.show(context),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF000080),
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF000080).withValues(alpha: 0.2),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.add_circle, size: 14, color: Colors.white),
+                        SizedBox(width: 4),
+                        Text(
+                          '+ സ്റ്റാറ്റസ്',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
+                ),
               ],
             ),
           ),

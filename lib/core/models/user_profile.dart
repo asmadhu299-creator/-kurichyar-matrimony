@@ -304,11 +304,14 @@ class UserProfile with UserProfileCompatibilityMixin {
   List<String> get photoUrls {
     final primary = safePhotoUrl;
     final others = additionalPhotos.map((p) => ph.resolveGsUrl(p)).where((p) => p.isNotEmpty);
-    return [
-      if (primary.isNotEmpty) primary,
-      for (final p in others)
-        if (p != primary) p,
-    ];
+    final Set<String> seen = {if (primary.isNotEmpty) primary};
+    final List<String> result = [if (primary.isNotEmpty) primary];
+    for (final p in others) {
+      if (seen.add(p)) {
+        result.add(p);
+      }
+    }
+    return result;
   }
   Uint8List? get photoBytes => imageBytes;
   String get tharavadu => tharavaduName;

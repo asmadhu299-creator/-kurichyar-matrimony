@@ -21,11 +21,7 @@ class KurichiyarLogicEngine {
       final isBandhu =
           clan.type.toLowerCase() == 'bandhu' ||
           clan.groupName.contains('ബന്ധു');
-      final result = isBandhu ? BANDHU : PANTHI;
-      debugPrint(
-        "DEBUG MOIETY: $taravadName -> $result (resolved via TharavaduService)",
-      );
-      return result;
+      return isBandhu ? BANDHU : PANTHI;
     }
 
     // 2. Dynamic lookup across all live clans from Firebase
@@ -34,23 +30,18 @@ class KurichiyarLogicEngine {
       if (h.isNotEmpty && (t.contains(h) || h.contains(t))) {
         final isBandhu =
             c.type.toLowerCase() == 'bandhu' || c.groupName.contains('ബന്ധു');
-        final result = isBandhu ? BANDHU : PANTHI;
-        debugPrint("DEBUG MOIETY: $taravadName -> $result");
-        return result;
+        return isBandhu ? BANDHU : PANTHI;
       }
     }
 
     // 3. Fallback keyword check if clan name contains indicator
     if (t.contains('bandhu') || t.contains('ബന്ധു')) {
-      debugPrint("DEBUG MOIETY: $taravadName -> BANDHU");
       return BANDHU;
     }
     if (t.contains('panthi') || t.contains('pandi') || t.contains('പന്തി')) {
-      debugPrint("DEBUG MOIETY: $taravadName -> PANTHI");
       return PANTHI;
     }
 
-    debugPrint("DEBUG MOIETY: $taravadName -> BANDHU (default)");
     return BANDHU;
   }
 

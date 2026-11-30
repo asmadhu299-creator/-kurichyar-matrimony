@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../core/utils/mock_data.dart';
+import 'tharavad_chat_helpers.dart';
 
 class TharavadCommunityChatScreen extends StatefulWidget {
   final String tharavadId; // ഏത് തറവാട്/ഗ്രൂപ്പ് ആണെന്ന് തിരിച്ചറിയാൻ
@@ -64,8 +65,18 @@ class _TharavadCommunityChatScreenState extends State<TharavadCommunityChatScree
     super.dispose();
   }
 
+  bool _computeIsOwnTharavad() {
+    return TharavadChatHelpers.isMemberOfTharavad(
+      MockData().currentUser,
+      tharavadId: widget.tharavadId,
+      tharavadName: widget.tharavadName,
+    );
+  }
+
   // മെസ്സേജ് ഫയർസ്റ്റോറിലേക്ക് അയക്കുന്ന ഫംഗ്ഷൻ
   Future<void> _sendMessage() async {
+    if (!_computeIsOwnTharavad()) return;
+
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
 
@@ -98,6 +109,7 @@ class _TharavadCommunityChatScreenState extends State<TharavadCommunityChatScree
   @override
   Widget build(BuildContext context) {
     final myUid = FirebaseAuth.instance.currentUser?.uid ?? MockData().currentUser?.id;
+    final bool isOwnTharavad = _computeIsOwnTharavad();
 
     return Scaffold(
       appBar: AppBar(
@@ -188,30 +200,58 @@ class _TharavadCommunityChatScreenState extends State<TharavadCommunityChatScree
             ),
           ),
 
-          // മെസ്സേജ് ടൈപ്പ് ചെയ്ത് അയക്കാനുള്ള ബോക്സ്
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            color: Colors.white,
-            child: Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _messageController,
-                    decoration: const InputDecoration(
-                      hintText: 'മെസ്സേജ് ടൈപ്പ് ചെയ്യുക...',
-                      border: InputBorder.none,
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12),
+          // മെസ്സേജ് ടൈപ്പ് ചെയ്ത് അയക്കാനുള്ള ബോക്സ് (സ്വന്തം തറവാട്ടിൽ മാത്രം)
+          if (isOwnTharavad)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              color: Colors.white,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _messageController,
+                      decoration: const InputDecoration(
+                        hintText: 'മെസ്സേജ് ടൈപ്പ് ചെയ്യുക...',
+                        border: InputBorder.none,
+                        contentPadding: EdgeInsets.symmetric(horizontal: 12),
+                      ),
+                      onSubmitted: (_) => _sendMessage(),
                     ),
-                    onSubmitted: (_) => _sendMessage(),
                   ),
+                  IconButton(
+                    icon: const Icon(Icons.send, color: Color(0xFF000080)),
+                    onPressed: _sendMessage,
+                  ),
+                ],
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.amber.shade50,
+                border: Border(top: BorderSide(color: Colors.amber.shade300)),
+              ),
+              child: const SafeArea(
+                top: false,
+                child: Row(
+                  children: [
+                    Icon(Icons.lock_outline, size: 18, color: Color(0xFF854D0E)),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'സ്വന്തം തറവാട്ടിൽ മാത്രമേ മെസ്സേജ് അയക്കാൻ സാധിക്കൂ (വായന മാത്രം)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF854D0E),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  icon: const Icon(Icons.send, color: Color(0xFF000080)),
-                  onPressed: _sendMessage,
-                ),
-              ],
+              ),
             ),
-          ),
         ],
       ),
     );

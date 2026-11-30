@@ -80,7 +80,7 @@ class UserProfileSerialization {
             row['full_size_photo_url'] ??
             row['fullSizePhotoUrl'])
         ?.toString();
-    final additionalPhotos = parseStringList(
+    final rawAdditionalPhotos = parseStringList(
       row['additional_photos'] ??
           row['additionalPhotos'] ??
           row['photos'] ??
@@ -92,7 +92,16 @@ class UserProfileSerialization {
           row['user_photos'] ??
           row['photoList'] ??
           row['photo_list'],
-    ).map((p) => getSafePhotoUrl(p)).where((p) => p.isNotEmpty).toList();
+    );
+
+    final Set<String> seenPhotoUrls = {if (photoUrl.isNotEmpty) photoUrl};
+    final List<String> additionalPhotos = [];
+    for (final p in rawAdditionalPhotos) {
+      final resolved = getSafePhotoUrl(p);
+      if (resolved.isNotEmpty && seenPhotoUrls.add(resolved)) {
+        additionalPhotos.add(resolved);
+      }
+    }
 
     String resolvedPhoto = photoUrl;
     if (resolvedPhoto.isEmpty && additionalPhotos.isNotEmpty) {

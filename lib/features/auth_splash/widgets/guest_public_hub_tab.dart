@@ -23,6 +23,7 @@ import 'guest_profiles_fetcher.dart';
 import '../../../core/services/local_cache_service.dart';
 import '../../../core/services/profile_email_lookup_helper.dart';
 import '../../../core/services/registration_route_helper.dart';
+import '../../../core/kurichiyar_logic_engine.dart';
 import '../../../core/widgets/universal_profile_card.dart';
 import '../../../core/services/personalized_feed_service.dart';
 import '../../../core/widgets/sponsored_banner_card.dart';
@@ -365,7 +366,6 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
     if (!refresh && !_hasMoreProfiles) return;
 
     if (refresh) {
-      WatermarkedImage.clearWebImageCache();
       setState(() {
         _currentPage = 0;
         _hasMoreProfiles = true;
@@ -394,11 +394,12 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
         } catch (_) {}
       }
 
-      // Strictly rely on Firestore profiles; do not fall back to mock profiles
       if (mounted) {
         setState(() {
           if (refresh) {
-            _previewProfiles = fetched;
+            if (fetched.isNotEmpty) {
+              _previewProfiles = fetched;
+            }
           } else {
             final existingIds = _previewProfiles.map((p) => p.id).toSet();
             _previewProfiles.addAll(
@@ -407,7 +408,7 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
           }
           _isLoadingProfiles = false;
           _isFetchingMore = false;
-          _hasMoreProfiles = false;
+          _hasMoreProfiles = fetched.length >= 40;
         });
 
         // Disk caching: store the live approved list (or clear when empty) in SharedPreferences
@@ -956,276 +957,6 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
     );
   }
 
-  Widget _buildMemberPostsStreamSection(BuildContext context) {
-    return StreamBuilder<QuerySnapshot>(
-      stream: _memberPostsStream,
-      builder: (context, snapshot) {
-        final docs = snapshot.data?.docs ?? [];
-        final List<Map<String, dynamic>> postItems = [];
-        final now = DateTime.now();
-
-        for (final d in docs) {
-          final row = d.data() as Map<String, dynamic>;
-          final expStr = row['expires_at']?.toString();
-          if (expStr != null && expStr.isNotEmpty) {
-            final expDt = DateTime.tryParse(expStr);
-            if (expDt != null && now.isAfter(expDt)) continue;
-          }
-          final vis = (row['visibility'] ?? row['privacy_level'] ?? 'PUBLIC').toString().toUpperCase();
-          if (vis.contains('THARAVAD_ONLY') || vis.contains('PRIVATE')) continue;
-
-          final photoStr = getSafePhotoUrl(row);
-          final postBytes = getSafePhotoBytes(row);
-          final mediaUrl = photoStr.isNotEmpty ? photoStr : null;
-          final text = (row['text'] ?? row['content'] ?? row['caption'] ?? '').toString();
-          final senderName = (row['sender_name'] ?? row['author_name'] ?? row['creator_name'] ?? 'അംഗം').toString();
-          final senderTharavadu = (row['sender_tharavadu'] ?? row['tharavadu_name'] ?? row['clan_name'] ?? 'കുറിച്ച്യർ തറവാട്').toString();
-          final likesList = (row['likes'] is List) ? List<String>.from(row['likes']) : <String>[];
-          final likesCount = (row['likes_count'] as num?)?.toInt() ?? likesList.length;
-
-          postItems.add({
-            'id': d.id,
-            'text': text,
-            'mediaUrl': mediaUrl,
-            'photoUrl': mediaUrl,
-            'imageUrl': mediaUrl,
-            'imageBytes': postBytes,
-            'senderName': senderName,
-            'senderTharavadu': senderTharavadu,
-            'likesCount': likesCount,
-          });
-        }
-
-        // 1. Fallback to _dbPublicPosts if direct stream was empty or had an index notice
-        if (postItems.isEmpty && _dbPublicPosts.isNotEmpty) {
-          for (final p in _dbPublicPosts.take(10)) {
-            final pMedia = p.imageUrl.isNotEmpty ? p.imageUrl : (p.feedPhotoUrl ?? '');
-            postItems.add({
-              'id': p.id,
-              'text': p.content,
-              'mediaUrl': pMedia.isNotEmpty ? pMedia : null,
-              'photoUrl': pMedia.isNotEmpty ? pMedia : null,
-              'imageUrl': pMedia.isNotEmpty ? pMedia : null,
-              'imageBytes': null,
-              'senderName': p.creatorName ?? 'കുടുംബാംഗം',
-              'senderTharavadu': p.creatorTharavadu ?? 'കുറിച്ച്യർ തറവാട്',
-              'likesCount': p.likesCount,
-            });
-          }
-        }
-
-        // Rely strictly on dynamic Firestore posts; do not show dummy posts
-        if (postItems.isEmpty) {
-          return const SizedBox.shrink();
-        }
-
-        return Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-          padding: const EdgeInsets.all(12.0),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.amber.shade200),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.04),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF000080).withValues(alpha: 0.1),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.photo_library, size: 18, color: Color(0xFF000080)),
-                        ),
-                        const SizedBox(width: 8),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'അംഗങ്ങൾ പങ്കുവെച്ച ചിത്രങ്ങൾ & പോസ്റ്റുകൾ',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF000080),
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              Text(
-                                'Latest Member Posts & Photos',
-                                style: TextStyle(fontSize: 10, color: Colors.grey),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton.icon(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const GuestStatusPage(),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.arrow_forward_ios, size: 11, color: Color(0xFF000080)),
-                    label: const Text(
-                      'എല്ലാം (View All)',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF000080),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 220,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: postItems.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
-                  itemBuilder: (context, i) {
-                    final item = postItems[i];
-                    final mediaUrl = getSafePhotoUrl(item);
-                    final postBytes = getSafePhotoBytes(item);
-                    final text = item['text'] as String? ?? '';
-                    final senderName = item['senderName'] as String? ?? '';
-                    final senderTharavadu = item['senderTharavadu'] as String? ?? '';
-                    final likes = item['likesCount'] as int? ?? 0;
-                    final hasMedia = mediaUrl.isNotEmpty || (postBytes != null && postBytes.isNotEmpty);
-
-                    return InkWell(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const GuestStatusPage(),
-                          ),
-                        );
-                      },
-                      child: Container(
-                        width: 170,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFBF9F5),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.grey.shade200),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                          Expanded(
-                            child: hasMedia
-                                ? ResponsiveFeedPhotoCard(
-                                    imageUrl: mediaUrl ?? '',
-                                    imageBytes: postBytes,
-                                    maxHeight: 160,
-                                    minHeight: 120,
-                                    fit: BoxFit.cover,
-                                    alignment: Alignment.topCenter,
-                                  )
-                                : Container(
-                                    color: const Color(0xFF000080).withValues(alpha: 0.08),
-                                    padding: const EdgeInsets.all(8),
-                                    alignment: Alignment.center,
-                                    child: Text(
-                                      text,
-                                      maxLines: 4,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        color: Color(0xFF000080),
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.all(8.0),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        senderName,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF000080),
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    Row(
-                                      children: [
-                                        const Icon(Icons.favorite, size: 11, color: Colors.red),
-                                        const SizedBox(width: 2),
-                                        Text(
-                                          '$likes',
-                                          style: const TextStyle(fontSize: 10, color: Colors.grey),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  senderTharavadu,
-                                  style: TextStyle(
-                                    fontSize: 9.5,
-                                    color: Colors.amber.shade900,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -1252,14 +983,11 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
               .toList();
         }
 
-        // Guest Feed Scope (No Filters / No Matching Logic):
+        // Guest Feed Scope (No Matching Logic Filters):
         // 1. Unified feed of active approved profiles directly from Firestore
-        // 2. No gender-based segregation (do not split into bride/groom)
-        // 3. No clan kinship matching logic (hide all "Yes Match / No Match / Bandhu / Panthi" indicators)
-        var profiles = _previewProfiles;
-
-        // Personalized recommendation scoring: sort by relevance score descending, then createdAt
-        profiles = PersonalizedFeedService.instance.sortFeed(profiles);
+        // 2. Open to everyone visiting Guest Page (respecting mutual block rules)
+        // 3. No clan kinship matching logic filtering (hide all "Yes Match / No Match / Bandhu / Panthi" indicators)
+        var profiles = PersonalizedFeedService.instance.sortFeed(_previewProfiles);
 
         // Search in guest mode: strictly matches name ONLY (occupation and region hidden)
         if (_searchQuery.isNotEmpty) {
@@ -1384,11 +1112,6 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
               onAddStatus: () => _showRegistrationBottomSheet(context),
             ),
           ),
-        );
-
-        // ── Dynamic Member Posts & Photos Stream (അംഗങ്ങൾ പങ്കുവെച്ച ചിത്രങ്ങൾ) ──
-        feedWidgets.add(
-          _buildMemberPostsStreamSection(context),
         );
 
         // Search Bar & Content Filter Chips
@@ -1692,49 +1415,26 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
             ),
           );
         } else {
-          while (profileIdx < profiles.length ||
-              statusIdx < statusPosts.length) {
-            for (int i = 0; i < 2 && profileIdx < profiles.length; i++) {
-              final profile = profiles[profileIdx++];
-              streamCards.add(_buildProfileCard(context, profile));
-              cardCounter++;
-
-              if (cardCounter > 0 && cardCounter % 5 == 0) {
-                streamCards.add(
-                  SponsoredBannerCard(
-                    itemIndex: cardCounter,
-                    margin: const EdgeInsets.only(bottom: 16.0),
-                  ),
-                );
-              } else if (cardCounter > 0 && cardCounter % 3 == 0) {
-                final bool isGoogleAd = ((cardCounter ~/ 3) % 2 != 0);
-                streamCards.add(
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16.0),
-                    child: isGoogleAd
-                        ? const NativeAdCard()
-                        : const AdminCustomAdWidget(),
-                  ),
-                );
-              }
-            }
-
-            if (statusIdx < statusPosts.length) {
-              final post = statusPosts[statusIdx++];
-              streamCards.add(_buildStatusPostCard(context, post));
-              cardCounter++;
-
-              if (cardCounter > 0 && cardCounter % 3 == 0) {
-                final bool isGoogleAd = ((cardCounter ~/ 3) % 2 != 0);
-                streamCards.add(
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16.0),
-                    child: isGoogleAd
-                        ? const NativeAdCard(isStatusLayout: true)
-                        : const AdminCustomAdWidget(),
-                  ),
-                );
-              }
+          for (final profile in profiles) {
+            streamCards.add(_buildProfileCard(context, profile));
+            cardCounter++;
+            if (cardCounter > 0 && cardCounter % 5 == 0) {
+              streamCards.add(
+                SponsoredBannerCard(
+                  itemIndex: cardCounter,
+                  margin: const EdgeInsets.only(bottom: 16.0),
+                ),
+              );
+            } else if (cardCounter > 0 && cardCounter % 3 == 0) {
+              final bool isGoogleAd = ((cardCounter ~/ 3) % 2 != 0);
+              streamCards.add(
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16.0),
+                  child: isGoogleAd
+                      ? const NativeAdCard()
+                      : const AdminCustomAdWidget(),
+                ),
+              );
             }
           }
         }

@@ -106,6 +106,75 @@ class _TharavadChatInputBarState extends State<TharavadChatInputBar> {
         'user_1';
   }
 
+  String _normalizeTharavad(String? str) {
+    if (str == null) return '';
+    return str
+        .toLowerCase()
+        .replaceAll(RegExp(r'[()[\]{}\-_,.:;/\\|]'), ' ')
+        .replaceAll('panthi', '')
+        .replaceAll('bandhu', '')
+        .replaceAll('പന്തി', '')
+        .replaceAll('ബന്ധു', '')
+        .replaceAll('തറവാട്', '')
+        .replaceAll('tharavadu', '')
+        .replaceAll('tharavad', '')
+        .replaceAll('ഗ്രൂപ്പ്', '')
+        .replaceAll('group', '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  bool _isUserOwnClan() {
+    if (widget.clan.id == 9999) return true;
+    final user = widget.currentUser ?? MockData().currentUser;
+    if (user == null || user.id == 'guest' || user.id.isEmpty) return false;
+    if (user.isAdmin) return true;
+
+    final targetClanId = widget.clan.id;
+    if (targetClanId != 0) {
+      if (user.tharavaduId == targetClanId ||
+          user.motherClanId == targetClanId ||
+          (user.motherIllamId != null && user.motherIllamId == targetClanId)) {
+        return true;
+      }
+    }
+
+    final String userTharavadStr = (user.motherTharavadu ??
+            user.motherTharavadName ??
+            user.mothersTarawad ??
+            user.tharavaduName ??
+            '')
+        .trim();
+
+    final normUser = _normalizeTharavad(userTharavadStr);
+    final normClanName = _normalizeTharavad(widget.clan.name);
+    final normClanMl = _normalizeTharavad(widget.clan.nameMl);
+    final normClanEn = _normalizeTharavad(widget.clan.nameEn);
+
+    if (normUser.isNotEmpty) {
+      if (normClanName.isNotEmpty &&
+          (normUser == normClanName ||
+              normUser.contains(normClanName) ||
+              normClanName.contains(normUser))) {
+        return true;
+      }
+      if (normClanMl.isNotEmpty &&
+          (normUser == normClanMl ||
+              normUser.contains(normClanMl) ||
+              normClanMl.contains(normUser))) {
+        return true;
+      }
+      if (normClanEn.isNotEmpty &&
+          (normUser == normClanEn ||
+              normUser.contains(normClanEn) ||
+              normClanEn.contains(normUser))) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   Future<void> sendClanMessage({
     required String tharavadName,
     required String messageType,
@@ -115,6 +184,7 @@ class _TharavadChatInputBarState extends State<TharavadChatInputBar> {
   }) async {
     final user = widget.currentUser ?? MockData().currentUser;
     if (user == null) return;
+    if (!_isUserOwnClan()) return;
 
     final currentUserName = user.name.isNotEmpty ? user.name : 'അംഗം';
     final now = DateTime.now();
@@ -144,6 +214,18 @@ class _TharavadChatInputBarState extends State<TharavadChatInputBar> {
   void _sendMessage() async {
     final text = _messageController.text.trim();
     if (text.isEmpty) return;
+
+    if (!_isUserOwnClan()) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('നിങ്ങളുടെ സ്വന്തം തറവാട്ടിൽ മാത്രമേ സന്ദേശങ്ങൾ അയക്കാൻ അനുവാദമുള്ളൂ.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
 
     _typingDebounce?.cancel();
     if (_isCurrentlyTyping) {

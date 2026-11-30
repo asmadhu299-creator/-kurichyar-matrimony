@@ -23,12 +23,9 @@ class MalayalamTtsService {
     return text
         .replaceAll(RegExp(r'[*#_`~>•]'), ' ')
         .replaceAll(RegExp(r'https?://\S+'), ' ')
-        .replaceAll(RegExp(r'\([^\)]*\)'), ' ') // remove (Yes), (No), (Age)
+        .replaceAll(RegExp(r'\([^)]*\)'), ' ') // remove (Yes), (No), (Age)
         .replaceAll(RegExp(r'\[[^\]]*\]'), ' ') // remove [Yes / No]
-        .replaceAll(
-          RegExp(r'[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]', unicode: true),
-          ' ',
-        ) // emojis & symbols
+        .replaceAll(RegExp(r'[\u1F00-\u1FAF\u2600-\u27BF]'), ' ') // emojis & symbols
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
   }

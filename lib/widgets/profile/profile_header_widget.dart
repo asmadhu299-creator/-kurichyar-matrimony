@@ -13,6 +13,7 @@ import '../../core/services/image_validation_service.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/utils/photo_helper.dart';
+import '../../core/services/profile_email_lookup_helper.dart';
 
 class ProfileHeaderWidget extends StatefulWidget {
   final UserProfile me;
@@ -120,12 +121,21 @@ class _ProfileHeaderWidgetState extends State<ProfileHeaderWidget> {
                 ],
               ),
               const SizedBox(height: 4),
-              Text(
-                'ID: KM-${widget.me.id.toUpperCase()}',
-                style: const TextStyle(
-                  color: Colors.grey,
-                  fontWeight: FontWeight.w600,
-                ),
+              Builder(
+                builder: (_) {
+                  final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(widget.me.email);
+                  final displayId = (cleanEmail.isNotEmpty && !cleanEmail.endsWith('@auth.kurichiyar.com'))
+                      ? cleanEmail
+                      : (widget.me.id.contains('@') ? widget.me.id.toLowerCase().trim() : (cleanEmail.isNotEmpty ? cleanEmail : widget.me.id.toLowerCase().trim()));
+                  return Text(
+                    'Profile ID: $displayId',
+                    style: const TextStyle(
+                      color: Colors.grey,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 8),
               Row(

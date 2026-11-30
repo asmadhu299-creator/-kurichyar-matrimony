@@ -11,10 +11,10 @@ import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
-import '../../features/calls/incoming_call_dialog.dart';
 import '../utils/mock_data.dart';
-import '../widgets/kurichiyar_matrimony_app.dart';
 import '../widgets/voiceover_player.dart';
+import 'call_signal_guard.dart';
+import 'incoming_call_listener_helper.dart';
 import 'notification_manager.dart';
 import 'profile_email_lookup_helper.dart';
 
@@ -29,92 +29,15 @@ class CallService {
   final AudioPlayer _audioPlayer = AudioPlayer();
   final AudioRecorder _audioRecorder = AudioRecorder();
   String? _currentRecordingPath;
-  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _incomingCallSub;
-  String? _activeRingingCallId;
-
-  final List<StreamSubscription> _incomingCallSubs = [];
+  final IncomingCallListenerHelper _incomingCallHelper = IncomingCallListenerHelper();
 
   /// Global Realtime Listener for Incoming Calls on recipient device
   void listenForIncomingCalls(String userId, [String? email]) {
     if (Firebase.apps.isEmpty) return;
-    stopListeningForIncomingCalls();
-
-    final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
-      email ?? MockData().currentUser?.email ?? FirebaseAuth.instance.currentUser?.email,
-    );
-    final fbUid = FirebaseAuth.instance.currentUser?.uid.trim() ?? '';
-    final targetIds = <String>{
-      if (userId.trim().isNotEmpty) userId.trim(),
-      if (fbUid.isNotEmpty) fbUid,
-      if (cleanEmail.isNotEmpty) cleanEmail,
-    };
-
-    void handleSignalData(Map<String, dynamic>? data, String activeKey) {
-      if (data == null) return;
-      final status = data['status']?.toString().toLowerCase() ?? '';
-      final callId = (data['call_id'] ?? data['callId'] ?? '').toString();
-      final callerId = (data['caller_id'] ?? data['callerId'] ?? '').toString();
-      final callerName = (data['caller_name'] ?? data['callerName'] ?? 'കുറിച്ച്യർ ഉപയോക്താവ്').toString();
-      final callType = (data['call_type'] ?? 'audio').toString();
-      final isWebRtc = data['is_webrtc'] == true || callType == 'webrtc_voip';
-
-      if (status == 'calling' && callId.isNotEmpty) {
-        if (_activeRingingCallId == callId) return;
-        _activeRingingCallId = callId;
-
-        try {
-          FlutterRingtonePlayer().playRingtone(looping: true);
-        } catch (_) {}
-
-        final navContext = appNavigatorKey.currentContext;
-        if (navContext != null && navContext.mounted) {
-          IncomingCallDialog.show(
-            navContext,
-            callId: callId,
-            callerId: callerId,
-            callerName: callerName,
-            callType: callType,
-            currentUserId: activeKey,
-            isWebRtcVoip: isWebRtc,
-          );
-        }
-      } else if (status == 'ended' || status == 'rejected' || status == 'timeout') {
-        _activeRingingCallId = null;
-        try {
-          FlutterRingtonePlayer().stop();
-        } catch (_) {}
-      }
-    }
-
-    for (final docId in targetIds) {
-      _incomingCallSubs.add(
-        _firestore
-            .collection('incoming_call_signals')
-            .doc(docId)
-            .snapshots()
-            .listen((docSnap) {
-          if (docSnap.exists && docSnap.data() != null) {
-            handleSignalData(docSnap.data(), docId);
-          }
-        }, onError: (e) {
-          debugPrint('[CALL_SERVICE] Incoming call listener notice: $e');
-        }),
-      );
-    }
+    _incomingCallHelper.start(_firestore, userId, email);
   }
 
-  void stopListeningForIncomingCalls() {
-    for (final sub in _incomingCallSubs) {
-      sub.cancel();
-    }
-    _incomingCallSubs.clear();
-    _incomingCallSub?.cancel();
-    _incomingCallSub = null;
-    _activeRingingCallId = null;
-    try {
-      FlutterRingtonePlayer().stop();
-    } catch (_) {}
-  }
+  void stopListeningForIncomingCalls() => _incomingCallHelper.stop();
 
   /// 1. Create Call Session in Firestore `call_sessions` collection with status 'calling'
   /// and send high-priority incoming call notification payload to target user.
@@ -270,9 +193,13 @@ class CallService {
     String? endReason,
     String? targetUserId,
   }) async {
+    _incomingCallHelper.dismissActiveCall(callId);
+    await CallSignalGuard.instance.markHandled(callId);
+
     final updateData = <String, dynamic>{
       'status': status,
-      if (status == 'ended' || status == 'rejected' || status == 'timeout')
+      'updated_at': FieldValue.serverTimestamp(),
+      if (CallSignalGuard.isTerminalStatus(status))
         'ended_at': FieldValue.serverTimestamp(),
     };
     if (endReason != null) {

@@ -1,7 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../../../core/models/models.dart';
-import '../../../core/services/feature_toggle_service.dart';
 import '../../../core/utils/mock_data.dart';
 import '../../../core/widgets/overflow_safe_menu_tile.dart';
 import '../../cart/my_cart_page.dart';
@@ -57,30 +56,6 @@ class DashboardDrawer extends StatelessWidget {
                       context,
                       MaterialPageRoute(
                         builder: (_) => const NotificationCenterScreen(),
-                      ),
-                    ),
-                  ),
-                  _item(
-                    context,
-                    Icons.account_tree_outlined,
-                    'കുടുംബമാല',
-                    Colors.green.shade700,
-                    () => FeatureToggleService.showComingSoonDialog(
-                      context,
-                      featureName: 'കുടുംബമാല',
-                    ),
-                  ),
-                  _item(
-                    context,
-                    Icons.compare_arrows_rounded,
-                    'ഗോത്ര പൊരുത്തം',
-                    Colors.teal,
-                    () => _push(
-                      context,
-                      'ഗോത്ര പൊരുത്തം',
-                      const SingleChildScrollView(
-                        padding: EdgeInsets.all(16),
-                        child: CheckerWidget(isGuest: false),
                       ),
                     ),
                   ),

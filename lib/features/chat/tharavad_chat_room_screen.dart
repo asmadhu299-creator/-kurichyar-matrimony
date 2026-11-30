@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -6,12 +5,13 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:record/record.dart';
-import 'package:audioplayers/audioplayers.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:intl/intl.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/kurichiyar_clan_engine.dart';
+import 'tharavad_chat_helpers.dart';
+import 'widgets/chat_voice_player_bubble.dart';
 
 class TharavadChatRoomScreen extends StatefulWidget {
   final Clan clan;
@@ -74,30 +74,7 @@ class _TharavadChatRoomScreenState extends State<TharavadChatRoomScreen> {
 
   bool _computeIsMember() {
     final user = widget.currentUser ?? MockData().currentUser;
-    if (user == null || user.id == 'guest' || user.id.isEmpty) return false;
-    if (user.isAdmin) return true;
-
-    final String myMotherClan =
-        (user.motherTharavadu ?? user.mothersTarawad ?? '')
-            .toString()
-            .toLowerCase()
-            .trim();
-    final String activeClan = widget.clan.name.toLowerCase().trim();
-
-    final bool isClanMember =
-        myMotherClan.isNotEmpty &&
-        (activeClan.contains(myMotherClan) ||
-            myMotherClan.contains(activeClan));
-
-    if (isClanMember) return true;
-
-    if (user.motherClanId == widget.clan.id ||
-        user.fatherClanId == widget.clan.id ||
-        user.tharavaduId == widget.clan.id) {
-      return true;
-    }
-
-    return false;
+    return TharavadChatHelpers.isMemberOfClan(user, widget.clan);
   }
 
   Stream<List<Map<String, dynamic>>> getFilteredFeedStream({
@@ -169,6 +146,7 @@ class _TharavadChatRoomScreenState extends State<TharavadChatRoomScreen> {
           path: path,
         );
 
+        if (!mounted) return;
         setState(() {
           _isRecording = true;
           _localRecordingPath = path;
@@ -182,6 +160,7 @@ class _TharavadChatRoomScreenState extends State<TharavadChatRoomScreen> {
   Future<void> _stopAndSendAudio({bool cancel = false}) async {
     try {
       final path = await _audioRecorder.stop();
+      if (!mounted) return;
       setState(() => _isRecording = false);
 
       if (cancel || path == null || _localRecordingPath == null) {
@@ -255,6 +234,18 @@ class _TharavadChatRoomScreenState extends State<TharavadChatRoomScreen> {
     String messageType = 'TEXT',
     String? mediaUrl,
   }) async {
+    if (!_computeIsMember()) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('സ്വന്തം തറവാട്ടിൽ മാത്രമേ മെസ്സേജ് അയക്കാൻ സാധിക്കൂ'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+      return;
+    }
+
     final textContent = _messageController.text.trim();
     if (messageType == 'TEXT' && textContent.isEmpty) return;
 
@@ -540,7 +531,7 @@ class _TharavadChatRoomScreenState extends State<TharavadChatRoomScreen> {
                 ),
                 const SizedBox(width: 6),
                 Text(
-                  _formatTime(msg['created_at']),
+                  TharavadChatHelpers.formatMessageTime(msg['created_at']?.toString()),
                   style: const TextStyle(fontSize: 9, color: Colors.black54),
                 ),
               ],
@@ -669,6 +660,34 @@ class _TharavadChatRoomScreenState extends State<TharavadChatRoomScreen> {
 
   // Input Bar
   Widget _buildInputBar() {
+    final bool canSendMessage = _computeIsMember();
+
+    if (!canSendMessage) {
+      return Container(
+        color: Colors.amber.shade50,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: const SafeArea(
+          top: false,
+          child: Row(
+            children: [
+              Icon(Icons.lock_outline, size: 18, color: Color(0xFF854D0E)),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'സ്വന്തം തറവാട്ടിൽ മാത്രമേ മെസ്സേജ് അയക്കാൻ സാധിക്കൂ (വായന മാത്രം)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF854D0E),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -770,144 +789,5 @@ class _TharavadChatRoomScreenState extends State<TharavadChatRoomScreen> {
         Text(label, style: const TextStyle(fontSize: 12)),
       ],
     );
-  }
-
-  String _formatTime(String? dateStr) {
-    if (dateStr == null) return '';
-    try {
-      final dt = DateTime.parse(dateStr).toLocal();
-      return DateFormat('hh:mm a').format(dt);
-    } catch (_) {
-      return '';
-    }
-  }
-}
-
-// In-chat Audio Player Bubble
-class ChatVoicePlayerBubble extends StatefulWidget {
-  final String url;
-  const ChatVoicePlayerBubble({super.key, required this.url});
-
-  @override
-  State<ChatVoicePlayerBubble> createState() => _ChatVoicePlayerBubbleState();
-}
-
-class _ChatVoicePlayerBubbleState extends State<ChatVoicePlayerBubble> {
-  final AudioPlayer _audioPlayer = AudioPlayer();
-  bool _isPlaying = false;
-  Duration _duration = Duration.zero;
-  Duration _position = Duration.zero;
-  StreamSubscription? _durationSub;
-  StreamSubscription? _positionSub;
-  StreamSubscription? _completeSub;
-
-  @override
-  void initState() {
-    super.initState();
-    _initAudioListeners();
-  }
-
-  void _initAudioListeners() {
-    _durationSub = _audioPlayer.onDurationChanged.listen((d) {
-      if (mounted) setState(() => _duration = d);
-    });
-    _positionSub = _audioPlayer.onPositionChanged.listen((p) {
-      if (mounted) setState(() => _position = p);
-    });
-    _completeSub = _audioPlayer.onPlayerComplete.listen((_) {
-      if (mounted) {
-        setState(() {
-          _isPlaying = false;
-          _position = Duration.zero;
-        });
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _durationSub?.cancel();
-    _positionSub?.cancel();
-    _completeSub?.cancel();
-    _audioPlayer.dispose();
-    super.dispose();
-  }
-
-  Future<void> _toggleAudio() async {
-    try {
-      if (_isPlaying) {
-        await _audioPlayer.pause();
-        if (mounted) setState(() => _isPlaying = false);
-      } else {
-        final cleanUrl = widget.url.replaceFirst('file://', '');
-        if (widget.url.startsWith('file://')) {
-          await _audioPlayer.play(DeviceFileSource(cleanUrl));
-        } else {
-          await _audioPlayer.play(UrlSource(widget.url));
-        }
-        if (mounted) setState(() => _isPlaying = true);
-      }
-    } catch (e) {
-      debugPrint('Audio playback failed: $e');
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final maxVal = _duration.inMilliseconds.toDouble();
-    final currentVal = _position.inMilliseconds.toDouble().clamp(0.0, maxVal);
-
-    return Container(
-      width: 220,
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: const Color(0xFF075E54),
-            radius: 18,
-            child: IconButton(
-              icon: Icon(
-                _isPlaying ? Icons.pause : Icons.play_arrow,
-                color: Colors.white,
-                size: 18,
-              ),
-              onPressed: _toggleAudio,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Slider(
-                  min: 0.0,
-                  max: maxVal > 0 ? maxVal : 1.0,
-                  value: currentVal,
-                  activeColor: const Color(0xFF075E54),
-                  inactiveColor: Colors.black12,
-                  onChanged: (val) {
-                    _audioPlayer.seek(Duration(milliseconds: val.toInt()));
-                  },
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12.0),
-                  child: Text(
-                    '${_formatDuration(_position)} / ${_formatDuration(_duration)}',
-                    style: const TextStyle(fontSize: 10, color: Colors.black54),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _formatDuration(Duration d) {
-    final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-    final seconds = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
   }
 }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'widgets/tharavad_horizontal_circles.dart';
 import 'widgets/global_feed_header.dart';
 import 'widgets/global_feed_posts_list.dart';
 import 'widgets/create_feed_post_dialog.dart';
@@ -21,7 +20,6 @@ class _ClanFeedTabState extends State<ClanFeedTab> {
       backgroundColor: const Color(0xFFF8F9FA),
       body: CustomScrollView(
         slivers: [
-          const SliverToBoxAdapter(child: TharavadHorizontalCircles()),
           SliverToBoxAdapter(
             child: GlobalFeedHeader(
               selectedFilter: _selectedFilter,

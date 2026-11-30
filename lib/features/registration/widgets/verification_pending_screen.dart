@@ -28,7 +28,7 @@ class VerificationPendingScreen extends StatefulWidget {
 }
 
 class _VerificationPendingScreenState extends State<VerificationPendingScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   bool _isLoading = false;
   bool _isCheckingStatus = false;
   bool _hasRedirected = false;
@@ -45,6 +45,7 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
@@ -74,7 +75,15 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted && !_hasRedirected) {
+      _manualRefreshStatus();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _statusWatcher.dispose();
     _firestoreFtSub?.cancel();
     _pulseController.dispose();
@@ -218,24 +227,24 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
     final uid = await _resolveUserId();
     _currentUserId = uid;
 
-    if (uid != null && uid.isNotEmpty) {
-      try {
+    try {
+      if (uid != null && uid.isNotEmpty) {
         await NotificationManager.instance.registerFCMToken(uid);
-      } catch (_) {}
+      }
+    } catch (_) {}
 
-      await _statusWatcher.start(
-        uid: uid,
-        onData: (data) {
-          if (_isDocumentDeleted(data)) {
-            _navigateToGuest();
-          } else if (_isDocumentApproved(data)) {
-            _navigateToHome();
-          }
-        },
-        onApproved: _navigateToHome,
-        onDeleted: _navigateToGuest,
-      );
-    }
+    await _statusWatcher.start(
+      uid: uid,
+      onData: (data) {
+        if (_isDocumentDeleted(data)) {
+          _navigateToGuest();
+        } else if (_isDocumentApproved(data)) {
+          _navigateToHome();
+        }
+      },
+      onApproved: _navigateToHome,
+      onDeleted: _navigateToGuest,
+    );
 
     if (mounted) {
       setState(() => _isLoading = false);
@@ -298,43 +307,45 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
         }
       }
 
-      // 4. Direct fetch from Firestore 'kurichiyar_profiles', 'users', 'profiles' by case-insensitive email
+      // 4. Direct fetch from Firestore by case-insensitive normalized email (doc ID & query)
       if (!approved && email != null && email.trim().isNotEmpty) {
-        final cleanEmail = email.trim().toLowerCase();
-        try {
-          final snap = await FirebaseFirestore.instance
-              .collection('kurichiyar_profiles')
-              .where('email', isEqualTo: cleanEmail)
-              .limit(1)
-              .get(const GetOptions(source: Source.server));
-          if (snap.docs.isNotEmpty && _isDocumentApproved(snap.docs.first.data())) {
-            approved = true;
-          }
-        } catch (e) {
-          debugPrint('Manual check Firestore email: $e');
-        }
+        final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(email);
 
-        if (!approved) {
+        for (final col in ProfileEmailLookupHelper.profileCollections) {
+          if (approved) break;
           try {
-            final snap2 = await FirebaseFirestore.instance
-                .collection('users')
-                .where('email', isEqualTo: cleanEmail)
-                .limit(1)
+            final doc = await FirebaseFirestore.instance
+                .collection(col)
+                .doc(cleanEmail)
                 .get(const GetOptions(source: Source.server));
-            if (snap2.docs.isNotEmpty && _isDocumentApproved(snap2.docs.first.data())) {
+            if (doc.exists && doc.data() != null && _isDocumentApproved(doc.data()!)) {
               approved = true;
+              break;
             }
           } catch (_) {}
+
+          if (!approved) {
+            try {
+              final snap = await FirebaseFirestore.instance
+                  .collection(col)
+                  .where('email', isEqualTo: cleanEmail)
+                  .limit(1)
+                  .get(const GetOptions(source: Source.server));
+              if (snap.docs.isNotEmpty && _isDocumentApproved(snap.docs.first.data())) {
+                approved = true;
+                break;
+              }
+            } catch (_) {}
+          }
         }
 
         if (!approved) {
           try {
-            final snap3 = await FirebaseFirestore.instance
-                .collection('profiles')
-                .where('email', isEqualTo: cleanEmail)
-                .limit(1)
+            final doc = await FirebaseFirestore.instance
+                .collection('email_lookup')
+                .doc(cleanEmail)
                 .get(const GetOptions(source: Source.server));
-            if (snap3.docs.isNotEmpty && _isDocumentApproved(snap3.docs.first.data())) {
+            if (doc.exists && doc.data() != null && _isDocumentApproved(doc.data()!)) {
               approved = true;
             }
           } catch (_) {}

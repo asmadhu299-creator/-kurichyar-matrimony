@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../clan_feed/tharavadu_list.dart';
 import '../../core/services/admin_profile_approval_service.dart';
 import '../../core/services/canonical_email_routing_helper.dart';
+import '../../core/services/email_otp_dispatcher.dart';
 import '../../core/services/local_cache_service.dart';
 import '../../core/services/profile_email_lookup_helper.dart';
 import '../../core/widgets/clan_display_widget.dart';
@@ -125,33 +126,26 @@ class _UniversalOtpRegistrationScreenState
 
   /// OTP ജനറേറ്റ് ചെയ്ത് ഇമെയിലിലേക്ക് അയക്കുന്നു
   void generateCustomOtp(String email) async {
+    final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(email);
+    if (cleanEmail.isEmpty) {
+      _showSnackBar("ദയവായി ഒരു സാധുവായ ഇമെയിൽ നൽകുക", isError: true);
+      return;
+    }
+
     final otp = _createCustomOtp();
 
     setState(() {
       generatedOtp = otp;
-      authenticatedEmail = email;
+      authenticatedEmail = cleanEmail;
       isOtpSent = true;
       _otpController.clear();
     });
 
-    try {
-      // Firebase Trigger Email extension വഴിയുള്ള mail കളക്ഷനിലേക്ക് ചേർക്കുന്നു
-      await FirebaseFirestore.instance.collection('mail').add({
-        'to': [email],
-        'message': {
-          'subject': 'Kurichya Matrimony - Registration Verification OTP',
-          'text': 'നിങ്ങളുടെ രജിസ്ട്രേഷൻ പൂർത്തിയാക്കാനുള്ള ഒ.ടി.പി കോഡ് ഇതാണ്: $otp',
-          'html': '<p>നിങ്ങളുടെ രജിസ്ട്രേഷൻ പൂർത്തിയാക്കാനുള്ള ഒ.ടി.പി കോഡ് ഇതാണ്: <b>$otp</b></p>',
-        },
-      });
-      debugPrint("OTP Email dispatched to mail collection for: $email with OTP: $otp");
-    } catch (e) {
-      debugPrint("Error queuing registration OTP email: $e");
-    }
-
-    _showSnackBar(
-      "ഒടിപി $email ലേക്ക് അയച്ചിരിക്കുന്നു: $otp (ടെസ്റ്റിംഗ് കോഡ്)",
-      isSuccess: true,
+    await EmailOtpDispatcher.dispatchOtp(
+      context: context,
+      email: cleanEmail,
+      otp: otp,
+      subject: 'Kurichiyar Matrimony - Registration Verification OTP',
     );
   }
 

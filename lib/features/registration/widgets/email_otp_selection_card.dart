@@ -186,6 +186,28 @@ class EmailOtpSelectionCard extends StatelessWidget {
                   : RegistrationLocalizer.verifyOtp(context),
             ),
           ),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              TextButton.icon(
+                onPressed: () => onSendOtp(authenticatedEmail ?? cleanEmail),
+                icon: const Icon(Icons.refresh_rounded, size: 16, color: Color(0xFF15803D)),
+                label: Text(
+                  RegistrationLocalizer.resend(context),
+                  style: const TextStyle(color: Color(0xFF15803D), fontWeight: FontWeight.bold),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: onChangeEmail,
+                icon: const Icon(Icons.edit_rounded, size: 16, color: Color(0xFF15803D)),
+                label: Text(
+                  RegistrationLocalizer.change(context),
+                  style: const TextStyle(color: Color(0xFF15803D), fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

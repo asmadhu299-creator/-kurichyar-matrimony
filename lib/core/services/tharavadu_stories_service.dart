@@ -113,52 +113,10 @@ class TharavaduStoriesService extends ChangeNotifier {
     return success;
   }
 
-  /// Determines if a story should be visible to the user based on Kurichiyar moiety rules.
+  /// Determines if a story should be visible to the user.
+  /// All statuses posted via `+ സ്റ്റാറ്റസ്` are public & visible to all members across the app.
   static bool isStoryVisibleToUser(TharavaduStoryItem story, UserProfile? user) {
-    if (user == null) return true;
-
-    // 1. Author ALWAYS sees their own status (to view own updates and views counter)
-    String currentUserId = user.id;
-    try {
-      if (Firebase.apps.isNotEmpty) {
-        currentUserId = FirebaseAuth.instance.currentUser?.uid ?? user.id;
-      }
-    } catch (_) {}
-    if (story.authorId.isNotEmpty && (story.authorId == currentUserId || story.authorId == user.id)) {
-      return true;
-    }
-
-    // 2. Stories from the user's own maternal Tharavadu are always visible (clan notices/celebrations)
-    if (user.motherClanId > 0 && story.clanId == user.motherClanId) {
-      return true;
-    }
-    final userMotherTharavad = (user.motherTharavadu ?? user.mothersTarawad ?? user.tharavaduName).trim().toLowerCase();
-    if (userMotherTharavad.isNotEmpty &&
-        (story.clanName.trim().toLowerCase().contains(userMotherTharavad) ||
-         userMotherTharavad.contains(story.clanName.trim().toLowerCase()))) {
-      return true;
-    }
-
-    // 3. User's moiety resolution ('PANTHI' or 'BANDHU')
-    final userMoiety = MatchingService.resolveUserMoiety(user).toUpperCase();
-    if (userMoiety != 'PANTHI' && userMoiety != 'BANDHU') {
-      return true; // No restriction if user has unassigned moiety / guest
-    }
-
-    // 4. Story's moiety resolution
-    String storyMoiety = (story.moiety ?? '').toUpperCase();
-    if (storyMoiety != 'PANTHI' && storyMoiety != 'BANDHU') {
-      final clan = getClanById(story.clanId);
-      if (clan != null) {
-        storyMoiety = clan.isBandhu ? 'BANDHU' : 'PANTHI';
-      } else {
-        storyMoiety = KurichiyarClanEngine.getMoiety(story.clanName);
-      }
-    }
-
-    // Traditional Kurichiyar matrimonial & community exogamy rule:
-    // Panthi members see Bandhu stories, Bandhu members see Panthi stories
-    return storyMoiety != userMoiety;
+    return true;
   }
 
   /// Fetches active stories created within the last 24 hours.

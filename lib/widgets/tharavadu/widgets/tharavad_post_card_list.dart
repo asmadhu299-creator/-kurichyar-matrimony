@@ -150,50 +150,7 @@ class _TharavadPostCardListState extends State<TharavadPostCardList> {
   }
 
   Future<void> _runMatrimonyDebug() async {
-    try {
-      final String activeTharavadName = widget.clan.name;
-      final String currentMoiety = KurichiyarLogicEngine.getMoiety(
-        activeTharavadName,
-      );
-      final String targetMoiety = (currentMoiety.toUpperCase().contains('PAN'))
-          ? 'BANDHU'
-          : 'PANTHI';
-      final String currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
-
-      debugPrint('--- MATRIMONY DEBUG START ---');
-      debugPrint(
-        'Active Clan: $activeTharavadName | Moiety: $currentMoiety | Target:$targetMoiety',
-      );
-      debugPrint('Logged-in User ID: $currentUserId');
-
-      final response = await _firestore.collection('kurichiyar_profiles').get();
-      debugPrint('Total Raw Profiles in DB: ${response.docs.length}');
-
-      for (var doc in response.docs) {
-        final p = doc.data();
-        final pId = doc.id;
-        final pName = p['name'] ?? p['full_name'] ?? p['displayName'] ?? p['fullName'] ?? 'അംഗം';
-        final pMoiety =
-            (p['moiety'] ??
-                    KurichiyarLogicEngine.getMoiety(
-                      p['mother_tharavadu'] ?? '',
-                    ))
-                .toString()
-                .trim()
-                .toUpperCase();
-        final isSelf = pId == currentUserId;
-        final isPanthi = pMoiety.contains('PAN') || pMoiety.contains('പന്തി');
-        final targetIsPanthi = targetMoiety.toUpperCase().contains('PAN');
-        final matchesTarget = targetIsPanthi ? isPanthi : !isPanthi;
-
-        debugPrint(
-          'Profile: $pName | ID: $pId | Moiety:$pMoiety | IsSelf: $isSelf | TargetMatch:$matchesTarget',
-        );
-      }
-      debugPrint('--- MATRIMONY DEBUG END ---');
-    } catch (e) {
-      debugPrint('MATRIMONY DEBUG ERROR: $e');
-    }
+    // Debug logging disabled in production
   }
 
   DateTime _parseDateTime(dynamic val) {
@@ -426,7 +383,7 @@ class _TharavadPostCardListState extends State<TharavadPostCardList> {
     if (str == null) return '';
     return str
         .toLowerCase()
-        .replaceAll(RegExp(r'[\(\)\[\]\{\}\-\_\,\.\:\;\/\\\|]'), ' ')
+        .replaceAll(RegExp(r'[()[\]{}\-_,.:;/\\|]'), ' ')
         .replaceAll('panthi', '')
         .replaceAll('bandhu', '')
         .replaceAll('പന്തി', '')

@@ -788,14 +788,46 @@ class MockData extends ChangeNotifier {
   }
 
   void registerUser(UserProfile profile) {
-    _currentUser = profile;
-    setupCurrentUserRealtimeSync(profile.id);
-    notifyListeners();
+    if (_currentUser != null &&
+        (_currentUser!.id == profile.id ||
+            (_currentUser!.email.isNotEmpty &&
+                _currentUser!.email == profile.email))) {
+      syncProfileData(profile);
+    } else {
+      _currentUser = profile;
+      setupCurrentUserRealtimeSync(profile.id);
+      notifyListeners();
+    }
   }
 
   void updateCurrentUser(UserProfile profile) {
+    if (_currentUser != null &&
+        (_currentUser!.id == profile.id ||
+            (_currentUser!.email.isNotEmpty &&
+                _currentUser!.email == profile.email))) {
+      final safeOldName = _currentUser!.name;
+      final safeOldPhoto = getSafePhotoUrl(_currentUser);
+      final safeOldPhotos = _currentUser!.additionalPhotos;
+
+      final newName = profile.name;
+      final newPhoto = getSafePhotoUrl(profile);
+      final newPhotos = profile.additionalPhotos;
+
+      final resolvedName = (newName.isNotEmpty && newName != 'അംഗം' && newName != 'Unknown')
+          ? newName
+          : safeOldName;
+      final resolvedPhoto = newPhoto.isNotEmpty ? newPhoto : safeOldPhoto;
+      final resolvedPhotos = newPhotos.isNotEmpty ? newPhotos : safeOldPhotos;
+
+      profile = profile.copyWith(
+        name: resolvedName,
+        photoUrl: resolvedPhoto,
+        additionalPhotos: resolvedPhotos,
+      );
+    }
+
     _currentUser = profile;
-    final idx = _profiles.indexWhere((p) => p.id == profile.id);
+    final idx = _profiles.indexWhere((p) => p.id == profile.id || (p.email.isNotEmpty && p.email == profile.email));
     if (idx != -1) {
       _profiles[idx] = profile;
     }

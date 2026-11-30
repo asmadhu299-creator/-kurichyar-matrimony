@@ -1,3 +1,6 @@
+import '../../features/clan_feed/tharavadu_list.dart';
+import '../models/models.dart';
+
 /// Local, offline rule-based Support Chatbot engine for Kurichiyar Matrimony
 /// supporting dynamic language localization (Malayalam & English).
 class RuleBasedChatbotService {
@@ -29,6 +32,8 @@ class RuleBasedChatbotService {
   /// Default quick action chips (Malayalam for community audience)
   static const List<String> quickActionChips = malayalamChips;
 
+  final _session = SupportChatSessionState();
+
   /// Returns localized chips according to current language code
   static List<String> getQuickActionChips({String language = 'ml'}) {
     final l = language.toLowerCase();
@@ -43,6 +48,12 @@ class RuleBasedChatbotService {
         language.toLowerCase() == 'malayalam' ||
         RegExp(r'[\u0D00-\u0D7F]').hasMatch(userQuery);
 
+    // Direct Tharavadu Compatibility Checker (Answers directly in Malayalam without profile cards)
+    final resolvedClan = _resolveTharavaduFromQuery(cleanQuery);
+    if (resolvedClan != null) {
+      return _buildDirectCompatibilityAnswer(resolvedClan, isMalayalam: isMalayalam);
+    }
+
     // ── Conversational Wizard / Questionnaire Handlers ─────────────────────────
 
     // WIZARD 0: User requests Tharavadu Matching / Profile Suggestions
@@ -56,16 +67,13 @@ class RuleBasedChatbotService {
       if (!isMalayalam) {
         return "🏹 **Tharavadu Kinship Matching Assistant**:\n\n"
             "Under Kurichiyar matrilineal custom, your maternal Tharavadu determines your Panthi / Bandhu moiety. Marriage is strictly permitted only between opposite moieties (Panthi ↔ Bandhu).\n\n"
-            "Please type or choose your Tharavadu name (e.g., Vallynellore, Puthenpura, Palliyara, Karakkat, Thettamala...).\n\n"
-            "I will instantly cross-reference community rules and suggest 3 to 4 matching profiles for you!\n\n"
-            "[Vallynellore] [Puthenpura] [Palliyara] [Karakkat] [Thettamala]";
+            "Please type or state your Tharavadu name.\n\n"
+            "I will instantly cross-reference community rules and explain your matrimonial compatibility!";
       }
       return "🏹 **തറവാട് മാച്ചിംഗ് അസിസ്റ്റന്റ് (Tharavadu Matching)**:\n\n"
           "കുറിച്ച്യർ ഗോത്രാചാരപ്രകാരം അമ്മ വഴിയുള്ള തറവാടാണ് (പന്തി / ബന്ധു വിഭാഗം) വിവാഹ പൊരുത്തം നിശ്ചയിക്കുന്നത്. ഒരേ കൂട്ടക്കാർ തമ്മിലുള്ള വിവാഹം നിഷിദ്ധവും, വിപരീത കൂട്ടക്കാർ (പന്തി ↔ ബന്ധു) തമ്മിൽ 100% അനുവദനീയവുമാണ്.\n\n"
-          "ദയവായി നിങ്ങളുടെ തറവാട്ടുപേര് ടൈപ്പ് ചെയ്യുകയോ താഴെയുള്ളതിൽ നിന്ന് തിരഞ്ഞെടുക്കുകയോ ചെയ്യുക:\n"
-          "(ഉദാഹരണത്തിന്: വലിയനെല്ലൂർ, പുത്തൻപുര, പള്ളിയറ, കാരക്കാട്, തെറ്റമല, തോണിച്ചാൽ...)\n\n"
-          "ഞങ്ങൾ ഉടൻ തന്നെ നിങ്ങൾക്ക് അനുയോജ്യമായ 3-4 പ്രൊഫൈലുകൾ (ആണാണോ പെണ്ണാണോ, പ്രായം, ജോലി വിവരങ്ങൾ ഉൾപ്പെടെ) ഇവിടെ കാണിച്ചുതരാം!\n\n"
-          "[വലിയനെല്ലൂർ] [പുത്തൻപുര] [പള്ളിയറ] [കാരക്കാട്] [തെറ്റമല]";
+          "ദയവായി നിങ്ങളുടെ തറവാട്ടുപേര് ടൈപ്പ് ചെയ്യുകയോ പറയുകയോ ചെയ്യുക.\n\n"
+          "ഞങ്ങൾ ഉടൻ തന്നെ നിങ്ങളുടെ തറവാടിന്റെ ആചാര പൊരുത്തവും അനുയോജ്യമായ വിഭാഗവും ഇവിടെ കൃത്യമായി പറഞ്ഞുതരാം!";
     }
 
     // WIZARD 1: User says "No" to joining a family/clan
@@ -267,27 +275,90 @@ class RuleBasedChatbotService {
     if (cleanQuery.contains("contact") ||
         cleanQuery.contains("unlock") ||
         cleanQuery.contains("49") ||
+        cleanQuery.contains("25") ||
+        cleanQuery.contains("99") ||
+        cleanQuery.contains("349") ||
         cleanQuery.contains("payment") ||
         cleanQuery.contains("pay") ||
         cleanQuery.contains("fee") ||
         cleanQuery.contains("cashfree") ||
+        cleanQuery.contains("ഓഫർ") ||
         cleanQuery.contains("നമ്പർ") ||
         cleanQuery.contains("ഫോൺ") ||
         cleanQuery.contains("പണം") ||
         cleanQuery.contains("അൺലോക്ക്") ||
         cleanQuery.contains("ഫീസ്")) {
       if (!isMalayalam) {
-        return "💳 **Contact Unlock Fee (₹49)**:\n\n"
-            "• To view candidate contact details, pay a one-time platform fee of ₹49 via Cashfree.\n"
-            "• Once unlocked, the contact remains permanently in your Unlocked List.\n"
-            "• You do not need to pay repeatedly for the same profile.\n\n"
+        return "💳 **Platform Fees & Offer Pricing**:\n\n"
+            "• **₹49**: One-time Contact Unlock Fee to view candidate phone numbers.\n"
+            "• **₹25**: 1-Year Pass for Unlimited Daily Moiety Compatibility Checks (365 Days).\n"
+            "• **₹99 Offer (Regular ₹349)**: 1-Year Pass for Ad-Free Guest Page + Unlimited Moiety Compatibility Checks (365 Days).\n"
+            "• **How to Pay**: Securely via Cashfree Payment Gateway using GPay, PhonePe, Paytm, UPI, Cards, or Netbanking.\n\n"
             "Need help with payment? Tap 'Talk to Live Admin' or call +91 81290 57934.";
       }
-      return "💳 **കോൺടാക്റ്റ് അൺലോക്ക് ഫീസ് (₹49)**:\n\n"
-          "• ഒരു അംഗത്തിന്റെ ഫോൺ നമ്പർ കാണുന്നതിന് Cashfree വഴി ₹49 ഒറ്റത്തവണ പ്ലാറ്റ്‌ഫോം ഫീസ് നൽകേണ്ടതാണ്.\n"
-          "• ഒരിക്കൽ അൺലോക്ക് ചെയ്താൽ ആ കോൺടാക്റ്റ് നിങ്ങളുടെ അൺലോക്ക്ഡ് ലിസ്റ്റിൽ എപ്പോഴും ലഭ്യമായിരിക്കും.\n"
-          "• ഇതിനായി വീണ്ടും പണം നൽകേണ്ടതില്ല.\n\n"
+      return "💳 **പ്ലാറ്റ്‌ഫോം പേയ്‌മെന്റ് & ഓഫർ ഫീസ് വിവരങ്ങൾ**:\n\n"
+          "• **ഫോൺ നമ്പർ അൺലോക്ക് (₹49)**: ഒരു അംഗത്തിന്റെ ഫോൺ നമ്പർ കാണാൻ ₹49 ഒറ്റത്തവണ ഫീസ് നൽകേണ്ടതാണ്.\n"
+          "• **പൊരുത്ത ചെക്കർ പാസ്സ് (₹25)**: ഒരു വർഷത്തേക്ക് (365 ദിവസങ്ങൾ) ദിനംപ്രതി പരിധിയില്ലാതെ പൊരുത്തം പരിശോധിക്കാൻ ₹25 പാസ്സ് സ്വീകരിക്കാം.\n"
+          "• **പരസ്യരഹിത ഗെസ്റ്റ് + പൊരുത്ത പാസ്സ് (സാധാരണ ₹349 -> ഓഫർ വില ₹99)**: സാധാരണ നിരക്ക് ₹349 ആണ്. എന്നാൽ ഓഫർ പ്രകാരം ഇപ്പോൾ **₹99 മാത്രം** അടച്ച് 1 വർഷത്തേക്ക് (365 ദിവസങ്ങൾ) ഗെസ്റ്റ് പേജിൽ പരസ്യങ്ങൾ ഇല്ലാതെ കാണാനും ദിനംപ്രതി പരിധിയില്ലാതെ പൊരുത്ത പരിശോധന നടത്താനും സാധിക്കും.\n"
+          "• **പേയ്‌മെന്റ് ചെയ്യുന്ന രീതി**: Cashfree സുരക്ഷിത ഗേറ്റ്‌വേ വഴി ഗൂഗിൾ പേ (GPay), ഫോൺപേ (PhonePe), പേടിഎം (Paytm), യുപിഐ (UPI) അല്ലെങ്കിൽ ബാങ്ക് കാർഡുകൾ ഉപയോഗിച്ച് പണം അടയ്ക്കാം.\n\n"
           "സഹായത്തിനായി 'ലൈവ് അഡ്മിനെ വിളിക്കുക' അമർത്തുക അല്ലെങ്കിൽ +91 81290 57934 എന്ന നമ്പറിൽ ബന്ധപ്പെടുക.";
+    }
+
+    // REGISTRATION STEP EXPLANATION & GUIDANCE HANDLERS
+    if (cleanQuery.contains("ഘട്ടം 1") || cleanQuery.contains("step 1") || cleanQuery.contains("ഒന്നാം ഘട്ടം") || cleanQuery.contains("ഒന്നാം പേജ്")) {
+      return "📝 **രജിസ്ട്രേഷൻ ഘട്ടം 1 (അടിസ്ഥാന വിവരങ്ങൾ & ഇമെയിൽ ഒടിപി)**:\n\n"
+          "• നിങ്ങളുടെ പൂർണ്ണ നാമം, അമ്മയുടെ പേര്, അച്ഛന്റെ പേര്, 10 അക്ക ഫോൺ നമ്പർ, ഒറിജിനൽ ഗൂഗിൾ ഇമെയിൽ വിലാസം എന്നിവ ഇവിടെ നൽകണം.\n"
+          "• നിങ്ങളുടെ ഇമെയിലിലേക്ക് അയക്കുന്ന 6-അക്ക ഒടിപി (OTP) നൽകി വെരിഫൈ ചെയ്യുന്നതോടെ അക്കൗണ്ട് അതിസുരക്ഷിതമാകും.\n\n"
+          "തുടരാൻ 'അടുത്ത ഘട്ടം' ക്ലിക്ക് ചെയ്യുക!";
+    }
+
+    if (cleanQuery.contains("ഘട്ടം 2") || cleanQuery.contains("step 2") || cleanQuery.contains("രണ്ടാം ഘട്ടം") || cleanQuery.contains("രണ്ടാം പേജ്")) {
+      return "🛡️ **രജിസ്ട്രേഷൻ ഘട്ടം 2 (തറവാട് & വംശാവലി വിവരങ്ങൾ)**:\n\n"
+          "• അമ്മയുടെ തറവാടും അച്ഛന്റെ തറവാടും കൃത്യമായി തിരഞ്ഞെടുക്കേണ്ട പ്രധാന പേജാണിത്.\n"
+          "• കുറിച്ച്യർ സമുദായ ആചാരപ്രകാരം അമ്മ വഴിയുള്ള തറവാടാണ് (പന്തി/ബന്ധു) നിങ്ങളുടെ വിവാഹ പൊരുത്തം നിശ്ചയിക്കുന്നത്.\n\n"
+          "തുടരാൻ തറവാടുകൾ തിരഞ്ഞെടുത്ത് അടുത്ത ഘട്ടത്തിലേക്ക് പോകുക!";
+    }
+
+    if (cleanQuery.contains("ഘട്ടം 3") || cleanQuery.contains("step 3") || cleanQuery.contains("മൂന്നാം ഘട്ടം") || cleanQuery.contains("മൂന്നാം പേജ്")) {
+      return "📍 **രജിസ്ട്രേഷൻ ഘട്ടം 3 (സ്ഥലവിവരങ്ങൾ & ലൊക്കേഷൻ)**:\n\n"
+          "• നിങ്ങളുടെ പിൻകോഡ്, ഗ്രാമപഞ്ചായത്ത്, താലൂക്ക്, ജില്ല, താമസ സൗകര്യ മുൻഗണനകൾ എന്നിവ ഇവിടെ നൽകണം.\n"
+          "• സ്മാർട്ട് GPS ലൊക്കേഷൻ ഉപയോഗിച്ച് ലൊക്കേഷൻ എളുപ്പത്തിൽ ഓട്ടോ-ഫിൽ ചെയ്യാവുന്നതാണ്.";
+    }
+
+    if (cleanQuery.contains("ഘട്ടം 4") || cleanQuery.contains("step 4") || cleanQuery.contains("നാലാം ഘട്ടം") || cleanQuery.contains("നാലാം പേജ്")) {
+      return "💼 **രജിസ്ട്രേഷൻ ഘട്ടം 4 (തൊഴിൽ & ജീവിതശൈലി)**:\n\n"
+          "• നിങ്ങളുടെ ജോലി മേഖല (സർക്കാർ/സ്വകാര്യ/ബിസിനസ്സ്/കൃഷി), ജോലി തസ്തിക, വരുമാനം, ഹോബികൾ എന്നിവ വ്യക്തമാക്കുക.\n"
+          "• സത്യസന്ധമായ വിവരങ്ങൾ ജീവിതപങ്കാളിയെ വേഗത്തിൽ കണ്ടെത്താൻ സഹായിക്കും.";
+    }
+
+    if (cleanQuery.contains("ഘട്ടം 5") || cleanQuery.contains("step 5") || cleanQuery.contains("അഞ്ചാം ഘട്ടം") || cleanQuery.contains("അഞ്ചാം പേജ്")) {
+      return "💍 **രജിസ്ട്രേഷൻ ഘട്ടം 5 (വിവാഹ മുൻഗണനകൾ)**:\n\n"
+          "• ആദ്യ വിവാഹമാണോ പുനർവിവാഹമാണോ എന്ന് തിരഞ്ഞെടുക്കുക.\n"
+          "• എത്ര മാസത്തിനുള്ളിൽ വിവാഹം നടത്താൻ ഉദ്ദേശിക്കുന്നു എന്ന സമയപരിധി ഇവിടെ കാണിക്കാം.";
+    }
+
+    if (cleanQuery.contains("ഘട്ടം 7") || cleanQuery.contains("step 7") || cleanQuery.contains("ഏഴാം ഘട്ടം") || cleanQuery.contains("ഏഴാം പേജ്") || cleanQuery.contains("ഐഡി രേഖ")) {
+      return "📄 **രജിസ്ട്രേഷൻ ഘട്ടം 7 (തിരിച്ചറിയൽ രേഖ അപ്‌ലോഡ്)**:\n\n"
+          "• കമ്മ്യൂണിറ്റിയുടെ സുരക്ഷ ഉറപ്പാക്കുന്നതിനായി സർക്കാർ അംഗീകൃത ഐഡി കാർഡ് (ആധാർ, വോട്ടർ ഐഡി, ലൈസൻസ്) അപ്‌ലോഡ് ചെയ്യുക.\n"
+          "• രേഖകൾ അഡ്മിൻ സുരക്ഷിതമായി പരിശോധിച്ച് പ്രൊഫൈൽ അപ്രൂവ് ചെയ്യുന്നതാണ്.";
+    }
+
+    if (cleanQuery.contains("ഘട്ടം 8") || cleanQuery.contains("step 8") || cleanQuery.contains("എട്ടാം ഘട്ടം") || cleanQuery.contains("എട്ടാം പേജ്")) {
+      return "📸 **രജിസ്ട്രേഷൻ ഘട്ടം 8 (പ്രൊഫൈൽ ഫോട്ടോ അപ്‌ലോഡ്)**:\n\n"
+          "• നിങ്ങളുടെ വ്യക്തമായ പ്രൊഫൈൽ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുന്ന പേജാണിത്.\n"
+          "• സുരക്ഷിതമായ വാട്ടർമാർക്ക് ചെയ്ത ഫോർമാറ്റിലാണ് ഫോട്ടോകൾ കാണിക്കുക.";
+    }
+
+    if (cleanQuery.contains("വെയിറ്റിംഗ്") || cleanQuery.contains("waiting") || cleanQuery.contains("പെൻഡിങ് സ്ക്രീൻ") || cleanQuery.contains("pending screen")) {
+      return "⏳ **പെൻഡിങ് / വെയിറ്റിംഗ് സ്ക്രീൻ (Waiting Screen)**:\n\n"
+          "• രജിസ്ട്രേഷൻ അപേക്ഷ സമർപ്പിച്ച ശേഷം അഡ്മിൻ പരിശോധിച്ച് അപ്രൂവ് ചെയ്യുന്നത് വരെ ഈ സ്ക്രീൻ കാണാം.\n"
+          "• അഡ്മിൻ ആപ്പിൽ 'Main' അപ്രൂവൽ നൽകുന്ന തൽക്ഷണം തന്നെ ആപ്പ് സ്വയം Main Page തുറക്കുന്നതാണ്.";
+    }
+
+    if (cleanQuery.contains("രജിസ്ട്രേഷൻ ആരംഭിക്കുക") || cleanQuery.contains("രജിസ്റ്റർ ചെയ്യണം") || cleanQuery.contains("പുതിയ രജിസ്ട്രേഷൻ") || cleanQuery.contains("start registration")) {
+      return "🚀 **കുറിച്ച്യർ മാട്രിമോണി രജിസ്ട്രേഷൻ ആരംഭിക്കാം**:\n\n"
+          "• ഇമെയിൽ ഐഡി, തറവാട് വിവരങ്ങൾ, ഫോട്ടോ, ലൊക്കേഷൻ എന്നിവ നൽകി മിനിറ്റുകൾക്കുള്ളിൽ പ്രൊഫൈൽ സമർപ്പിക്കാം.\n\n"
+          "രജിസ്ട്രേഷൻ ആരംഭിക്കാൻ 'രജിസ്ട്രേഷൻ ആരംഭിക്കുക' തിരഞ്ഞെടുക്കാം!";
     }
 
     // 3. Tharavadu / Clan
@@ -527,5 +598,167 @@ class RuleBasedChatbotService {
     }
 
     return false;
+  }
+
+  String processConversationalCompatibility(
+    String userQuery, {
+    String? currentUserName,
+    String? currentUserGender,
+    String? currentUserTharavadu,
+  }) {
+    final clean = userQuery.trim();
+
+    if (currentUserName != null &&
+        currentUserName.trim().isNotEmpty &&
+        currentUserName != 'Guest' &&
+        currentUserName != 'അംഗം') {
+      _session.userName ??= currentUserName.trim();
+    }
+    if (currentUserGender != null && currentUserGender.trim().isNotEmpty) {
+      final g = currentUserGender.trim().toUpperCase();
+      if (g == 'MALE' || g == 'FEMALE') _session.gender ??= g;
+    }
+    if (currentUserTharavadu != null && currentUserTharavadu.trim().isNotEmpty) {
+      _session.userTharavadu ??= _resolveTharavaduFromQuery(currentUserTharavadu);
+    }
+
+    final foundClans = _resolveAllTharavadusFromQuery(clean);
+
+    final extractedName = _extractNameFromQuery(clean);
+    if (extractedName != null && extractedName.isNotEmpty) {
+      _session.userName = extractedName;
+    }
+
+    final extractedGender = _extractGenderFromQuery(clean);
+    if (extractedGender != null) {
+      _session.gender = extractedGender;
+    }
+
+    if (foundClans.length >= 2) {
+      _session.userTharavadu ??= foundClans[0];
+      _session.partnerTharavadu = foundClans[1];
+    } else if (foundClans.length == 1) {
+      if (_session.userTharavadu == null) {
+        _session.userTharavadu = foundClans[0];
+      } else if (_session.userTharavadu?.id != foundClans[0].id) {
+        _session.partnerTharavadu = foundClans[0];
+      }
+    }
+
+    // STEP 3: Both User and Partner Tharavadus are known -> Final Detailed Cultural Answer
+    if (_session.userTharavadu != null && _session.partnerTharavadu != null) {
+      final uClan = _session.userTharavadu!;
+      final pClan = _session.partnerTharavadu!;
+      final name = _session.userName ?? 'സുഹൃത്തേ';
+
+      final uIsBandhu = uClan.type.toLowerCase() == 'bandhu' ||
+          uClan.groupName.contains('ബന്ധു') ||
+          uClan.clanGroup.contains('ബന്ധു');
+      final pIsBandhu = pClan.type.toLowerCase() == 'bandhu' ||
+          pClan.groupName.contains('ബന്ധു') ||
+          pClan.clanGroup.contains('ബന്ധു');
+
+      final uMoiety = uIsBandhu ? 'ബന്ധു (Bandhu)' : 'പന്തി (Panthi)';
+      final pMoiety = pIsBandhu ? 'ബന്ധു (Bandhu)' : 'പന്തി (Panthi)';
+
+      final sameMoiety = (uIsBandhu == pIsBandhu);
+
+      _session.reset();
+
+      if (sameMoiety) {
+        return "🏹 **ശരി $name!**\n\n"
+            "നിങ്ങളുടെ തറവാടായ **${uClan.displayName}**-വും പങ്കാളിയുടെ തറവാടായ **${pClan.displayName}**-വും ഒരേ **${uIsBandhu ? "ബന്ധു" : "പന്തി"}** കുടുംബ ശാഖയിൽ പെട്ടതാണ്.\n\n"
+            "ഐക്യരൂപത്തിലുള്ള ഒരേ രക്തബന്ധമായിപ്പോയി (${uClan.displayName} ↔ ${pClan.displayName}, നമ്മുടെ സമുദായത്തിൽ അങ്ങനെയാണ്).\n\n"
+            "കുറിച്ച്യർ ഗോത്രാചാരപ്രകാരം ഒരേ അമ്മ തറവാട്ടുകാർ തമ്മിലുള്ള വിവാഹം നിഷിദ്ധമാണ് (പൊരുത്തമില്ല ❌).\n\n"
+            "പരമ്പരാഗത ആചാരപ്രകാരം വിപരീത കുടുംബ ശാഖയിൽ പെട്ടവരുമായി മാത്രമേ വിവാഹം ആലോചിക്കാൻ സാധിക്കൂ.\n\n"
+            "💬 മറ്റ് തറവാടുകളുടെ പൊരുത്തം അറിയാൻ പേര് ടൈപ്പ് ചെയ്യുക!";
+      } else {
+        return "🏹 **ശരി $name!**\n\n"
+            "നിങ്ങളുടെ തറവാടായ **${uClan.displayName}** ($uMoiety) വിപരീത കുടുംബ ശാഖയായ പങ്കാളിയുടെ **${pClan.displayName}** ($pMoiety) തറവാടുമായി **100% പൊരുത്തമുള്ളതാണ്** (വിവാഹം ആലോചിക്കാം ✅).\n\n"
+            "സന്തോഷത്തോടെ തുടർന്ന് സംസാരിക്കാവുന്നതാണ്!";
+      }
+    }
+
+    // STEP 2: User Tharavadu, Name, and Gender known -> Ask Partner's Tharavadu
+    if (_session.userTharavadu != null && _session.userName != null && _session.gender != null) {
+      final name = _session.userName!;
+      final isMale = _session.gender == 'MALE';
+      if (isMale) {
+        return "ശരി **$name**! നിങ്ങൾ ഉദ്ദേശിക്കുന്ന അല്ലെങ്കിൽ നിങ്ങൾ സ്നേഹിക്കുന്ന പെണ്ണിന്റെ തറവാട് ഏതാണെന്ന് പറയാമോ?";
+      } else {
+        return "ശരി **$name**! നിങ്ങൾ ഉദ്ദേശിക്കുന്ന അല്ലെങ്കിൽ നിങ്ങൾ സ്നേഹിക്കുന്ന ചെക്കന്റെ തറവാട് ഏതാണെന്ന് പറയാമോ?";
+      }
+    }
+
+    // STEP 1: Only User Tharavadu known -> Ask Name and Gender
+    if (_session.userTharavadu != null) {
+      final uName = _session.userTharavadu!.displayName;
+      return "നമസ്കാരം! **$uName** തറവാടിന്റെ വിവരങ്ങൾ ലഭിച്ചു. ആലോചന മുൻപോട്ട് കൊണ്ടുപോകാൻ ആദ്യം നിങ്ങളുടെ പേര് എന്താണെന്ന് പറയാമോ? ഒപ്പം നിങ്ങൾ ചെക്കനാണോ (ആൺ) പെണ്ണാണോ (പെൺ) എന്നുകൂടി പറയണേ.";
+    }
+
+    return getResponse(userQuery);
+  }
+
+  List<Clan> _resolveAllTharavadusFromQuery(String query) {
+    final clean = query.trim().toLowerCase();
+    final List<Clan> matches = [];
+    if (clean.length < 3) return matches;
+    for (final c in TharavaduService.allClans) {
+      final name = c.name.trim().toLowerCase();
+      final nameMl = c.nameMl.trim().toLowerCase();
+      if ((name.length >= 3 && clean.contains(name)) || (nameMl.length >= 3 && clean.contains(nameMl))) {
+        if (!matches.any((m) => m.id == c.id)) {
+          matches.add(c);
+        }
+      }
+    }
+    return matches;
+  }
+
+  Clan? _resolveTharavaduFromQuery(String query) {
+    final list = _resolveAllTharavadusFromQuery(query);
+    return list.isNotEmpty ? list.first : null;
+  }
+
+  String? _extractNameFromQuery(String query) {
+    final clean = query.trim();
+    final nameReg = RegExp(r'(?:പേര്|ഞാൻ|എന്റെ പേര്|ഐ ആം|iam|name is)\s+([a-zA-Z\u0D00-\u0D7F]+)', caseSensitive: false);
+    final match = nameReg.firstMatch(clean);
+    if (match != null && match.groupCount >= 1) {
+      final cand = match.group(1)!.trim();
+      if (cand.length >= 2 && !cand.contains('തറവാട്') && !cand.contains('ആൺ') && !cand.contains('പെൺ')) {
+        return cand;
+      }
+    }
+    return null;
+  }
+
+  String? _extractGenderFromQuery(String query) {
+    final clean = query.trim().toLowerCase();
+    if (clean.contains('ആൺ') || clean.contains('ചെക്കൻ') || clean.contains('ആണാണ്') || clean.contains('male') || clean.contains('boy')) {
+      return 'MALE';
+    }
+    if (clean.contains('പെൺ') || clean.contains('പെണ്ണാണ്') || clean.contains('പെൺകുട്ടി') || clean.contains('female') || clean.contains('girl')) {
+      return 'FEMALE';
+    }
+    return null;
+  }
+
+  String _buildDirectCompatibilityAnswer(Clan clan, {bool isMalayalam = true}) {
+    return processConversationalCompatibility(clan.displayName);
+  }
+}
+
+class SupportChatSessionState {
+  String? userName;
+  String? gender;
+  Clan? userTharavadu;
+  Clan? partnerTharavadu;
+
+  void reset() {
+    userName = null;
+    gender = null;
+    userTharavadu = null;
+    partnerTharavadu = null;
   }
 }
