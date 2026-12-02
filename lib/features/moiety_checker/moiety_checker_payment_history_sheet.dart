@@ -35,7 +35,7 @@ class _MoietyCheckerPaymentHistorySheetState
   Future<void> _handleGoogleConnect() async {
     setState(() => _isConnectingGoogle = true);
     try {
-      final cred = await AuthService().signInWithGoogle();
+      final cred = await AuthService.instance.signInWithGoogle();
       final user = cred?.user ?? FirebaseAuth.instance.currentUser;
       if (user != null) {
         final email = ProfileEmailLookupHelper.normalizeEmail(user.email);

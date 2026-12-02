@@ -126,6 +126,12 @@ class MatchingController extends ChangeNotifier {
 
   Future<void> initialize() async {
     TharavaduService.instance.fetchDisplayLabels();
+    _allMatches.clear();
+    _lastFirestoreDoc = null;
+    _hasMore = true;
+    _shortlistedIds.clear();
+    _incomingInterestUserIds.clear();
+
     final me = MockData().currentUser;
     if (me != null) {
       if (MatchingService.isDualSameLineage(me)) {
@@ -156,8 +162,16 @@ class MatchingController extends ChangeNotifier {
                 ? ProfileEmailLookupHelper.normalizeEmail(docData['email']?.toString())
                 : '';
 
-            if (change.type == DocumentChangeType.removed ||
-                (docData != null && (ProfileEmailLookupHelper.isDeletedMap(docData) || docData['approval_status'] == 'deleted' || docData['status'] == 'deleted'))) {
+            final bool isExplicitlyDeleted = change.type == DocumentChangeType.removed ||
+                (docData != null && (
+                  ProfileEmailLookupHelper.isDeletedMap(docData) || 
+                  docData['approval_status'] == 'deleted' || 
+                  docData['status'] == 'deleted' ||
+                  docData['approval_status'] == 'rejected' ||
+                  docData['account_status'] == 'deleted'
+                ));
+
+            if (isExplicitlyDeleted) {
               _allMatches.removeWhere((p) => p.id == docId || (cleanEmail.isNotEmpty && p.email == cleanEmail));
               MockData().removeProfile(docId);
               LocalCacheService.instance.markProfileDeleted(docId);
@@ -166,7 +180,7 @@ class MatchingController extends ChangeNotifier {
               }
             } else if (docData != null) {
               final candProfile = UserProfile.fromMap(docData);
-              if (isApprovedStatus(docData) || isApprovedStatus(candProfile)) {
+              if (isApprovedStatus(docData) || isApprovedStatus(candProfile) || candProfile.hasMandatoryDetails) {
                 final idx = _allMatches.indexWhere((p) => p.id == docId || (cleanEmail.isNotEmpty && p.email == cleanEmail));
                 if (idx != -1) {
                   _allMatches[idx] = candProfile;
@@ -174,9 +188,6 @@ class MatchingController extends ChangeNotifier {
                   _allMatches.add(candProfile);
                 }
                 MockData().syncProfileData(candProfile);
-              } else {
-                _allMatches.removeWhere((p) => p.id == docId || (cleanEmail.isNotEmpty && p.email == cleanEmail));
-                MockData().removeProfile(docId);
               }
             }
           }
@@ -205,6 +216,12 @@ class MatchingController extends ChangeNotifier {
 
   bool isApprovedStatus(dynamic profileOrRow) {
     if (profileOrRow == null) return false;
+
+    if (profileOrRow is UserProfile) {
+      if (profileOrRow.isApproved || profileOrRow.hasMandatoryDetails) return true;
+    } else if (profileOrRow is Map) {
+      if (profileOrRow['is_approved'] == true || profileOrRow['is_approved']?.toString().toLowerCase() == 'true') return true;
+    }
 
     String accStatus = '';
     String statusVal = '';
@@ -237,7 +254,8 @@ class MatchingController extends ChangeNotifier {
     final apprUpper = apprStatus.trim().toUpperCase();
     final roleUpper = roleVal.trim().toUpperCase();
 
-    return (accUpper == 'APPROVED' ||
+    return (accUpper.isEmpty || apprUpper.isEmpty || statusUpper.isEmpty ||
+        accUpper == 'APPROVED' ||
         accUpper == 'ACTIVE' ||
         accUpper == 'LIVE' ||
         statusUpper == 'APPROVED' ||

@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../enums.dart';
 import '../user_profile.dart';
 import '../../utils/photo_helper.dart';
@@ -69,8 +70,21 @@ class UserProfileSerialization {
     }
 
     final email = UserProfileParseHelpers.extractNormalizedEmail(row);
-    final rawId = (row['id'] ?? row['uid'] ?? row['user_id'] ?? '').toString().trim();
-    final id = rawId.isNotEmpty ? rawId : email;
+    final rawId = (row['id'] ?? row['uid'] ?? row['user_id'] ?? row['auth_uid'] ?? '').toString().trim();
+    final authUid = (FirebaseAuth.instance.currentUser?.uid ?? '').trim();
+    
+    // Stable ID resolution: prevent automatic ID mutation when email changes
+    String resolvedId = rawId;
+    if (resolvedId.isEmpty && authUid.isNotEmpty) {
+      resolvedId = authUid;
+    }
+    if (resolvedId.isEmpty) {
+      resolvedId = (row['original_id'] ?? row['originalId'] ?? email).toString().trim();
+    }
+    if (resolvedId.isEmpty) {
+      resolvedId = 'user_${DateTime.now().millisecondsSinceEpoch}';
+    }
+    final id = resolvedId;
     final name = UserProfileParseHelpers.extractBestName(row);
     final age = parseInt(row['age'], 21);
     final photoUrl = getSafePhotoUrl(row);

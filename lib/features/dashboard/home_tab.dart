@@ -24,6 +24,7 @@ import '../family_tree/family_tree_navigation_helper.dart';
 import '../../core/services/feature_toggle_service.dart';
 import '../../core/services/first_use_helper_service.dart';
 import '../../core/widgets/one_time_malayalam_helper_card.dart';
+import 'widgets/home_action_cards.dart';
 
 // ---------------------------------------------------------------------------
 // Malayalam UI strings for HomeTab
@@ -257,8 +258,10 @@ class _HomeTabState extends State<HomeTab> {
       final meIsFirst = me.maritalStatus == MaritalStatus.first;
       final targetIsFirst = profile.maritalStatus == MaritalStatus.first;
       
-      final myMotherClan = getClanById(me.motherClanId);
-      final targetMotherClan = getClanById(profile.motherClanId);
+      final myMotherClan = getClanById(me.motherClanId) ??
+          (me.motherTharavadu != null && me.motherTharavadu!.isNotEmpty ? getClanByName(me.motherTharavadu!) : null);
+      final targetMotherClan = getClanById(profile.motherClanId) ??
+          (profile.motherTharavadu != null && profile.motherTharavadu!.isNotEmpty ? getClanByName(profile.motherTharavadu!) : null);
 
       // Flow / Group Isolation Checks
       if (meIsFirst) {
@@ -488,158 +491,7 @@ class _HomeTabState extends State<HomeTab> {
   }
 
   // ── Action Cards (Family Tree & Events) ────────────────────────────────
-  Widget _buildActionCards(BuildContext context) {
-    final loc = AppLocalizations.of(context);
-    final bool isFtEnabled = FeatureToggleService.instance.isFamilyTreeEnabled;
-
-    final eventsCard = Expanded(
-      child: GestureDetector(
-        onTap: () {
-          showModalBottomSheet(
-            context: context,
-            backgroundColor: const Color(0xFF1E1E1E), // Premium dark theme
-            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-            builder: (ctx) => _buildEventsSheet(ctx),
-          );
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-          decoration: BoxDecoration(
-            color: Colors.indigo.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.indigo.withValues(alpha: 0.3)),
-          ),
-          child: const Column(
-            children: [
-              Icon(Icons.event_available, color: Colors.indigo, size: 32),
-              SizedBox(height: 8),
-              Text(
-                'സമുദായ സംഭവങ്ങൾ',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.indigo),
-                textAlign: TextAlign.center,
-              ),
-              Text(
-                'Events & News',
-                style: TextStyle(fontSize: 11, color: Colors.indigo),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    if (!isFtEnabled) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0),
-        child: Row(
-          children: [
-            eventsCard,
-          ],
-        ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16.0),
-      child: Row(
-        children: [
-          Expanded(
-            child: GestureDetector(
-              onTap: () => handleFamilyTreeNavigation(context),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-                decoration: BoxDecoration(
-                  color: Colors.green.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
-                ),
-                child: Column(
-                  children: [
-                    const Icon(Icons.nature_people, color: Colors.green, size: 32),
-                    const SizedBox(height: 8),
-                    Text(
-                      loc?.kudumbaVriksham ?? '\u0D15\u0D41\u0D21\u0D41\u0D02\u0D2C \u0D35\u0D43\u0D15\u0D4D\u0D37\u0D02',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.green),
-                      textAlign: TextAlign.center,
-                    ),
-                    Text(
-                      loc?.vamshavali ?? '\u0D35\u0D02\u0D36\u0D3E\u0D35\u0D32\u0D3F',
-                      style: const TextStyle(fontSize: 11, color: Colors.green),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          eventsCard,
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEventsSheet(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(16.0),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            height: 4,
-            width: 40,
-            margin: const EdgeInsets.only(bottom: 16, left: 150, right: 150),
-            decoration: BoxDecoration(color: Colors.grey.shade600, borderRadius: BorderRadius.circular(2)),
-          ),
-          const Text(
-            'വരാനിരിക്കുന്ന പരിപാടികൾ (Upcoming Events)',
-            style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 16),
-          StreamBuilder<QuerySnapshot>(
-            stream: FirebaseFirestore.instance.collection('community_events').snapshots(),
-            builder: (context, snapshot) {
-              final docs = snapshot.data?.docs ?? [];
-              if (docs.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24.0, horizontal: 16.0),
-                  child: Text(
-                    'നിലവിൽ പരിപാടികൾ ഒന്നും നിശ്ചയിച്ചിട്ടില്ല.\n(No upcoming events currently)',
-                    style: TextStyle(color: Colors.white70, height: 1.4),
-                    textAlign: TextAlign.center,
-                  ),
-                );
-              }
-              return Column(
-                children: docs.map((d) {
-                  final data = d.data() as Map<String, dynamic>;
-                  final title = (data['title'] ?? data['name'] ?? 'പരിപാടി').toString();
-                  final date = (data['date'] ?? data['date_str'] ?? '').toString();
-                  final location = (data['location'] ?? data['venue'] ?? '').toString();
-                  return Card(
-                    color: const Color(0xFF2C2C2C),
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: ListTile(
-                      leading: const Icon(Icons.event, color: Colors.redAccent),
-                      title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                      subtitle: Text(
-                        [if (date.isNotEmpty) date, if (location.isNotEmpty) location].join(' • '),
-                        style: const TextStyle(color: Colors.white70),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              );
-            },
-          ),
-          const SizedBox(height: 16),
-        ],
-      ),
-    );
-  }
+  // Removed old helper methods; now using modular HomeActionCards widget.
 
   // ── Tier badge widget ──────────────────────────────────────────────────
   Widget? _tierBadge(UserProfile profile) {
@@ -718,7 +570,9 @@ class _HomeTabState extends State<HomeTab> {
             // ── Quota counter ────────────────────────────────────────────
             const SizedBox(height: 8),
             // ── Dashboard Action Cards ───────────────────────────────────
-            _buildActionCards(context),
+            HomeActionCards(
+              isFamilyTreeEnabled: FeatureToggleService.instance.isFamilyTreeEnabled,
+            ),
             const SizedBox(height: 8),
 
             // ── Search Bar ───────────────────────────────────────────────

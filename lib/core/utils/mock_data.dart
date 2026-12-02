@@ -801,6 +801,9 @@ class MockData extends ChangeNotifier {
   }
 
   void updateCurrentUser(UserProfile profile) {
+    if (_currentUser != null && _currentUser!.id != profile.id) {
+      _interactedProfileIds.clear();
+    }
     if (_currentUser != null &&
         (_currentUser!.id == profile.id ||
             (_currentUser!.email.isNotEmpty &&

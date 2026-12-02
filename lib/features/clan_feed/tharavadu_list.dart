@@ -191,6 +191,17 @@ class TharavaduService extends ChangeNotifier {
     final fuzzy = _normalizeFuzzy(name);
     if (_byCleanName.containsKey(fuzzy)) return _byCleanName[fuzzy];
 
+    // Strip parenthetical notes (e.g., "പുളിയേരി (പ്രായത്തോട്)" -> "പുളിയേരി")
+    final baseName = name.split('(').first.trim();
+    final baseClean = _normalize(baseName);
+    if (baseClean.isNotEmpty && _byCleanName.containsKey(baseClean)) {
+      return _byCleanName[baseClean];
+    }
+    final baseFuzzy = _normalizeFuzzy(baseName);
+    if (baseFuzzy.isNotEmpty && _byCleanName.containsKey(baseFuzzy)) {
+      return _byCleanName[baseFuzzy];
+    }
+
     try {
       return allClans.firstWhere((c) {
         final cNorm = _normalize(c.name);
@@ -199,8 +210,11 @@ class TharavaduService extends ChangeNotifier {
         return cNorm == clean ||
             cMl == clean ||
             cEn == clean ||
+            cNorm == baseClean ||
+            cMl == baseClean ||
             c.displayName.toLowerCase().trim() == clean ||
             c.displayLabel.toLowerCase().trim() == clean ||
+            c.name.toLowerCase().contains(baseName.toLowerCase()) ||
             ((clean == 'പെരിഞ്ചോല' || clean == 'perinjola') &&
                 (c.id == 57 || c.name.contains('പെരിഞ്ചോല')));
       });
@@ -208,7 +222,7 @@ class TharavaduService extends ChangeNotifier {
       try {
         return allClans.firstWhere((c) {
           final cNorm = _normalize(c.name);
-          return cNorm.contains(clean) || clean.contains(cNorm);
+          return cNorm.contains(clean) || clean.contains(cNorm) || cNorm.contains(baseClean);
         });
       } catch (_) {
         return null;

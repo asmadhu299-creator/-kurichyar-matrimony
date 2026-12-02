@@ -332,11 +332,11 @@ class UniversalProfileCard extends StatelessWidget {
     return null;
   }
 
-  /// Ensures the image fills the full card width and is strictly centered inside the container.
+  /// Ensures the image fills the full card width and uses face-safe top alignment.
   BoxFit get _effectiveFit =>
       imageFit == BoxFit.contain ? BoxFit.cover : imageFit;
 
-  Alignment get _effectiveAlignment => Alignment.center;
+  Alignment get _effectiveAlignment => const Alignment(0.0, -0.85);
 
   void _handleTap(BuildContext context) {
     if (onTap != null) {
