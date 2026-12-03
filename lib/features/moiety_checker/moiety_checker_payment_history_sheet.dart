@@ -42,26 +42,75 @@ class _MoietyCheckerPaymentHistorySheetState
         final prefs = await SharedPreferences.getInstance();
         if (email.isNotEmpty) {
           await prefs.setString('auth_user_email', email);
+          await prefs.setString('pending_user_email', email);
         }
 
         final entitlements = await InAppPlanSyncService.instance.resolveEntitlements();
+        if (mounted) {
+          setState(() {});
+        }
+
         if (entitlements.hasUnlimitedMoietyChecker || entitlements.isAdFreeGuest) {
           if (mounted) {
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Row(
+                  children: [
+                    const Icon(Icons.check_circle_outline_rounded, color: Colors.white, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Google Connect വിജയകരം! $email അക്കൗണ്ടിലെ 1 വർഷത്തെ പാസ്സ് പുനഃസ്ഥാപിച്ചു.',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ],
+                ),
+                backgroundColor: const Color(0xFF15803D),
+                duration: const Duration(seconds: 4),
+              ),
+            );
             Navigator.pop(context);
-            AppToast.showSuccess(context, 'Google അക്കൗണ്ട് ബന്ധിപ്പിച്ചു! സജീവ പാസ്സ് പുനഃസ്ഥാപിച്ചു.');
             widget.onUnlocked?.call();
           }
           return;
         } else {
           if (mounted) {
-            AppToast.showInfo(context, 'Google അക്കൗണ്ട് ($email) ബന്ധിപ്പിച്ചു. പുതിയ പാസ്സുകൾ ഇവിടെ കാണാം.');
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Row(
+                  children: [
+                    const Icon(Icons.info_outline_rounded, color: Colors.white, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Google Connect വിജയകരം ($email). എന്നാൽ സജീവ പാസ്സുകൾ ഒന്നും കണ്ടെത്താനായില്ല.',
+                        style: const TextStyle(fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                  ],
+                ),
+                backgroundColor: Colors.blueGrey.shade800,
+                duration: const Duration(seconds: 4),
+              ),
+            );
           }
+        }
+      } else {
+        if (mounted) {
+          AppToast.showError(context, 'Google Sign-In റദ്ദാക്കി അല്ലെങ്കിൽ പരാജയപ്പെട്ടു.');
         }
       }
     } catch (e) {
-      if (mounted) AppToast.showError(context, 'Google കണക്ട് പിശക്: $e');
+      if (mounted) {
+        AppToast.showError(context, 'Google Sign-In പിശക്: $e');
+      }
     } finally {
-      if (mounted) setState(() => _isConnectingGoogle = false);
+      if (mounted) {
+        setState(() => _isConnectingGoogle = false);
+      }
     }
   }
 

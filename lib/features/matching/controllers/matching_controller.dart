@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -73,13 +74,21 @@ class MatchingController extends ChangeNotifier {
       return [];
     }
     final deletedIds = LocalCacheService.instance.getDeletedProfileIds();
-    var filtered = _allMatches
-        .where((p) =>
-            p.hasMandatoryDetails &&
-            !MockData().interactedProfileIds.contains(p.id) &&
-            !deletedIds.contains(p.id) &&
-            p.accountStatus.name.toLowerCase() != 'deleted')
-        .toList();
+    var filtered = _allMatches.where((p) {
+      if (!p.hasMandatoryDetails) {
+        debugPrint('[Profile Filter EXCLUDED: Matches] Profile "${p.name}" (${p.id}) excluded because: Missing mandatory details');
+        return false;
+      }
+      if (MockData().interactedProfileIds.contains(p.id)) {
+        debugPrint('[Profile Filter EXCLUDED: Matches] Profile "${p.name}" (${p.id}) excluded because: Profile interacted/dismissed');
+        return false;
+      }
+      if (deletedIds.contains(p.id) || p.accountStatus.name.toLowerCase() == 'deleted') {
+        debugPrint('[Profile Filter EXCLUDED: Matches] Profile "${p.name}" (${p.id}) excluded because: Marked as deleted');
+        return false;
+      }
+      return true;
+    }).toList();
 
     if (_goldTrustOnly) {
       filtered = filtered.where((p) => p.isGoldTrust).toList();
@@ -603,34 +612,36 @@ class MatchingController extends ChangeNotifier {
         }
 
         // Query Supabase REST API `user_express_interests` for pending incoming requests
-        try {
-          final supabaseUrl = (dotenv.env['SUPABASE_URL'] ??
-                  'https://noidreeslytswkmsnmcn.supabase.co')
-              .replaceAll(RegExp(r'/+$'), '');
-          final anonKey = (dotenv.env['SUPABASE_ANON_KEY'] ?? '').trim();
-          if (anonKey.isNotEmpty) {
-            final sbUrl = Uri.parse(
-              '$supabaseUrl/rest/v1/user_express_interests?receiver_id=eq.${currentMe.id}&status=eq.pending&select=sender_id',
-            );
-            final sbRes = await http.get(
-              sbUrl,
-              headers: {
-                'apikey': anonKey,
-                'Authorization': 'Bearer $anonKey',
-              },
-            ).timeout(const Duration(seconds: 3));
+        if (!kIsWeb) {
+          try {
+            final supabaseUrl = (dotenv.env['SUPABASE_URL'] ??
+                    'https://noidreeslytswkmsnmcn.supabase.co')
+                .replaceAll(RegExp(r'/+$'), '');
+            final anonKey = (dotenv.env['SUPABASE_ANON_KEY'] ?? '').trim();
+            if (anonKey.isNotEmpty) {
+              final sbUrl = Uri.parse(
+                '$supabaseUrl/rest/v1/user_express_interests?receiver_id=eq.${currentMe.id}&status=eq.pending&select=sender_id',
+              );
+              final sbRes = await http.get(
+                sbUrl,
+                headers: {
+                  'apikey': anonKey,
+                  'Authorization': 'Bearer $anonKey',
+                },
+              ).timeout(const Duration(seconds: 2));
 
-            if (sbRes.statusCode == 200) {
-              final list = jsonDecode(sbRes.body);
-              if (list is List) {
-                for (final item in list) {
-                  final sId = item['sender_id'];
-                  if (sId != null) _incomingInterestUserIds.add(sId.toString());
+              if (sbRes.statusCode == 200) {
+                final list = jsonDecode(sbRes.body);
+                if (list is List) {
+                  for (final item in list) {
+                    final sId = item['sender_id'];
+                    if (sId != null) _incomingInterestUserIds.add(sId.toString());
+                  }
                 }
               }
             }
-          }
-        } catch (_) {}
+          } catch (_) {}
+        }
       } catch (_) {}
 
       _allMatches = SubscriptionService.instance.sortByPriority(finalFeed);

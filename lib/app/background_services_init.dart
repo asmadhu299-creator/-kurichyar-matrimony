@@ -10,10 +10,12 @@ import '../core/security/window_security_service.dart';
 import '../core/services/admob_service.dart';
 import '../core/services/app_service.dart';
 import '../core/services/approval_audio_notification_service.dart';
+import '../core/services/community_service.dart';
 import '../core/services/global_features_service.dart';
 import '../core/services/kinship_service.dart';
 import '../core/services/local_cache_service.dart';
 import '../core/services/notification_manager.dart';
+import '../core/services/realtime_approved_profiles_service.dart';
 import '../core/utils/mock_data.dart';
 import '../core/utils/thug_dialogues.dart';
 import '../features/clan_feed/tharavadu_list.dart';
@@ -58,13 +60,17 @@ Future<void> initializePlatformAndBackgroundServices() async {
   } catch (e) {
     debugPrint('MockData initLocale error: $e');
   }
-  unawaited(_initializeBackgroundServices());
+  _initializeBackgroundServices().catchError((e) {
+    debugPrint('[BackgroundServicesInit] Init error: $e');
+  });
 }
 
 Future<void> _initializeBackgroundServices() async {
   configureGlobalErrorHandlers();
   try {
-    unawaited(TamperDetectionService.runSecurityAudit());
+    TamperDetectionService.runSecurityAudit().catchError((e) {
+      debugPrint('[BackgroundServicesInit] Audit notice: $e');
+    });
     await dotenv.load(fileName: '.env').timeout(const Duration(seconds: 1));
   } catch (_) {}
   try {
@@ -76,6 +82,8 @@ Future<void> _initializeBackgroundServices() async {
     KinshipService.instance.syncTharavadsFromFirestore();
     ThugDialogues.syncDialoguesFromCloud();
     ApprovalAudioNotificationService.instance.init();
+    CommunityService.instance.subscribeToUpdates();
+    RealtimeApprovedProfilesService.instance.startStreaming();
   } catch (_) {}
   attachFcmAuthListener();
 }

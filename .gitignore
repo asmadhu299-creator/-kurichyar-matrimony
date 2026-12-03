@@ -53,3 +53,5 @@ assets/*adminsdk*.json
 service-account*.json
 # Widget Preview related
 .widget_preview/
+
+sources/

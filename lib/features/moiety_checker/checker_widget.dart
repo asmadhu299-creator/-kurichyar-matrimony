@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:audioplayers/audioplayers.dart' hide Source;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -21,6 +20,7 @@ import 'moiety_checker_payment_history_sheet.dart';
 import '../registration/public_hub_cashfree_paywall_sheet.dart';
 import '../../core/services/profile_email_lookup_helper.dart';
 import '../../core/services/in_app_plan_sync_service.dart';
+import '../../core/utils/app_toast.dart';
 import 'widgets/traditional_match_celebration_card.dart';
 
 class CheckerWidget extends StatefulWidget {
@@ -35,8 +35,6 @@ class _CheckerWidgetState extends State<CheckerWidget> {
   bool? _isCompatible;
   MoietyMatchResult? _matchResult;
   bool _isLoading = false;
-  bool _isCheckingAd = false;
-  int _clickCount = 0;
   String? _dialogue;
   AdminMoietyPrompt? _selectedPrompt;
   bool _isPlayingAudio = false;
@@ -51,7 +49,6 @@ class _CheckerWidgetState extends State<CheckerWidget> {
       debugPrint('[CheckerWidget AudioPlayer LOG] $msg');
     });
     _audioPlayer.onPlayerStateChanged.listen((state) {
-      debugPrint('[CheckerWidget AudioPlayer STATE] $state');
       if (mounted) {
         setState(() {
           _isPlayingAudio = (state == PlayerState.playing);
@@ -59,7 +56,6 @@ class _CheckerWidgetState extends State<CheckerWidget> {
       }
     });
     _audioPlayer.onPlayerComplete.listen((_) {
-      debugPrint('[CheckerWidget AudioPlayer COMPLETE]');
       if (mounted) {
         setState(() {
           _isPlayingAudio = false;
@@ -85,26 +81,12 @@ class _CheckerWidgetState extends State<CheckerWidget> {
     super.dispose();
   }
 
-  /// Guaranteed Audio Cleanup & Stop:
-  /// - Immediately pauses and resets the HTML5 Audio element / audio player.
-  /// - Cancels any running Web Speech / TTS utterance (window.speechSynthesis.cancel()).
-  /// - Ensures no background BGM or tone keeps looping endlessly.
-  /// - Sets _isPlayingAudio to false (Speaker Muted).
   Future<void> _killAllAudio() async {
-    debugPrint('[CheckerWidget] _killAllAudio() called -> halting all BGM, audio and speech.');
     stopWebAudioAndSpeech();
-    try {
-      await _audioPlayer.stop();
-    } catch (_) {}
-    try {
-      await _bgmPlayer.stop();
-    } catch (_) {}
-    try {
-      await _flutterTts.stop();
-    } catch (_) {}
-    try {
-      await VoiceoverPlayer.instance.stop();
-    } catch (_) {}
+    try { await _audioPlayer.stop(); } catch (_) {}
+    try { await _bgmPlayer.stop(); } catch (_) {}
+    try { await _flutterTts.stop(); } catch (_) {}
+    try { await VoiceoverPlayer.instance.stop(); } catch (_) {}
     if (mounted) {
       setState(() {
         _isPlayingAudio = false;
@@ -114,10 +96,8 @@ class _CheckerWidgetState extends State<CheckerWidget> {
 
   void _toggleSpeakerAudio() {
     if (_isPlayingAudio) {
-      debugPrint('[CheckerWidget] Speaker button tapped while PLAYING -> Muting & Stopping all audio.');
       _killAllAudio();
     } else {
-      debugPrint('[CheckerWidget] Speaker button tapped while MUTED -> Un-muting & playing prompt audio.');
       unlockWebAudio();
       if (_selectedPrompt != null) {
         _handlePromptAudioPlayback(
@@ -133,114 +113,9 @@ class _CheckerWidgetState extends State<CheckerWidget> {
     Clan brideClan,
     bool speakerOn,
   ) async {
-    // 1. Immediately unlock Chrome Autoplay Policy synchronously on user click
     unlockWebAudio();
-
-    if (_isLoading || _isCheckingAd) return;
-
-    // Complete Cutoff Protection: Immediately stop any running audio
+    if (_isLoading) return;
     await _killAllAudio();
-
-    // Daily Limit & 1-Year Pass check via InAppPlanSyncService
-    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    final prefs = await SharedPreferences.getInstance();
-    final todayCountKey = 'moiety_checks_count_$todayStr';
-    int todayCount = prefs.getInt(todayCountKey) ?? 0;
-
-    final entitlements = await InAppPlanSyncService.instance.resolveEntitlements();
-    if (entitlements.hasUnlimitedMoietyChecker) {
-      return _executeMatchingLogic(groomClan, brideClan, speakerOn);
-    }
-
-    // Daily Limit Check: After 5 completed checks (todayCount >= 5)
-    if (todayCount >= 5) {
-      if (mounted) {
-        MoietyCheckerPaymentHistorySheet.show(
-          context,
-          onUnlocked: () {
-            _executeMatchingLogic(groomClan, brideClan, speakerOn);
-          },
-        );
-      }
-      return;
-    }
-
-    // Increment today's count
-    todayCount++;
-    await prefs.setInt(todayCountKey, todayCount);
-
-    // 4th check of the day: Load & Show Interstitial Ad
-    if (todayCount == 4) {
-      setState(() => _isCheckingAd = true);
-      try {
-        final snap = await FirebaseFirestore.instance
-            .collection('admin_app_settings')
-            .get();
-
-        bool enabled = false;
-        String adUnitId = '';
-        for (var doc in snap.docs) {
-          final key = doc.data()['key']?.toString();
-          final value = doc.data()['value'];
-          if (key == 'admob_enabled' || doc.id == 'admob_enabled') {
-            enabled = (value ?? doc.data()['enabled'] ?? false).toString().toLowerCase() == 'true';
-          }
-          if (key == 'admob_interstitial_unit_id' || doc.id == 'admob_interstitial_unit_id') {
-            adUnitId = (value ?? doc.data()['unit_id'] ?? '').toString();
-          }
-        }
-
-        if (kIsWeb || !enabled || adUnitId.isEmpty) {
-          if (mounted) setState(() => _isCheckingAd = false);
-          return await _executeMatchingLogic(groomClan, brideClan, speakerOn);
-        }
-
-        bool adShown = false;
-        await InterstitialAd.load(
-          adUnitId: adUnitId,
-          request: const AdRequest(),
-          adLoadCallback: InterstitialAdLoadCallback(
-            onAdLoaded: (ad) {
-              ad.fullScreenContentCallback = FullScreenContentCallback(
-                onAdDismissedFullScreenContent: (ad) {
-                  ad.dispose();
-                  if (mounted) {
-                    setState(() => _isCheckingAd = false);
-                    _executeMatchingLogic(groomClan, brideClan, speakerOn);
-                  }
-                },
-                onAdFailedToShowFullScreenContent: (ad, err) {
-                  ad.dispose();
-                  if (mounted) {
-                    setState(() => _isCheckingAd = false);
-                    _executeMatchingLogic(groomClan, brideClan, speakerOn);
-                  }
-                },
-              );
-              adShown = true;
-              ad.show();
-            },
-            onAdFailedToLoad: (err) {
-              if (mounted) {
-                setState(() => _isCheckingAd = false);
-                _executeMatchingLogic(groomClan, brideClan, speakerOn);
-              }
-            },
-          ),
-        );
-
-        Future.delayed(const Duration(seconds: 3), () {
-          if (mounted && _isCheckingAd && !adShown) {
-            setState(() => _isCheckingAd = false);
-            _executeMatchingLogic(groomClan, brideClan, speakerOn);
-          }
-        });
-        return;
-      } catch (e) {
-        if (mounted) setState(() => _isCheckingAd = false);
-      }
-    }
-
     return _executeMatchingLogic(groomClan, brideClan, speakerOn);
   }
 
@@ -249,7 +124,6 @@ class _CheckerWidgetState extends State<CheckerWidget> {
     Clan brideClan,
     bool speakerOn,
   ) async {
-    // Immediately stop previous audio / speech when a new check starts
     await _killAllAudio();
 
     setState(() {
@@ -261,99 +135,88 @@ class _CheckerWidgetState extends State<CheckerWidget> {
       _isPlayingAudio = false;
     });
 
-    // 1. Kinship & Moiety Evaluation via KinshipService
-    final kinshipResult = KinshipService.instance.checkMoietyCompatibility(
-      groomClan,
-      brideClan,
-    );
+    try {
+      final kinshipResult = KinshipService.instance.checkMoietyCompatibility(
+        groomClan,
+        brideClan,
+      );
 
-    final matchResult = ClanMatchingEngine.instance.checkCompatibility(
-      groomClanInput: groomClan,
-      brideClanInput: brideClan,
-    );
+      final matchResult = ClanMatchingEngine.instance.checkCompatibility(
+        groomClanInput: groomClan,
+        brideClanInput: brideClan,
+      );
 
-    final bool isMatch = kinshipResult.isAllowed;
+      final bool isMatch = kinshipResult.isAllowed;
 
-    debugPrint('[CheckerWidget] ─── COMPATIBILITY EVALUATION ───');
-    debugPrint(
-      '  Groom: ${groomClan.displayName} (Group: ${groomClan.clanGroup}, Type: ${groomClan.type}, ID: ${groomClan.id}, Num: ${groomClan.tharavaduNumber})',
-    );
-    debugPrint(
-      '  Bride: ${brideClan.displayName} (Group: ${brideClan.clanGroup}, Type: ${brideClan.type}, ID: ${brideClan.id}, Num: ${brideClan.tharavaduNumber})',
-    );
-    debugPrint(
-      '  Kinship Result -> isAllowed: $isMatch, isSameMoiety: ${kinshipResult.isSameMoiety}, isRestricted: ${kinshipResult.isRestricted}',
-    );
-    if (!isMatch) {
-      debugPrint('  Reason for No Match: ${kinshipResult.detailedReason}');
-      for (final r in kinshipResult.ruleBreakdown) {
-        debugPrint('    - $r');
+      AdminMoietyPrompt prompt;
+      try {
+        prompt = await AdminMoietyPromptService.instance.getPrompt(
+          isMatch: isMatch,
+        ).timeout(const Duration(seconds: 4));
+      } catch (_) {
+        prompt = AdminMoietyPrompt(
+          id: 'fallback',
+          isMatch: isMatch,
+          text: isMatch
+              ? 'ഈ തറവാടുകൾ തമ്മിൽ പരമ്പരാഗത ആചാരപ്രകാരം വിവാഹ പൊരുത്തമുണ്ട്.'
+              : 'ഈ തറവാടുകൾ തമ്മിൽ ആചാരപ്രകാരം വിവാഹ പൊരുത്തം അനുവദനീയമല്ല.',
+          audioUrl: null,
+        );
+      }
+
+      if (mounted) {
+        setState(() {
+          _isCompatible = isMatch;
+          _matchResult = matchResult;
+          _selectedPrompt = prompt;
+          _dialogue = prompt.text;
+        });
+      }
+
+      if (speakerOn) {
+        Future.delayed(const Duration(milliseconds: 120), () {
+          if (mounted && _selectedPrompt == prompt) {
+            _handlePromptAudioPlayback(
+              prompt: prompt,
+              speakerOn: true,
+            );
+          }
+        });
+      }
+    } catch (e, stack) {
+      debugPrint('[CheckerWidget] Evaluation error: $e\n$stack');
+      if (mounted) {
+        final errPrompt = AdminMoietyPrompt(
+          id: 'error_fallback',
+          isMatch: false,
+          text: 'പരിശോധന പൂർത്തിയാക്കാനായില്ല. ദയവായി വീണ്ടും ശ്രമിക്കുക.',
+          audioUrl: null,
+        );
+        setState(() {
+          _isCompatible = false;
+          _matchResult = null;
+          _selectedPrompt = errPrompt;
+          _dialogue = errPrompt.text;
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
       }
     }
-
-    // 2. Dynamically fetch prompt strictly from Firestore Admin Database
-    final AdminMoietyPrompt prompt = await AdminMoietyPromptService.instance.getPrompt(
-      isMatch: isMatch,
-    );
-
-    debugPrint('[CheckerWidget] Dynamically selected Admin Prompt: $prompt');
-
-    // 3. Guarantee Strict Synchronization: The subtitle text shown on screen
-    // MUST strictly match the exact chosen Admin entry!
-    final String chosenSubtitleText = prompt.text;
-
-    if (mounted) {
-      setState(() {
-        _isCompatible = isMatch;
-        _matchResult = matchResult;
-        _isLoading = false;
-        _selectedPrompt = prompt;
-        _dialogue = chosenSubtitleText;
-      });
-    }
-
-    // 4. Trigger audio/TTS playback for that exact chosen prompt
-    await _handlePromptAudioPlayback(
-      prompt: prompt,
-      speakerOn: speakerOn,
-    );
   }
 
-  /// Handles voice dialogue playback directly for the chosen Admin entry.
-  /// If remote audio URL exists, streams it.
-  /// If remote audio fails or is absent, uses Malayalam TTS for the EXACT chosen prompt text.
-  /// STRICTLY PURGES ALL LEGACY/LOCAL SOUNDS: Never plays car key, beep, or local fallback assets.
-  /// Handles voice dialogue playback directly for the chosen Admin entry.
-  /// Merges the chosen Admin voice dialogue with:
-  /// - Yes Match: subtle, joyful traditional Nadaswaram & Melam wedding BGM softly in the background.
-  /// - No Match: soft acoustic flute & tampura traditional strings BGM softly in the background.
-  /// STRICTLY PURGES ALL LEGACY BEEP/CAR-KEY SOUNDS.
   Future<void> _handlePromptAudioPlayback({
     required AdminMoietyPrompt prompt,
     required bool speakerOn,
   }) async {
-    final String resultType = prompt.isMatch ? 'Yes-Match' : 'No-Match';
-    debugPrint('[CheckerWidget] ─── _handlePromptAudioPlayback START ───');
-    debugPrint('[CheckerWidget] Result type: $resultType | Speaker: $speakerOn');
-    debugPrint('[CheckerWidget] Prompt Text: "${prompt.text}" | URL: ${prompt.audioUrl}');
-
-    if (!speakerOn) {
-      debugPrint('[CheckerWidget] Speaker turned OFF by user. Audio playback skipped.');
-      return;
-    }
+    if (!speakerOn) return;
 
     try {
-      // 1. പഴയ ഓഡിയോകൾ പൂർണ്ണമായി നിർത്തുക (Voice, BGM, and Web Speech/Audio)
       await _killAllAudio();
+      if (mounted) setState(() => _isPlayingAudio = true);
 
-      // Seamless Autoplay: Immediately light up speaker button GREEN
-      if (mounted) {
-        setState(() => _isPlayingAudio = true);
-      }
-
-      // Web Platform (Chrome / Chromium / Browsers):
       if (kIsWeb) {
-        debugPrint('[CheckerWidget Web] Speaking exact on-screen subtitle text: "${prompt.text}"');
         playMoietyResultAudioWeb(
           isMatch: prompt.isMatch,
           promptText: prompt.text,
@@ -368,84 +231,39 @@ class _CheckerWidgetState extends State<CheckerWidget> {
         return;
       }
 
-      // Mobile / Desktop native platforms:
-      // Configure audio routing cleanly without throwing assertion errors.
-      try {
-        await _audioPlayer.setAudioContext(
-          AudioContext(
-            iOS: AudioContextIOS(
-              category: AVAudioSessionCategory.playback,
-              options: const {},
-            ),
-            android: const AudioContextAndroid(
-              isSpeakerphoneOn: true,
-              stayAwake: true,
-              contentType: AndroidContentType.music,
-              usageType: AndroidUsageType.media,
-              audioFocus: AndroidAudioFocus.gainTransientMayDuck,
-            ),
-          ),
-        );
-      } catch (ctxErr) {
-        debugPrint('[CheckerWidget] AudioContext configuration note: $ctxErr');
-      }
-
       await _audioPlayer.setReleaseMode(ReleaseMode.stop);
       await _audioPlayer.setVolume(1.0);
 
-      // 2. Dynamic Text-Content Hash Based Audio Caching:
-      // - Computes MD5 of prompt.text -> prompt_${hash}.mp3
-      // - If prompt was updated in Admin DB, hash changes -> downloads & caches new audio stream for exact text
-      // - If unchanged, immediately plays from ultra-fast local cache
       final cachedFilePath = await AdminMoietyAudioCacheService.instance.getOrFetchCachedAudio(
         prompt: prompt,
       );
 
       if (cachedFilePath != null) {
-        debugPrint('[CheckerWidget Native] Playing exact text-hash cached audio: $cachedFilePath');
         try {
           await _audioPlayer.play(DeviceFileSource(cachedFilePath), volume: 1.0);
           return;
-        } catch (cachePlayErr) {
-          debugPrint('[CheckerWidget Native] Cache playback error ($cachePlayErr). Falling back to TTS...');
-        }
+        } catch (_) {}
       }
 
-      // 3. Remote Admin audio URL fallback
       final audioUrl = prompt.audioUrl?.trim();
-      final bool hasAudioUrl = audioUrl != null &&
-          audioUrl.isNotEmpty &&
-          (audioUrl.startsWith('http://') || audioUrl.startsWith('https://'));
-
-      if (hasAudioUrl) {
-        debugPrint('[CheckerWidget Native] Playing remote Admin audio: $audioUrl');
+      if (audioUrl != null && audioUrl.isNotEmpty && audioUrl.startsWith('http')) {
         try {
           await _audioPlayer.play(UrlSource(audioUrl), volume: 1.0);
           return;
-        } catch (urlErr) {
-          debugPrint('[CheckerWidget Native] Remote audio failed ($urlErr). Falling back to TTS.');
-        }
+        } catch (_) {}
       }
 
-      // 4. Device TTS speaking the exact on-screen text
       if (prompt.text.isNotEmpty) {
-        debugPrint('[CheckerWidget Native] Speaking exact text via flutter_tts: "${prompt.text}"');
-        try {
-          await _flutterTts.setLanguage('ml-IN');
-          await _flutterTts.setSpeechRate(0.5);
-          await _flutterTts.setVolume(1.0);
-          await _flutterTts.speak(prompt.text);
-        } catch (_) {
-          if (mounted) setState(() => _isPlayingAudio = false);
-        }
+        await _flutterTts.setLanguage('ml-IN');
+        await _flutterTts.setSpeechRate(0.5);
+        await _flutterTts.setVolume(1.0);
+        await _flutterTts.speak(prompt.text);
       } else {
         if (mounted) setState(() => _isPlayingAudio = false);
       }
-    } catch (e, stack) {
-      debugPrint('[CheckerWidget] Playback error: $e\n$stack');
+    } catch (_) {
       if (mounted) setState(() => _isPlayingAudio = false);
     }
-    debugPrint('[CheckerWidget] ─── _handlePromptAudioPlayback END ───');
   }
 
   @override
@@ -457,23 +275,12 @@ class _CheckerWidgetState extends State<CheckerWidget> {
           onCheckCompatibility: _checkCompatibility,
           isCompatible: _isCompatible,
         ),
-        if (_isLoading || _isCheckingAd)
-          Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              children: [
-                const CircularProgressIndicator(),
-                if (_isCheckingAd) ...[
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Preparing Ad...',
-                    style: TextStyle(color: Colors.grey),
-                  ),
-                ],
-              ],
-            ),
+        if (_isLoading)
+          const Padding(
+            padding: EdgeInsets.all(24.0),
+            child: Center(child: CircularProgressIndicator()),
           ),
-        if (_isCompatible != null && !_isLoading && !_isCheckingAd) ...[
+        if (_isCompatible != null && !_isLoading) ...[
           const SizedBox(height: 24),
           _buildResultBox(),
         ],
@@ -496,12 +303,11 @@ class _CheckerWidgetState extends State<CheckerWidget> {
   }
 }
 
-// തറവാടിന്റെ കാറ്റഗറി അനുസരിച്ച് കളർ നൽകുന്ന ലോജിക്
 Color getMoietyBadgeColor(String moietyGroup) {
   if (moietyGroup == 'ബന്ധു' || moietyGroup == 'Bandhu') {
-    return Colors.green; // ബന്ധുവിന് പച്ച
+    return Colors.green;
   } else if (moietyGroup == 'പന്തി' || moietyGroup == 'Panthi') {
-    return Colors.red; // പന്തിക്ക് ചുവപ്പ്
+    return Colors.red;
   }
   return Colors.grey;
 }

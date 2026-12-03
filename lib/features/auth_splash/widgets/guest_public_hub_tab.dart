@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/models/models.dart';
+import '../../../core/services/profile_approval_filter_helper.dart';
 import '../../../core/utils/mock_data.dart';
 import '../../../core/utils/photo_helper.dart';
 import '../../../core/widgets/watermarked_image.dart';
@@ -118,7 +119,7 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
               }
             } else if (docData != null) {
               final candProfile = UserProfile.fromMap(docData);
-              final isApproved = docData['approval_status'] == 'APPROVED' || docData['is_approved'] == true || docData['isApproved'] == true;
+              final isApproved = _isApprovedRawMap(docData) || _isApprovedRawMap(candProfile.toMap());
               if (isApproved && !ProfileEmailLookupHelper.isDeletedMap(docData)) {
                 if (mounted) {
                   setState(() {
@@ -161,6 +162,10 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
             for (var doc in snap.docs) {
           try {
             final row = doc.data();
+
+            final authorId = (row['user_id'] ?? row['author_id'] ?? '').toString();
+            if (authorId.isNotEmpty && LocalCacheService.instance.isProfileDeleted(authorId)) continue;
+            if (row['is_deleted'] == true || row['status'] == 'deleted') continue;
 
             // 7-day TTL check
             final expStr = row['expires_at']?.toString();
@@ -240,6 +245,10 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
       final now = DateTime.now();
       for (var doc in snap.docs) {
         final row = doc.data();
+        final authorId = (row['user_id'] ?? row['author_id'] ?? '').toString();
+        if (authorId.isNotEmpty && LocalCacheService.instance.isProfileDeleted(authorId)) continue;
+        if (row['is_deleted'] == true || row['status'] == 'deleted') continue;
+
         final text = (row['text'] ?? row['content'] ?? row['caption'] ?? '').toString();
         final photoStr = getSafePhotoUrl(row);
         final mediaUrl = photoStr.isNotEmpty ? photoStr : null;
@@ -289,42 +298,7 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
   }
 
   bool _isApprovedRawMap(Map<String, dynamic> row) {
-    final role = (row['role'] ?? '').toString().toLowerCase();
-    if (role == 'admin' || role == 'super_admin' || row['is_admin'] == true) {
-      return false;
-    }
-    final isBlocked = row['is_blocked'] == true || row['isBlocked'] == true;
-    final isBanned = row['is_banned'] == true || row['isBanned'] == true;
-    final isDeleted = row['is_deleted'] == true || row['isDeleted'] == true;
-    if (isBlocked || isBanned || isDeleted) return false;
-
-    final isApprovedBool = row['is_approved'] == true ||
-        row['is_approved']?.toString().toLowerCase() == 'true' ||
-        row['isApproved'] == true ||
-        row['isApproved']?.toString().toLowerCase() == 'true';
-    if (isApprovedBool) return true;
-
-    final status = (row['status'] ?? '').toString().toLowerCase();
-    final approvalStatus =
-        (row['approval_status'] ?? row['approvalStatus'] ?? '').toString().toLowerCase();
-    final accountStatus =
-        (row['account_status'] ?? row['accountStatus'] ?? '').toString().toLowerCase();
-    final verificationStatus =
-        (row['verification_status'] ?? row['verificationStatus'] ?? '')
-            .toString()
-            .toLowerCase();
-    final registrationStatus =
-        (row['registration_status'] ?? row['registrationStatus'] ?? '')
-            .toString()
-            .toLowerCase();
-
-    const approvedKeywords = {'approved', 'active', 'live', 'verified'};
-
-    return approvedKeywords.contains(status) ||
-        approvedKeywords.contains(approvalStatus) ||
-        approvedKeywords.contains(accountStatus) ||
-        approvedKeywords.contains(verificationStatus) ||
-        approvedKeywords.contains(registrationStatus);
+    return ProfileApprovalFilterHelper.isApprovedPublicProfile(row);
   }
 
   void _onScroll() {
@@ -397,9 +371,21 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
       if (mounted) {
         setState(() {
           if (refresh) {
-            if (fetched.isNotEmpty) {
-              _previewProfiles = fetched;
+            final Map<String, UserProfile> merged = {};
+            for (final p in fetched) {
+              merged[p.id] = p;
             }
+            for (final p in _previewProfiles) {
+              if (!merged.containsKey(p.id) && (p.isApproved || p.isCompleteAndDiscoverable) && p.hasMandatoryDetails) {
+                merged[p.id] = p;
+              }
+            }
+            for (final p in MockData().profiles) {
+              if (!merged.containsKey(p.id) && (p.isApproved || p.isCompleteAndDiscoverable) && p.hasMandatoryDetails) {
+                merged[p.id] = p;
+              }
+            }
+            _previewProfiles = merged.values.toList();
           } else {
             final existingIds = _previewProfiles.map((p) => p.id).toSet();
             _previewProfiles.addAll(
@@ -484,8 +470,10 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
     bool isGrid = false,
   }) {
     final rawData = _rawProfilesById[profile.id] ?? profile.rawProfileData;
-    // 🔴 Hide completely if not approved / not discoverable
-    if ((!profile.isApproved && !profile.isCompleteAndDiscoverable) || !profile.hasMandatoryDetails) {
+    final isApproved = profile.isApproved ||
+        profile.isCompleteAndDiscoverable ||
+        (rawData != null && _isApprovedRawMap(rawData));
+    if (!isApproved) {
       return const SizedBox.shrink();
     }
 

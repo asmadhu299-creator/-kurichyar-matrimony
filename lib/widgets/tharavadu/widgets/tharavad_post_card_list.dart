@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 import '../../../core/models/models.dart';
+import '../../../core/utils/failed_image_cache_helper.dart';
 import '../../../core/utils/photo_helper.dart';
 import '../../../core/widgets/watermarked_image.dart';
 import '../../../core/widgets/fullscreen_image_viewer.dart';
@@ -1186,14 +1187,17 @@ class _TharavadPostCardListState extends State<TharavadPostCardList> {
                           child: Stack(
                             alignment: Alignment.center,
                             children: [
-                              if (msg['media_url'].toString().startsWith('http'))
+                              if (msg['media_url'].toString().startsWith('http') &&
+                                  !FailedImageCacheHelper.isUrlFailed(msg['media_url']?.toString()))
                                 Image.network(
                                   msg['media_url'],
                                   height: 180,
                                   width: double.infinity,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) =>
-                                      const SizedBox(),
+                                  errorBuilder: (context, error, stackTrace) {
+                                    FailedImageCacheHelper.markUrlFailed(msg['media_url']?.toString());
+                                    return const SizedBox();
+                                  },
                                 ),
                               Container(color: Colors.black45),
                               const Icon(
@@ -1243,14 +1247,18 @@ class _TharavadPostCardListState extends State<TharavadPostCardList> {
                           context,
                           msg['media_url'].toString(),
                         ),
-                        child: Image.network(
-                          msg['media_url'].toString(),
-                          height: 180,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, err, stack) =>
-                              const SizedBox(),
-                        ),
+                        child: FailedImageCacheHelper.isUrlFailed(msg['media_url']?.toString())
+                            ? const SizedBox()
+                            : Image.network(
+                                msg['media_url'].toString(),
+                                height: 180,
+                                width: double.infinity,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, err, stack) {
+                                  FailedImageCacheHelper.markUrlFailed(msg['media_url']?.toString());
+                                  return const SizedBox();
+                                },
+                              ),
                       ),
               ),
             ],

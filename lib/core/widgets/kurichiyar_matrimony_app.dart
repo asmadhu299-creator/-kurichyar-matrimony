@@ -15,6 +15,7 @@ import '../services/feature_toggle_service.dart';
 import '../services/global_features_service.dart';
 import '../services/in_app_update_service.dart';
 import '../services/notification_manager.dart';
+import '../services/registration_route_helper.dart';
 import '../services/status_service.dart';
 import '../utils/mock_data.dart';
 import 'app_viewport_wrapper.dart';
@@ -39,7 +40,11 @@ class _KurichiyarMatrimonyAppState extends State<KurichiyarMatrimonyApp> {
     if (KurichiyarMatrimonyApp.isTesting) return;
     WindowSecurityService.initializeGlobalSecurity();
     _globalAuthSub = FirebaseAuth.instance.authStateChanges().listen((u) {
-      if (u != null && !u.isAnonymous) NotificationManager.instance.registerFCMToken(u.uid);
+      if (u != null && !u.isAnonymous) {
+        NotificationManager.instance.registerFCMToken(u.uid);
+      } else if (u == null) {
+        RegistrationRouteHelper.clearStaleSession();
+      }
     }, onError: (_) {});
     CommunityService.instance.subscribeToUpdates();
     StatusService.instance.subscribeToStatuses();

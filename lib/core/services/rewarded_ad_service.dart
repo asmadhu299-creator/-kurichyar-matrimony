@@ -1,95 +1,34 @@
 import 'package:flutter/foundation.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
-import 'ad_status_service.dart';
+import 'rewarded_ad_manager.dart';
 
+/// Backward-compatible wrapper delegating to RewardedAdManager.
 class RewardedAdService {
-  static final RewardedAdService instance = RewardedAdService._internal();
-  RewardedAdService._internal();
+  static final RewardedAdService instance = RewardedAdService._();
+  RewardedAdService._();
 
-  RewardedAd? _rewardedAd;
-  bool _isAdLoaded = false;
-  bool _isShowingAd = false;
+  void loadAd() => RewardedAdManager.instance.preload();
 
-  // Google Test Ad Unit ID for Rewarded Ads
-  final String _adUnitId = 'ca-app-pub-3940256099942544/5224354917';
+  bool get isAdReady => RewardedAdManager.instance.isReady;
 
-  void loadAd() {
-    if (kIsWeb) return;
-
-    // Zero network calls if user is premium
-    if (AdStatusService.instance.isPremiumUser) {
-      _rewardedAd?.dispose();
-      _rewardedAd = null;
-      _isAdLoaded = false;
-      return;
-    }
-
-    RewardedAd.load(
-      adUnitId: _adUnitId,
-      request: const AdRequest(),
-      rewardedAdLoadCallback: RewardedAdLoadCallback(
-        onAdLoaded: (ad) {
-          debugPrint('Rewarded ad loaded.');
-          _rewardedAd = ad;
-          _isAdLoaded = true;
-
-          _rewardedAd?.fullScreenContentCallback = FullScreenContentCallback(
-            onAdDismissedFullScreenContent: (ad) {
-              ad.dispose();
-              _rewardedAd = null;
-              _isAdLoaded = false;
-              _isShowingAd = false;
-              // Preload next ad
-              loadAd();
-            },
-            onAdFailedToShowFullScreenContent: (ad, error) {
-              debugPrint('Failed to show rewarded ad: $error');
-              ad.dispose();
-              _rewardedAd = null;
-              _isAdLoaded = false;
-              _isShowingAd = false;
-              loadAd();
-            },
-          );
-        },
-        onAdFailedToLoad: (error) {
-          debugPrint('Rewarded ad failed to load: $error');
-          _rewardedAd = null;
-          _isAdLoaded = false;
-        },
-      ),
-    );
-  }
-
-  /// Attempts to show the rewarded ad.
-  /// If the user is premium, [onRewardEarned] is fired immediately without showing an ad.
   void showAdIfAvailable({
     required VoidCallback onRewardEarned,
     required VoidCallback onAdFailed,
   }) {
-    if (kIsWeb || AdStatusService.instance.isPremiumUser) {
-      // On web or for premium users, bypass the mobile ad and grant the reward
-      onRewardEarned();
-      return;
-    }
-
-    if (!_isAdLoaded || _rewardedAd == null) {
-      debugPrint('Rewarded ad not available yet.');
-      onAdFailed();
-      loadAd();
-      return;
-    }
-
-    if (_isShowingAd) return;
-    _isShowingAd = true;
-
-    _rewardedAd?.show(
-      onUserEarnedReward: (AdWithoutView ad, RewardItem rewardItem) {
-        debugPrint(
-          'User earned reward: ${rewardItem.amount} ${rewardItem.type}',
-        );
-        onRewardEarned();
+    RewardedAdManager.instance.showIfReady(
+      onRewardEarned: onRewardEarned,
+      onComplete: (earned) {
+        if (!earned) onAdFailed();
       },
+    );
+  }
+
+  void showAdIfAvailableWithResult({
+    required VoidCallback onRewardEarned,
+    required void Function(bool) onComplete,
+  }) {
+    RewardedAdManager.instance.showIfReady(
+      onRewardEarned: onRewardEarned,
+      onComplete: onComplete,
     );
   }
 }

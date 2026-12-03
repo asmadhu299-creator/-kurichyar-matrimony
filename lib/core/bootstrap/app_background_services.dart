@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../features/clan_feed/tharavadu_list.dart';
 import '../security/tamper_detection_service.dart';
 import '../services/approval_audio_notification_service.dart';
+import '../services/fcm_handler_service.dart';
 import '../services/feature_toggle_service.dart';
 import '../services/global_features_service.dart';
 import '../services/kinship_service.dart';
@@ -21,7 +22,9 @@ import '../utils/thug_dialogues.dart';
 class AppBackgroundServices {
   static Future<void> run() async {
     try {
-      unawaited(TamperDetectionService.runSecurityAudit());
+      TamperDetectionService.runSecurityAudit().catchError((e) {
+        debugPrint('[AppBackgroundServices] Audit notice: $e');
+      });
       if (!dotenv.isInitialized) await dotenv.load(fileName: '.env');
     } catch (_) {}
     try {
@@ -62,6 +65,7 @@ class AppBackgroundServices {
       if (user == null || user.isAnonymous || kIsWeb) return;
       try {
         await NotificationManager.instance.registerFCMToken(user.uid);
+        await FcmHandlerService.instance.syncTokenForCurrentUser(user.uid);
       } catch (_) {}
     }, onError: (_) {});
   }

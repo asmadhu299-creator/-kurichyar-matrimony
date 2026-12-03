@@ -74,7 +74,7 @@ class UserProfileParseHelpers {
         row['first_name'] ??
         row['firstName'];
     final s = (raw ?? '').toString().trim();
-    return (s.isNotEmpty && s.toLowerCase() != 'unknown' && s.toLowerCase() != 'null') ? s : 'അംഗം';
+    return (s.isNotEmpty && s.toLowerCase() != 'unknown' && s.toLowerCase() != 'null') ? s : '';
   }
 
   static AccountStatus parseAccountStatusSafe(Map<String, dynamic> row) =>

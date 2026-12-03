@@ -333,7 +333,7 @@ class PersonModel {
       final phone = parts.length > 2 ? parts[2] : null;
       final tharavadu = parts.length > 3 ? parts[3] : '';
       final gender = parts.length > 4 ? parts[4] : 'male';
-      final name = parts.length > 5 ? parts[5] : 'അംഗം';
+      final name = parts.length > 5 ? parts[5] : '';
       final ageStr = parts.length > 6 ? parts[6] : null;
       final dobStr = parts.length > 7 ? parts[7] : null;
 
@@ -349,7 +349,7 @@ class PersonModel {
 
       return PersonModel(
         id: uid,
-        name: name.isNotEmpty ? name : 'അംഗം',
+        name: name.isNotEmpty ? name : '',
         gender: gender,
         phone: phone,
         tharavadu: tharavadu,
@@ -363,7 +363,7 @@ class PersonModel {
     // 3. സാധാരണ UID അല്ലെങ്കിൽ ഫോൺ നമ്പർ ആണെങ്കിൽ
     return PersonModel(
       id: trimmed,
-      name: 'അംഗം ($trimmed)',
+      name: trimmed.isNotEmpty ? trimmed : '',
       gender: 'male',
       tharavadu: '',
       motherTharavadu: '',
@@ -377,7 +377,7 @@ class PersonModel {
     }
     try {
       final id = profile.id?.toString() ?? '';
-      final name = profile.name?.toString() ?? 'അംഗം';
+      final name = profile.name?.toString() ?? '';
       final genderStr = profile.gender?.toString().split('.').last ?? 'male';
       final photo = profile.photoUrl?.toString();
       var momTharavad = (profile.motherTharavadu ?? profile.mothersTarawad ?? profile.clan ?? '')?.toString() ?? '';
@@ -574,7 +574,7 @@ class PersonNode {
 
     return PersonNode(
       id: person.id,
-      name: person.name.isNotEmpty ? person.name : 'അംഗം',
+      name: person.name.isNotEmpty ? person.name : '',
       gender: gender,
       dateOfBirth: dob,
       lineage: lineage,
@@ -616,7 +616,7 @@ class PersonNode {
 
     return PersonNode(
       id: (map['id'] ?? map['uid'] ?? defaultId).toString(),
-      name: (map['name'] ?? map['fullName'] ?? 'അംഗം').toString(),
+      name: (map['name'] ?? map['fullName'] ?? '').toString(),
       gender: gender,
       dateOfBirth: dob,
       lineage: lineage,

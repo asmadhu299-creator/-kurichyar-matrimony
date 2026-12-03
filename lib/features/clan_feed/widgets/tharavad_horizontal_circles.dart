@@ -85,7 +85,7 @@ class _TharavadHorizontalCirclesState extends State<TharavadHorizontalCircles> {
               email:
                   FirebaseAuth.instance.currentUser?.email ??
                   'user@kurichiyarmatrimony.in',
-              name: 'അംഗം',
+              name: '',
               photoUrl: '',
               gender: Gender.male,
               maritalStatus: MaritalStatus.first,

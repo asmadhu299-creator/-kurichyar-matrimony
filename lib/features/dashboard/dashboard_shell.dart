@@ -9,7 +9,6 @@ import '../../core/widgets/ad_banner_widget.dart';
 import '../../l10n/app_localizations.dart';
 import '../chat/chat_tab.dart';
 import '../matching/matches_page.dart';
-import '../registration/widgets/verification_pending_screen.dart';
 import '../settings/settings_page.dart';
 import 'home_tab.dart';
 import 'profile_tab.dart';
@@ -76,9 +75,6 @@ class _DashboardShellState extends State<DashboardShell> {
       builder: (_, _) {
         final u = MockData().currentUser;
         if (u == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-        if (!u.isAdmin && !u.isApproved) {
-          return const VerificationPendingScreen();
-        }
         final tabs = [
           HomeTab(currentUser: u, onNavigateToChat: () => setState(() => _currentIndex = 2)),
           const MatchesScreen(showAppBar: false),

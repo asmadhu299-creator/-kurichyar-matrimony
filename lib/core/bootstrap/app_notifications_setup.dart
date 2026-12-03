@@ -8,6 +8,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../../firebase_options.dart';
 import '../services/call_signal_guard.dart';
 import '../services/fcm_call_guard_helper.dart';
+import '../services/fcm_handler_service.dart';
 import '../services/notification_manager.dart';
 import 'notification_channels_data.dart';
 
@@ -108,15 +109,7 @@ Future<void> setupLocalNotifications() async {
 
 Future<void> setupFCM() async {
   try {
-    final messaging = FirebaseMessaging.instance;
-    final settings = await messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
-    if (settings.authorizationStatus == AuthorizationStatus.authorized) {
-      await messaging.subscribeToTopic('all_users');
-    }
+    await FcmHandlerService.instance.initialize();
   } catch (e) {
     debugPrint('setupFCM error: $e');
   }

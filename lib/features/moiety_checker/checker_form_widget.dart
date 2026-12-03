@@ -4,7 +4,7 @@ import '../../core/models/models.dart';
 import '../clan_feed/tharavadu_list.dart';
 
 class CheckerFormWidget extends StatefulWidget {
-  final void Function(Clan groomClan, Clan brideClan, bool speakerOn)
+  final Future<void> Function(Clan groomClan, Clan brideClan, bool speakerOn)
   onCheckCompatibility;
   final bool? isCompatible;
 
@@ -212,6 +212,7 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                                     _hasChangedSinceCheck = true;
                                   });
                                   Navigator.pop(ctx);
+                                  _onClanChanged();
                                 },
                                 child: Container(
                                   color: Colors.white,
@@ -281,10 +282,36 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
     super.dispose();
   }
 
-  void _handleCheck() {
-    if (!_formKey.currentState!.validate()) return;
-    if (_groomClan == null || _brideClan == null) return;
-    widget.onCheckCompatibility(_groomClan!, _brideClan!, _speakerOn);
+  bool _isChecking = false;
+
+  void _onClanChanged() {
+    // Do NOT auto-run _handleCheck() when both clans are selected.
+    // Only run when the user explicitly taps the "Check Compatibility" button.
+  }
+
+  Future<void> _handleCheck() async {
+    if (_isChecking) return;
+    if (_groomClan == null || _brideClan == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ദയവായി വരന്റെയും വധുവിന്റെയും തറവാടുകൾ തിരഞ്ഞെടുക്കുക')),
+      );
+      return;
+    }
+    setState(() => _isChecking = true);
+    try {
+      await widget.onCheckCompatibility(_groomClan!, _brideClan!, _speakerOn);
+    } catch (e) {
+      debugPrint('[CheckerFormWidget] Check error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('പൊരുത്ത പരിശോധനയിൽ തടസ്സം നേരിട്ടു')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isChecking = false);
+      }
+    }
   }
 
   void _showAddTharavaduDialog() {
@@ -547,6 +574,7 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                             _groomClan = value;
                             _hasChangedSinceCheck = true;
                           });
+                          _onClanChanged();
                         },
                         validator: (v) => v == null
                             ? 'ദയവായി വരന്റെ ഗോത്രം തിരഞ്ഞെടുക്കുക'
@@ -667,6 +695,7 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                             _brideClan = value;
                             _hasChangedSinceCheck = true;
                           });
+                          _onClanChanged();
                         },
                         validator: (v) => v == null
                             ? 'ദയവായി വധുവിന്റെ ഗോത്രം തിരഞ്ഞെടുക്കുക'
@@ -709,7 +738,7 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                     ),
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
 
                 Builder(
                   builder: (context) {
@@ -741,7 +770,7 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                             : [],
                       ),
                       child: ElevatedButton(
-                        onPressed: canSubmit ? _handleCheck : null,
+                        onPressed: (canSubmit && !_isChecking) ? _handleCheck : null,
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.transparent,
                           shadowColor: Colors.transparent,
@@ -754,16 +783,28 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(
-                              Icons.compare_arrows_rounded,
-                              color: canSubmit
-                                  ? Colors.white
-                                  : Colors.grey.shade700,
-                            ),
+                            if (_isChecking)
+                              const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            else
+                              Icon(
+                                Icons.compare_arrows_rounded,
+                                color: canSubmit
+                                    ? Colors.white
+                                    : Colors.grey.shade700,
+                              ),
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                'Check Compatibility (പൊരുത്തം പരിശോധിക്കുക)',
+                                _isChecking
+                                    ? 'പരിശോധിക്കുന്നു...'
+                                    : 'Check Compatibility (പൊരുത്തം പരിശോധിക്കുക)',
                                 style: TextStyle(
                                   fontSize: 15,
                                   color: canSubmit

@@ -1,52 +1,42 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import '../models/models.dart';
 import '../utils/mock_data.dart';
 import 'local_cache_service.dart';
 
+/// Real-time service for streaming community announcements and history via `snapshots()`.
+/// Ensures proper stream subscription cleanup on `dispose()`.
 class CommunityService {
   static final CommunityService instance = CommunityService._();
   CommunityService._();
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  StreamSubscription<QuerySnapshot>? _announcementSubscription;
-  StreamSubscription<QuerySnapshot>? _historySubscription;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _announcementSubscription;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _historySubscription;
 
-  /// തത്സമയ അപ്‌ഡേറ്റുകൾക്കായി ഡാറ്റ ലോഡ് ചെയ്യുന്നു (Spark Plan Optimization)
+  /// Subscribes to real-time updates for announcements and community history.
   void subscribeToUpdates() {
-    _subscribeToAnnouncements();
-    _subscribeToHistory();
+    _subscribeToAnnouncementsStream();
+    _subscribeToHistoryStream();
   }
 
-  void _subscribeToAnnouncements() {
-    // 1. Try loading cached announcements first (0 reads)
+  void _subscribeToAnnouncementsStream() {
     try {
       final cached = LocalCacheService.instance.getCachedAnnouncements();
       if (cached != null && cached.isNotEmpty) {
         final list = cached.map((m) => Announcement.fromMap(m)).toList();
         MockData().updateAnnouncements(list);
-        debugPrint('[CommunityService] Preloaded ${list.length} announcements from local cache');
       }
     } catch (_) {}
 
-    // 2. Fetch fresh announcements with limit 10
-    fetchAnnouncements();
-  }
-
-  void _subscribeToHistory() {
-    // Spark Plan Optimization: Single one-time fetch with limit(10) and serverAndCache
-    fetchHistory();
-  }
-
-  Future<void> fetchAnnouncements() async {
-    try {
-      final snapshot = await _firestore
-          .collection('announcements')
-          .orderBy('created_at', descending: true)
-          .limit(10)
-          .get(const GetOptions(source: Source.serverAndCache));
-
+    _announcementSubscription?.cancel();
+    _announcementSubscription = _firestore
+        .collection('announcements')
+        .orderBy('created_at', descending: true)
+        .limit(10)
+        .snapshots()
+        .listen((snapshot) {
       final rawList = <Map<String, dynamic>>[];
       final list = snapshot.docs.map((doc) {
         final data = doc.data();
@@ -64,22 +54,20 @@ class CommunityService {
       if (rawList.isNotEmpty) {
         LocalCacheService.instance.cacheAnnouncements(rawList);
       }
-
       MockData().updateAnnouncements(list);
-    } catch (e) {
-      debugPrint('Error fetching announcements: $e');
-      // No fallback
-    }
+    }, onError: (e) {
+      debugPrint('[CommunityService] Announcements stream error: $e');
+    });
   }
 
-  Future<void> fetchHistory() async {
-    try {
-      final snapshot = await _firestore
-          .collection('community_history')
-          .orderBy('date', descending: true)
-          .limit(10)
-          .get(const GetOptions(source: Source.serverAndCache));
-
+  void _subscribeToHistoryStream() {
+    _historySubscription?.cancel();
+    _historySubscription = _firestore
+        .collection('community_history')
+        .orderBy('date', descending: true)
+        .limit(10)
+        .snapshots()
+        .listen((snapshot) {
       final list = snapshot.docs.map((doc) {
         final data = doc.data();
         return CommunityHistory.fromMap({
@@ -92,18 +80,19 @@ class CommunityService {
       }).toList();
 
       MockData().updateHistory(list);
-    } catch (e) {
-      debugPrint('Error fetching history: $e');
-      // No fallback
-    }
+    }, onError: (e) {
+      debugPrint('[CommunityService] History stream error: $e');
+    });
   }
 
+  Future<void> fetchAnnouncements() async => _subscribeToAnnouncementsStream();
+  Future<void> fetchHistory() async => _subscribeToHistoryStream();
 
-
-
-
+  /// Cleanly cancels all real-time Firestore stream subscriptions.
   void dispose() {
     _announcementSubscription?.cancel();
+    _announcementSubscription = null;
     _historySubscription?.cancel();
+    _historySubscription = null;
   }
 }

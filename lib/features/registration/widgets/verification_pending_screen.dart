@@ -210,44 +210,50 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
       return;
     }
 
-    final user = FirebaseAuth.instance.currentUser;
-    final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails(user);
-    if (!mounted) return;
-
-    if (!regResult.isRegistered || regResult.isDeleted || regResult.status == 'unregistered' || regResult.status == 'deleted') {
-      _navigateToGuest();
-      return;
-    }
-
-    if (regResult.isApproved) {
-      _navigateToHome();
-      return;
-    }
-
-    final uid = await _resolveUserId();
-    _currentUserId = uid;
-
     try {
-      if (uid != null && uid.isNotEmpty) {
-        await NotificationManager.instance.registerFCMToken(uid);
+      final user = FirebaseAuth.instance.currentUser;
+      final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails(user)
+          .timeout(const Duration(seconds: 4), onTimeout: () => const UserRegistrationResult(
+                isRegistered: false, category: RegisteredCategory.none, status: 'unregistered'));
+      if (!mounted) return;
+
+      if (!regResult.isRegistered || regResult.isDeleted || regResult.status == 'unregistered' || regResult.status == 'deleted') {
+        _navigateToGuest();
+        return;
       }
-    } catch (_) {}
 
-    await _statusWatcher.start(
-      uid: uid,
-      onData: (data) {
-        if (_isDocumentDeleted(data)) {
-          _navigateToGuest();
-        } else if (_isDocumentApproved(data)) {
-          _navigateToHome();
+      if (regResult.isApproved) {
+        _navigateToHome();
+        return;
+      }
+
+      final uid = await _resolveUserId();
+      _currentUserId = uid;
+
+      try {
+        if (uid != null && uid.isNotEmpty) {
+          await NotificationManager.instance.registerFCMToken(uid);
         }
-      },
-      onApproved: _navigateToHome,
-      onDeleted: _navigateToGuest,
-    );
+      } catch (_) {}
 
-    if (mounted) {
-      setState(() => _isLoading = false);
+      await _statusWatcher.start(
+        uid: uid,
+        onData: (data) {
+          if (_isDocumentDeleted(data)) {
+            _navigateToGuest();
+          } else if (_isDocumentApproved(data)) {
+            _navigateToHome();
+          }
+        },
+        onApproved: _navigateToHome,
+        onDeleted: _navigateToGuest,
+      );
+    } catch (e) {
+      debugPrint('[VerificationPendingScreen] Listener init error: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 

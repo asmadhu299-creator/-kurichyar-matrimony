@@ -35,8 +35,10 @@ class PendingStatusWatcher {
     void handleDocMap(Map<String, dynamic> data) {
       onData(data);
       if (ProfileEmailLookupHelper.isDeletedMap(data)) {
+        dispose();
         onDeleted();
       } else if (ProfileEmailLookupHelper.isApprovedMap(data)) {
+        dispose();
         onApproved();
       }
     }
@@ -90,7 +92,8 @@ class PendingStatusWatcher {
   }) async {
     if (Firebase.apps.isEmpty) return false;
     try {
-      final result = await RegistrationRouteHelper.checkUserRegistrationDetails();
+      final result = await RegistrationRouteHelper.checkUserRegistrationDetails()
+          .timeout(const Duration(seconds: 4));
       if (result.data != null) onData(result.data!);
       if (result.isApproved) {
         onApproved();

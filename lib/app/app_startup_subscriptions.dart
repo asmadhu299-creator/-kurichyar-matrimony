@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import '../core/security/window_security_service.dart';
 import '../core/services/app_service.dart';
 import '../core/services/community_service.dart';
+import '../core/services/fcm_handler_service.dart';
 import '../core/services/in_app_update_service.dart';
 import '../core/services/notification_manager.dart';
 import '../core/services/status_service.dart';
+import '../core/services/registration_route_helper.dart';
 import '../features/clan_feed/tharavadu_list.dart';
 
 StreamSubscription<User?>? startKurichiyarRuntimeSubscriptions(
@@ -19,6 +21,9 @@ StreamSubscription<User?>? startKurichiyarRuntimeSubscriptions(
       (user) {
         if (user != null && !user.isAnonymous) {
           NotificationManager.instance.registerFCMToken(user.uid);
+          FcmHandlerService.instance.syncTokenForCurrentUser(user.uid);
+        } else if (user == null) {
+          RegistrationRouteHelper.clearStaleSession();
         }
       },
       onError: (e) => debugPrint('[KurichiyarMatrimonyApp] Auth error: $e'),

@@ -1,6 +1,7 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/widgets.dart';
+import '../core/services/fcm_handler_service.dart';
 import '../core/services/notification_manager.dart';
 import '../firebase_options.dart';
 import 'notification_channels.dart';
@@ -21,17 +22,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
 Future<void> setupFCM() async {
   try {
-    final messaging = FirebaseMessaging.instance;
-    final settings = await messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
-    if (settings.authorizationStatus == AuthorizationStatus.authorized) {
-      await messaging.subscribeToTopic('all_users');
-      debugPrint('Subscribed to all_users topic successfully!');
-    }
+    await FcmHandlerService.instance.initialize();
   } catch (e) {
-    debugPrint('setupFCM error: $e');
+    debugPrint('[fcm_background_handler] setupFCM error: $e');
   }
 }

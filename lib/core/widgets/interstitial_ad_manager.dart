@@ -68,35 +68,84 @@ class InterstitialAdManager {
       return;
     }
     final isPremiumUser = AdStatusService.instance.isPremiumUser;
-    // Check dynamic frequency controller
     if (isPremiumUser || !AdFrequencyController().shouldShowAd) {
       onComplete();
       return;
     }
 
-    if (!_isAdLoaded || _interstitialAd == null) {
-      onComplete();
+    if (_isAdLoaded && _interstitialAd != null) {
+      bool callbackFired = false;
+      void finish() {
+        if (!callbackFired) {
+          callbackFired = true;
+          AdFrequencyController().recordAdShown();
+          _interstitialAd?.dispose();
+          _interstitialAd = null;
+          _isAdLoaded = false;
+          onComplete();
+          loadAd();
+        }
+      }
+
+      _interstitialAd?.fullScreenContentCallback = FullScreenContentCallback(
+        onAdDismissedFullScreenContent: (ad) => finish(),
+        onAdFailedToShowFullScreenContent: (ad, error) => finish(),
+      );
+
+      try {
+        _interstitialAd?.show();
+      } catch (e) {
+        debugPrint('[InterstitialAdManager] Show error: $e');
+        finish();
+      }
       return;
     }
 
-    _interstitialAd?.fullScreenContentCallback = FullScreenContentCallback(
-      onAdDismissedFullScreenContent: (ad) {
-        AdFrequencyController().recordAdShown();
-        ad.dispose();
-        _interstitialAd = null;
-        _isAdLoaded = false;
+    // Ad not loaded yet — attempt on-demand load with 3-second timeout
+    bool loadFinished = false;
+    void finishOnDemand() {
+      if (!loadFinished) {
+        loadFinished = true;
         onComplete();
-        loadAd(); // Preload next
-      },
-      onAdFailedToShowFullScreenContent: (ad, error) {
-        ad.dispose();
-        _interstitialAd = null;
-        _isAdLoaded = false;
-        onComplete();
-        loadAd(); // Preload next
-      },
+      }
+    }
+
+    InterstitialAd.load(
+      adUnitId: _adUnitId,
+      request: const AdRequest(),
+      adLoadCallback: InterstitialAdLoadCallback(
+        onAdLoaded: (ad) {
+          if (loadFinished) {
+            ad.dispose();
+            return;
+          }
+          ad.fullScreenContentCallback = FullScreenContentCallback(
+            onAdDismissedFullScreenContent: (a) {
+              a.dispose();
+              finishOnDemand();
+              loadAd();
+            },
+            onAdFailedToShowFullScreenContent: (a, err) {
+              a.dispose();
+              finishOnDemand();
+              loadAd();
+            },
+          );
+          try {
+            ad.show();
+          } catch (_) {
+            finishOnDemand();
+          }
+        },
+        onAdFailedToLoad: (err) {
+          debugPrint('[InterstitialAdManager] On-demand load error: $err');
+          finishOnDemand();
+        },
+      ),
     );
 
-    _interstitialAd?.show();
+    Future.delayed(const Duration(seconds: 3), () {
+      finishOnDemand();
+    });
   }
 }

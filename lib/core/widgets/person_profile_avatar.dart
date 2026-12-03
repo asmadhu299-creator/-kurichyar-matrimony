@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/enums.dart';
+import '../utils/failed_image_cache_helper.dart';
 import '../utils/photo_helper.dart';
 
 /// 👤 പ്രൊഫൈൽ കാർഡിലെ ഫോട്ടോ വിഡ്ജറ്റ് (Profile Card Photo Avatar)
@@ -40,6 +41,8 @@ class PersonProfileAvatar extends StatelessWidget {
           backgroundColor: Colors.grey.shade200,
           backgroundImage: imgProvider,
           onBackgroundImageError: (exception, stackTrace) {
+            final rawUrl = _getPhotoUrl(person);
+            if (rawUrl != null) FailedImageCacheHelper.markUrlFailed(rawUrl);
             debugPrint('[PersonProfileAvatar] Notice loading avatar image: $exception');
           },
           child: imgProvider == null

@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../../core/utils/mock_data.dart';
 import '../../../core/widgets/unified_like_button.dart';
 import '../../../core/widgets/unified_comment_bar.dart';
+import '../../../core/services/local_cache_service.dart';
 import '../../../core/services/post_interaction_service.dart';
 import '../../../core/services/tharavadu_feed_service.dart';
 import '../audio_player_widget.dart';
@@ -90,6 +91,8 @@ class _GlobalFeedPostsListState extends State<GlobalFeedPostsList> {
 
       final filteredPosts = allFetched.where((p) {
         final pAuthorId = (p['author_id'] ?? p['user_id'] ?? '').toString();
+        if (pAuthorId.isNotEmpty && LocalCacheService.instance.isProfileDeleted(pAuthorId)) return false;
+        if (p['is_deleted'] == true || p['status'] == 'deleted') return false;
         final isAuthor = pAuthorId.isNotEmpty && pAuthorId == myUserId;
 
         // 1. Enforce 7-Day TTL (Auto-deletion mechanism)

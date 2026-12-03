@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/services/profile_email_lookup_helper.dart';
 import '../../../core/services/registration_route_helper.dart';
 
@@ -16,10 +17,22 @@ class DashboardApprovalWatcher {
     if (Firebase.apps.isEmpty) return;
 
     // 1. Initial immediate check
+    final prefs = await SharedPreferences.getInstance();
+    final isApprovedLocally = (prefs.getString('approval_status')?.toLowerCase() == 'approved') ||
+        (prefs.getBool('is_approved') == true) ||
+        (prefs.getBool('isApproved') == true);
+
     final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails();
     if (!context.mounted) return;
 
-    if (!regResult.isAdmin && !regResult.isApproved) {
+    if (isApprovedLocally || regResult.isApproved) {
+      await prefs.setString('approval_status', 'approved');
+      await prefs.setBool('is_approved', true);
+      await prefs.setBool('isApproved', true);
+      return;
+    }
+
+    if (!regResult.isAdmin) {
       if (regResult.isRegistered || regResult.isPending) {
         Navigator.of(context).pushReplacementNamed('/verification_pending');
       } else {
@@ -52,7 +65,13 @@ class DashboardApprovalWatcher {
       if (isDeleted) {
         RegistrationRouteHelper.clearStaleSession();
         Navigator.of(context).pushReplacementNamed('/guest');
-      } else if (!isApproved && !isAdmin) {
+      } else if (isApproved) {
+        SharedPreferences.getInstance().then((p) {
+          p.setString('approval_status', 'approved');
+          p.setBool('is_approved', true);
+          p.setBool('isApproved', true);
+        });
+      } else if (!isApproved && !isAdmin && !isApprovedLocally) {
         debugPrint('[DashboardApprovalWatcher] Unapproved state detected in real-time. Booting from Main Screen...');
         Navigator.of(context).pushReplacementNamed('/verification_pending');
       }
@@ -64,10 +83,7 @@ class DashboardApprovalWatcher {
         _subscriptions.add(
           db.collection(col).doc(activeUid).snapshots().listen(
             (snap) {
-              if (!snap.exists) {
-                RegistrationRouteHelper.clearStaleSession();
-                if (context.mounted) Navigator.of(context).pushReplacementNamed('/guest');
-              } else if (snap.data() != null) {
+              if (snap.exists && snap.data() != null) {
                 evaluateDocData(snap.data());
               }
             },

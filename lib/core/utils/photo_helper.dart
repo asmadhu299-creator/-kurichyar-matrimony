@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/enums.dart';
 import '../models/user_profile.dart';
+import 'failed_image_cache_helper.dart';
 
 /// Strips enclosing quotes (single, double, or escaped) from a string.
 String _cleanQuotes(String s) {
@@ -43,7 +44,7 @@ String getOrCreatePhotoUrl(
 /// Handles query string isolation, prevents double-encoding, ensures alt=media, and upgrades http to https.
 String resolveGsUrl(String url) {
   String trimmed = _cleanQuotes(url);
-  if (trimmed.isEmpty) return '';
+  if (trimmed.isEmpty || FailedImageCacheHelper.isUrlFailed(trimmed)) return '';
   if (trimmed.startsWith('//')) return 'https:$trimmed';
 
   // Upgrade non-local http to https to prevent browser mixed-content and Android cleartext rejections
@@ -755,7 +756,7 @@ ImageProvider? getSafeImageProvider(
   }
 
   final url = getSafePhotoUrl(input, rawProfileData: rawProfileData);
-  if (url.isEmpty) return fallback;
+  if (url.isEmpty || FailedImageCacheHelper.isUrlFailed(url)) return fallback;
   if (url.startsWith('assets/')) return AssetImage(url);
   try {
     if (!kIsWeb &&
@@ -764,6 +765,7 @@ ImageProvider? getSafeImageProvider(
       return CachedNetworkImageProvider(
         url,
         errorListener: (e) {
+          FailedImageCacheHelper.markUrlFailed(url);
           debugPrint('[PhotoHelper] Offline/cached image load notice: $e');
         },
       );

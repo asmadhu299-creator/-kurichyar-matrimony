@@ -43,6 +43,7 @@ class _PublicHubCashfreePaywallSheetState extends State<PublicHubCashfreePaywall
     setState(() => _isProcessing = true);
     HapticHelper.mediumImpact();
     await PaywallPaymentHelper.processPayment(
+      context: context,
       name: name,
       phone: phone,
       onSuccess: () {

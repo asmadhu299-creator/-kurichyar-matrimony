@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../registration/public_hub_cashfree_paywall_sheet.dart';
+import '../../core/services/profile_approval_filter_helper.dart';
 import '../../core/services/registration_route_helper.dart';
 import '../../core/services/feature_toggle_service.dart';
 import '../family_tree/family_registration_screen.dart';
@@ -106,47 +107,7 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
   }
 
   bool _isApprovedProfile(Map<String, dynamic> p) {
-    final String role = (p['role'] ?? '').toString().toLowerCase();
-    if (role == 'admin' || role == 'super_admin' || p['is_admin'] == true) {
-      return false;
-    }
-    final bool isApproved = p['is_approved'] == true ||
-        p['is_approved']?.toString().toLowerCase() == 'true' ||
-        p['isApproved'] == true ||
-        p['isApproved']?.toString().toLowerCase() == 'true' ||
-        (p['registration_status'] ?? '').toString().toLowerCase() == 'approved' ||
-        (p['registration_status'] ?? '').toString().toLowerCase() == 'active' ||
-        (p['registration_status'] ?? '').toString().toLowerCase() == 'live' ||
-        (p['account_status'] ?? '').toString().toLowerCase() == 'approved' ||
-        (p['account_status'] ?? '').toString().toLowerCase() == 'active' ||
-        (p['account_status'] ?? '').toString().toLowerCase() == 'live' ||
-        (p['verification_status'] ?? '').toString().toLowerCase() == 'approved' ||
-        (p['verification_status'] ?? '').toString().toLowerCase() == 'verified' ||
-        (p['approval_status'] ?? '').toString().toLowerCase() == 'approved' ||
-        (p['approval_status'] ?? '').toString().toLowerCase() == 'verified' ||
-        (p['status'] ?? '').toString().toLowerCase() == 'approved' ||
-        (p['status'] ?? '').toString().toLowerCase() == 'active' ||
-        (p['status'] ?? '').toString().toLowerCase() == 'live';
-    final bool isDeleted =
-        p['is_deleted'] == true ||
-        p['is_deleted']?.toString().toLowerCase() == 'true' ||
-        (p['status'] ?? '').toString().toUpperCase() == 'DELETED' ||
-        (p['account_status'] ?? '').toString().toUpperCase() == 'DELETED' ||
-        LocalCacheService.instance.isProfileDeleted(p['id']?.toString() ?? '');
-    final bool isBlocked =
-        p['is_blocked'] == true || p['is_blocked']?.toString().toLowerCase() == 'true';
-    final bool isBanned =
-        p['is_banned'] == true || p['is_banned']?.toString().toLowerCase() == 'true';
-    final bool isHidden = p['is_profile_hidden'] == true || p['is_hidden'] == true;
-    if (!isApproved || isDeleted || isBlocked || isBanned || isHidden) return false;
-
-    // Mandatory Profile Check (Tharavadu, Name, Age)
-    final String pName = (p['name'] ?? p['full_name'] ?? p['fullName'] ?? '').toString().trim();
-    if (pName.isEmpty || pName == 'Unknown' || pName == 'Unknown User' || pName == '—' || pName == '-') {
-      return false;
-    }
-    final int pAge = p['age'] is int ? p['age'] as int : int.tryParse(p['age']?.toString() ?? '') ?? 0;
-    if (pAge < 18) return false;
+    if (!ProfileApprovalFilterHelper.isApprovedPublicProfile(p)) return false;
 
     final String mTharavadu = (p['mother_tharavadu'] ?? p['motherTharavadu'] ?? p['mothers_tarawad'] ?? p['mother_clan'] ?? p['taravad'] ?? p['tharavadu'] ?? '').toString().trim();
     final int mClanId = p['mother_clan_id'] is int ? p['mother_clan_id'] as int : int.tryParse(p['mother_clan_id']?.toString() ?? '') ?? 0;
@@ -527,7 +488,7 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
                           backgroundColor: Colors.grey.shade200,
                           backgroundImage: photoBytes != null
                               ? MemoryImage(photoBytes)
-                              : (photoStr.isNotEmpty ? NetworkImage(photoStr) : null),
+                              : (photoStr.isNotEmpty ? getSafeImageProvider(photoStr) : null),
                           child: (photoBytes == null && photoStr.isEmpty)
                               ? const Icon(Icons.person, size: 30, color: Colors.grey)
                               : null,

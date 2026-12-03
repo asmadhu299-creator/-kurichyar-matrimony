@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'email_registration_lookup.dart';
 import 'feature_toggle_service.dart';
+import 'local_cache_service.dart';
 import 'profile_email_lookup_helper.dart';
 import '../config/admin_config.dart';
 import '../utils/mock_data.dart';
@@ -64,19 +65,10 @@ class RegistrationRouteHelper {
   static Future<void> clearStaleSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('approval_status');
-      await prefs.remove('is_approved');
-      await prefs.remove('isApproved');
-      await prefs.remove('registration_submitted');
-      await prefs.remove('pending_user_id');
-      await prefs.remove('auth_user_id');
-      await prefs.remove('auth_user_email');
-      await prefs.remove('pending_user_email');
-      await prefs.remove('pending_user_phone');
-      await prefs.remove('registered_category');
-      await prefs.remove('ft_is_registered');
-      await prefs.remove('ft_member_uid');
-      await prefs.remove('ft_member_data');
+      await prefs.clear();
+    } catch (_) {}
+    try {
+      await LocalCacheService.instance.clearEntireLocalStorage();
     } catch (_) {}
     try {
       MockData().logout();
@@ -150,6 +142,30 @@ class RegistrationRouteHelper {
           isRegistered: false,
           category: RegisteredCategory.none,
           status: 'unregistered',
+        );
+      }
+
+      // Fast path for approved users: avoid network delays or re-verification loops
+      final bool isApprovedLocally =
+          (prefs.getString('approval_status')?.toLowerCase() == 'approved') ||
+          (prefs.getBool('is_approved') == true) ||
+          (prefs.getBool('isApproved') == true);
+
+      if (isApprovedLocally) {
+        final cachedCategoryStr = prefs.getString('registered_category');
+        RegisteredCategory fallbackCategory = RegisteredCategory.matrimonial;
+        if (cachedCategoryStr == 'familyTree' || (prefs.getBool('ft_is_registered') ?? false)) {
+          fallbackCategory = RegisteredCategory.familyTree;
+        } else if (cachedCategoryStr == 'agent') {
+          fallbackCategory = RegisteredCategory.agent;
+        } else if (cachedCategoryStr == 'admin') {
+          fallbackCategory = RegisteredCategory.admin;
+        }
+        return UserRegistrationResult(
+          isRegistered: true,
+          category: fallbackCategory,
+          status: 'approved',
+          effectiveUid: uid,
         );
       }
 

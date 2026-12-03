@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../models/person_model.dart';
 import '../../../../core/utils/mock_data.dart';
 import '../../../../core/models/models.dart';
+import '../../../../core/services/local_cache_service.dart';
 import '../../../../core/utils/photo_helper.dart';
 import '../../../../core/widgets/watermarked_image.dart';
 import '../../../../core/widgets/fullscreen_image_viewer.dart';
@@ -327,6 +328,9 @@ class _GuestStatusPageState extends State<GuestStatusPage> {
               for (final doc in docs) {
                 try {
                   final data = doc.data() as Map<String, dynamic>;
+                  final creatorId = (data['user_id'] ?? data['author_id'] ?? '').toString();
+                  if (creatorId.isNotEmpty && LocalCacheService.instance.isProfileDeleted(creatorId)) continue;
+                  if (data['is_deleted'] == true || data['status'] == 'deleted') continue;
 
                   // 7-day TTL check
                   final expStr = data['expires_at']?.toString();

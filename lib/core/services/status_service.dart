@@ -8,6 +8,7 @@ import '../utils/mock_data.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:io';
 import 'local_cache_service.dart';
+import 'profile_approval_filter_helper.dart';
 import 'image_compression_service.dart';
 
 class StatusService extends ChangeNotifier {
@@ -325,10 +326,15 @@ class StatusService extends ChangeNotifier {
         _logDiagnostic('[DIAGNOSTIC] Author profile enrichment batch error: $e');
       }
 
-      // Anti-stale filtering against persistent deleted blacklist
+      // Anti-stale filtering against persistent deleted blacklist and unapproved authors
       final deletedIds = LocalCacheService.instance.getDeletedStatusIds();
-      final activeList =
-          list.where((p) => !deletedIds.contains(p.id)).toList();
+      final activeList = list.where((p) {
+        if (deletedIds.contains(p.id)) return false;
+        if (p.creatorId.isNotEmpty && LocalCacheService.instance.isProfileDeleted(p.creatorId)) {
+          return false;
+        }
+        return true;
+      }).toList();
 
       _activeStatuses = activeList;
       storiesLoadedCount = activeList.length;

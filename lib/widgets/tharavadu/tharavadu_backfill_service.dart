@@ -62,7 +62,7 @@ class TharavaduBackfillService {
           list.add(
             UserProfile(
               id: doc.id,
-              name: r['full_name'] ?? r['name'] ?? 'അംഗം',
+              name: r['full_name'] ?? r['name'] ?? '',
               age: (r['age'] as num?)?.toInt() ?? 24,
               gender: (r['gender'] == 'MALE' || r['gender'] == 'male')
                   ? Gender.male

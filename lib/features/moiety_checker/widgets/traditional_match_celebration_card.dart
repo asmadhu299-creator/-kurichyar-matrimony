@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../../core/services/admin_moiety_prompt_service.dart';
 import '../../../core/services/clan_matching_engine.dart';
+import 'moiety_photo_card.dart';
 
 /// Highly aesthetic traditional Kerala celebration card for Moiety Checker results.
 ///
@@ -252,6 +253,8 @@ class _TraditionalMatchCelebrationCardState
                     ),
                   ),
 
+                  const SizedBox(height: 12),
+                  MoietyPhotoCard(isMatch: isMatch),
                   const SizedBox(height: 16),
 
                   // Oversized Glowing Malayalam Typography

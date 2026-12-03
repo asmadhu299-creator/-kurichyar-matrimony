@@ -1,15 +1,12 @@
-// =============================================================
-// KURICHIYAR MATRIMONY - 300 LOCAL THUG DIALOGUES WITH SMART GATE
-// =============================================================
-
-import 'dart:math' as math;
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
+/// Real-time Malayalam thug dialogues and compatibility prompts with safe default fallbacks.
 class ThugDialogues {
-  // 1. FALLBACK DIALOGUES (In case local cache is empty and network fails)
   static const List<String> fallbackYes = [
     'ആചാരവും നെറിയും ഒത്തുചേർന്നു, ഇനി അമ്പും വില്ലുമെടുത്ത് കല്യാണത്തിന് റെഡിയായിക്കോ!',
     'തറവാട്ടു പൊരുത്തം 100% പക്കാ! സമുദായത്തിന്റെ അന്തസ്സ് ഉയർത്തിപ്പിടിക്കുന്ന മാച്ച്.',
@@ -22,99 +19,71 @@ class ThugDialogues {
     'ഇതൊരു ചേർച്ചയല്ല. വേറൊരു പൊരുത്തം അന്വേഷിക്കുക.',
   ];
 
-  // 2. ASYNC FETCH & PERSISTENT CACHE (Runs quietly in background)
-  static Future<void> syncDialoguesFromCloud() async {
+  static StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _streamSubscription;
+
+  /// Listens to real-time `snapshots()` from Firestore `thug_dialogues` collection.
+  static void syncDialoguesFromCloud() {
+    _streamSubscription?.cancel();
     try {
-      final prefs = await SharedPreferences.getInstance();
-
-      // We only fetch if it's been more than 7 days, or if cache is totally empty
-      final lastSyncStr = prefs.getString('thug_dialogue_last_sync');
-      bool needsSync = true;
-      if (lastSyncStr != null) {
-        final lastSync = DateTime.parse(lastSyncStr);
-        if (DateTime.now().difference(lastSync).inDays < 7) {
-          needsSync = false;
-        }
-      }
-
-      final hasYes = prefs.getString('thug_dialogues_yes_cache') != null;
-      if (!needsSync && hasYes) return;
-
-      debugPrint('Fetching dialogues from Firestore in background...');
-      final snap = await FirebaseFirestore.instance
+      _streamSubscription = FirebaseFirestore.instance
           .collection('thug_dialogues')
-          .get();
+          .snapshots()
+          .listen((snap) async {
+        if (snap.docs.isEmpty) return;
+        final List<String> yesList = [];
+        final List<String> noList = [];
 
-      if (snap.docs.isNotEmpty) {
-        List<String> yesList = [];
-        List<String> noList = [];
-
-        for (var doc in snap.docs) {
+        for (final doc in snap.docs) {
           final row = doc.data();
-          if (row['category'] == 'MATCH') {
-            yesList.add(row['dialogue_text'].toString());
-          } else if (row['category'] == 'NO_MATCH') {
-            noList.add(row['dialogue_text'].toString());
+          final text = (row['dialogue_text'] ?? row['text'] ?? row['prompt'] ?? '').toString().trim();
+          if (text.isEmpty) continue;
+
+          final category = (row['category'] ?? row['type'] ?? 'MATCH').toString().toUpperCase();
+          if (category.contains('NO') || category.contains('MISMATCH') || category.contains('FAIL')) {
+            noList.add(text);
+          } else {
+            yesList.add(text);
           }
         }
 
+        final prefs = await SharedPreferences.getInstance();
         if (yesList.isNotEmpty) {
-          await prefs.setString(
-            'thug_dialogues_yes_cache',
-            jsonEncode(yesList),
-          );
+          await prefs.setString('thug_dialogues_yes_cache', jsonEncode(yesList));
         }
         if (noList.isNotEmpty) {
           await prefs.setString('thug_dialogues_no_cache', jsonEncode(noList));
         }
-        await prefs.setString(
-          'thug_dialogue_last_sync',
-          DateTime.now().toIso8601String(),
-        );
-        debugPrint('Dialogues synced and cached successfully!');
-      }
+        debugPrint('[ThugDialogues] Realtime dialogues synced: ${yesList.length} YES, ${noList.length} NO');
+      }, onError: (e) {
+        debugPrint('[ThugDialogues] Stream error: $e');
+      });
     } catch (e) {
-      debugPrint('Background dialogue sync failed: $e');
+      debugPrint('[ThugDialogues] Init error: $e');
     }
   }
 
-  // 3. 🚨 INSTANT PER-CLICK RANDOMIZATION
-  static Future<String> getDailyDialogue(
-    bool isCompatible,
-    String deviceId,
-  ) async {
-    final prefs = await SharedPreferences.getInstance();
-
-    // Read from local cache, fallback to defaults if empty
+  /// Selects a randomized dialogue text based on compatibility result.
+  static Future<String> getDailyDialogue(bool isCompatible, String deviceId) async {
     List<String> currentPool = isCompatible ? fallbackYes : fallbackNo;
-    final cacheKey = isCompatible
-        ? 'thug_dialogues_yes_cache'
-        : 'thug_dialogues_no_cache';
-    final cachedStr = prefs.getString(cacheKey);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cacheKey = isCompatible ? 'thug_dialogues_yes_cache' : 'thug_dialogues_no_cache';
+      final cachedStr = prefs.getString(cacheKey);
 
-    if (cachedStr != null) {
-      try {
-        currentPool = List<String>.from(jsonDecode(cachedStr));
-      } catch (e) {
-        debugPrint('Error decoding cached dialogues: $e');
+      if (cachedStr != null) {
+        final decoded = List<String>.from(jsonDecode(cachedStr));
+        if (decoded.isNotEmpty) currentPool = decoded;
       }
-    }
+    } catch (_) {}
 
-    // Ultra-randomization: Use Math.random combined with milliseconds and device ID hash
     int deviceHash = 0;
     for (int i = 0; i < deviceId.length; i++) {
       deviceHash = deviceId.codeUnitAt(i) + ((deviceHash << 5) - deviceHash);
     }
-    // dynamic seed based on precise microsecond time + device hash
-    int seed = DateTime.now().microsecondsSinceEpoch + deviceHash.abs();
+    final seed = DateTime.now().microsecondsSinceEpoch + deviceHash.abs();
+    final random = math.Random(seed);
 
-    math.Random random = math.Random(seed);
-
-    // Unpredictable array shuffle algorithm
-    List<String> shuffledPool = List.from(currentPool);
-    shuffledPool.shuffle(random);
-
-    // Return a highly randomized dialogue text per click
-    return shuffledPool.first;
+    final shuffled = List<String>.from(currentPool)..shuffle(random);
+    return shuffled.first;
   }
 }

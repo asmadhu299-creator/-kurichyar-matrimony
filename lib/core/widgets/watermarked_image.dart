@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../utils/failed_image_cache_helper.dart';
 import '../utils/photo_helper.dart';
 
 /// Anti-Screenshot Watermarked Image Widget with lattice overlay.
@@ -73,18 +74,30 @@ class WatermarkedImage extends StatelessWidget {
 
     Widget content;
     if (bytes != null && bytes.isNotEmpty) {
-      content = Image.memory(bytes, fit: fit, alignment: alignment, errorBuilder: (_, __, ___) => placeholder);
-    } else if (url.isEmpty) {
+      content = Image.memory(
+        bytes,
+        fit: fit,
+        alignment: alignment,
+        errorBuilder: (_, __, ___) => placeholder,
+      );
+    } else if (url.isEmpty || FailedImageCacheHelper.isUrlFailed(url)) {
       content = placeholder;
     } else if (url.startsWith('assets/')) {
-      content = Image.asset(url, fit: fit, alignment: alignment, errorBuilder: (_, __, ___) => placeholder);
-    } else if (kIsWeb) {
-      // On Web, render Image.network cleanly without CORS retry loops
-      content = Image.network(
+      content = Image.asset(
         url,
         fit: fit,
         alignment: alignment,
         errorBuilder: (_, __, ___) => placeholder,
+      );
+    } else if (kIsWeb) {
+      content = Image.network(
+        url,
+        fit: fit,
+        alignment: alignment,
+        errorBuilder: (_, __, ___) {
+          FailedImageCacheHelper.markUrlFailed(url);
+          return placeholder;
+        },
       );
     } else {
       content = CachedNetworkImage(
@@ -97,7 +110,10 @@ class WatermarkedImage extends StatelessWidget {
             child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
           ),
         ),
-        errorWidget: (_, __, ___) => placeholder,
+        errorWidget: (_, __, ___) {
+          FailedImageCacheHelper.markUrlFailed(url);
+          return placeholder;
+        },
       );
     }
 

@@ -8,6 +8,7 @@ import '../../core/utils/mock_data.dart';
 import '../../features/clan_feed/tharavadu_list.dart';
 import '../../features/tharavadu_status/ui/screens/story_creation_studio.dart';
 import '../../features/tharavadu_status/ui/widgets/story_viewer_screen.dart';
+import '../services/local_cache_service.dart';
 import '../services/status_service.dart';
 import 'animated_gradient_avatar_ring.dart';
 
@@ -179,7 +180,7 @@ class _TharavaduStoriesWidgetState extends State<TharavaduStoriesWidget> {
       listenable: Listenable.merge([StatusService.instance, MockData()]),
       builder: (context, _) {
         final statusPosts = MockData().statusPosts
-            .where((p) => !p.isExpired)
+            .where((p) => !p.isExpired && !LocalCacheService.instance.isProfileDeleted(p.creatorId))
             .toList();
 
         if (isGuest && !statusPosts.any((p) => p.isPublic)) {

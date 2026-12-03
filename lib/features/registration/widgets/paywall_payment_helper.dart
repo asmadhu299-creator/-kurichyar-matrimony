@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/services/profile_email_lookup_helper.dart';
 import '../../premium_packages/cashfree_service.dart';
@@ -41,6 +42,7 @@ class PaywallPaymentHelper {
       );
 
   static Future<void> processPayment({
+    required BuildContext context,
     required String name,
     required String phone,
     required VoidCallback onSuccess,
@@ -61,6 +63,7 @@ class PaywallPaymentHelper {
     }
 
     await CashfreeService().startPayment(
+      context: context,
       orderId: orderId, orderAmount: 99.0, customerId: userId,
       customerPhone: phone, customerName: name, customerEmail: email,
       planName: '1 Year Ad-Free Guest Pass + Moiety Checker', tierName: 'GuestPass99', durationMonths: 12,
@@ -83,6 +86,7 @@ class PaywallPaymentHelper {
           if (email.isNotEmpty) {
             await FirebaseFirestore.instance.collection('users').doc(email).set(passData, SetOptions(merge: true));
             await FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(email).set(passData, SetOptions(merge: true));
+            await FirebaseFirestore.instance.collection('approved_emails').doc(email).set(passData, SetOptions(merge: true));
           }
 
           final prefs = await SharedPreferences.getInstance();

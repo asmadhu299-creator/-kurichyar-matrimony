@@ -42,42 +42,49 @@ class _AuthWrapperState extends State<AuthWrapper> {
   bool _appLockUnlocked = false;
 
   Future<Map<String, dynamic>> _fetchAuthData(User? user) async {
-    final results = await Future.wait<dynamic>([
-      // Maintenance check [0]
-      () async {
-        try {
-          return await FirebaseFirestore.instance
-              .collection('app_config')
-              .doc('maintenance_mode')
-              .get();
-        } catch (_) {
-          return null;
-        }
-      }(),
-      // Terms check [1]
-      SharedPreferences.getInstance(),
-      // Announcement check [2]
-      () async {
-        try {
-          return await FirebaseFirestore.instance
-              .collection('announcements')
-              .where('target_type', isEqualTo: 'all')
-              .orderBy('created_at', descending: true)
-              .limit(1)
-              .get();
-        } catch (_) {
-          return null;
-        }
-      }(),
-      // Security check [3]
-      SecurityService.verifyAppIntegrity(context),
-      // Ad status check [4]
-      MockData().syncAdStatus(),
-      // App Lock check [5]
-      BiometricAuthService.instance.isAppLockEnabled(),
-      // User Registration & Category check [6]
-      RegistrationRouteHelper.checkUserRegistrationDetails(user ?? FirebaseAuth.instance.currentUser),
-    ]);
+    try {
+      final results = await Future.wait<dynamic>([
+        // Maintenance check [0]
+        () async {
+          try {
+            return await FirebaseFirestore.instance
+                .collection('app_config')
+                .doc('maintenance_mode')
+                .get()
+                .timeout(const Duration(seconds: 4));
+          } catch (_) {
+            return null;
+          }
+        }(),
+        // Terms check [1]
+        SharedPreferences.getInstance().timeout(const Duration(seconds: 4)),
+        // Announcement check [2]
+        () async {
+          try {
+            return await FirebaseFirestore.instance
+                .collection('announcements')
+                .where('target_type', isEqualTo: 'all')
+                .orderBy('created_at', descending: true)
+                .limit(1)
+                .get()
+                .timeout(const Duration(seconds: 4));
+          } catch (_) {
+            return null;
+          }
+        }(),
+        // Security check [3]
+        SecurityService.verifyAppIntegrity(context)
+            .timeout(const Duration(seconds: 4), onTimeout: () => false),
+        // Ad status check [4]
+        MockData().syncAdStatus().timeout(const Duration(seconds: 4), onTimeout: () {}),
+        // App Lock check [5]
+        BiometricAuthService.instance.isAppLockEnabled()
+            .timeout(const Duration(seconds: 4), onTimeout: () => false),
+        // User Registration & Category check [6]
+        RegistrationRouteHelper.checkUserRegistrationDetails(user ?? FirebaseAuth.instance.currentUser)
+            .timeout(const Duration(seconds: 6), onTimeout: () => const UserRegistrationResult(
+                  isRegistered: false, category: RegisteredCategory.none, status: 'unregistered')),
+      ]).timeout(const Duration(seconds: 8));
 
     final configDoc = results[0] as DocumentSnapshot<Map<String, dynamic>>?;
     final prefs = results[1] as SharedPreferences;
@@ -139,6 +146,24 @@ class _AuthWrapperState extends State<AuthWrapper> {
 
       if (firestoreUserData != null) {
         profile = {...firestoreUserData, ...?profile};
+      }
+
+      if ((profile == null || !ProfileEmailLookupHelper.isApprovedMap(profile!)) && activeUser?.email != null && activeUser!.email!.isNotEmpty) {
+        final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(activeUser.email);
+        for (final col in const ['kurichiyar_profiles', 'users']) {
+          try {
+            final snap = await FirebaseFirestore.instance
+                .collection(col)
+                .where('email', isEqualTo: cleanEmail)
+                .limit(1)
+                .get(const GetOptions(source: Source.serverAndCache))
+                .timeout(const Duration(milliseconds: 1500));
+            if (snap.docs.isNotEmpty) {
+              profile = {...?profile, ...snap.docs.first.data()};
+              if (ProfileEmailLookupHelper.isApprovedMap(profile!)) break;
+            }
+          } catch (_) {}
+        }
       }
 
       final String? profilePhone = profile?['phone'] ??
@@ -207,6 +232,10 @@ class _AuthWrapperState extends State<AuthWrapper> {
       'effectiveUid': effectiveUid,
       'isApprovedLocally': isApprovedLocally,
     };
+    } catch (e) {
+      debugPrint('[AuthWrapper] _fetchAuthData timeout / error: $e');
+      rethrow;
+    }
   }
 
   void _routeOnce(String routeName, {Object? arguments, Widget? page}) {
@@ -265,18 +294,48 @@ class _AuthWrapperState extends State<AuthWrapper> {
               );
             }
 
-            if (dataSnapshot.hasError) {
-              if (dataSnapshot.error is TimeoutException) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Connection timeout. Please check your network.'), backgroundColor: Colors.red),
-                  );
-                });
-                _routeOnce('/guest');
-              } else {
-                _handleUnauthenticated();
-              }
-              return const Scaffold(body: Center(child: CircularProgressIndicator(color: Colors.red)));
+            if (dataSnapshot.hasError || dataSnapshot.data == null) {
+              return Scaffold(
+                body: SafeArea(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24.0),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.wifi_off_rounded, size: 64, color: Colors.orangeAccent),
+                          const SizedBox(height: 16),
+                          const Text(
+                            'കണക്ഷൻ സാവധാനമാണ് അല്ലെങ്കിൽ നെറ്റ്‌വർക്ക് ലഭ്യമല്ല.',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'ദയവായി നെറ്റ്‌വർക്ക് പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.',
+                            style: TextStyle(color: Colors.grey),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 24),
+                          ElevatedButton.icon(
+                            onPressed: () {
+                              setState(() {
+                                _authDataFuture = null;
+                              });
+                            },
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('വീണ്ടും ശ്രമിക്കുക (Retry)'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF000080),
+                              foregroundColor: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
             }
 
             final data = dataSnapshot.data!;
@@ -388,10 +447,26 @@ class _AuthWrapperState extends State<AuthWrapper> {
               return const GuestScreen();
             }
 
+            final bool isApprovedLocally = data['isApprovedLocally'] as bool? ?? false;
             final bool hasServerProfile = profile != null || (regResult?.isRegistered == true);
-            final bool userIsApproved = hasServerProfile &&
-                !isPendingStatus &&
-                (regResult?.isApproved == true || isApprovedInProfile);
+            final bool userIsApproved = isApprovedLocally ||
+                (hasServerProfile && (regResult?.isApproved == true || isApprovedInProfile));
+
+            if (userIsApproved) {
+              SharedPreferences.getInstance().then((prefs) {
+                prefs.setString('approval_status', 'approved');
+                prefs.setBool('is_approved', true);
+                prefs.setBool('isApproved', true);
+              });
+              if (profile != null) {
+                try {
+                  final userProfile = UserProfile.fromMap(profile);
+                  MockData().registerUser(userProfile);
+                } catch (_) {}
+              }
+              if (widget.child != null) return widget.child!;
+              return const DashboardShell();
+            }
 
             // 6. Explicit Verification Status Routing
             if (verificationStatus == 'rejected' || rawApproval == 'REJECTED') {
