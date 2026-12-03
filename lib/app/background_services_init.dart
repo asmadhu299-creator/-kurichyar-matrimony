@@ -16,6 +16,7 @@ import '../core/services/kinship_service.dart';
 import '../core/services/local_cache_service.dart';
 import '../core/services/notification_manager.dart';
 import '../core/services/realtime_approved_profiles_service.dart';
+import '../core/services/realtime_moiety_prompt_stream.dart';
 import '../core/utils/mock_data.dart';
 import '../core/utils/thug_dialogues.dart';
 import '../features/clan_feed/tharavadu_list.dart';
@@ -84,6 +85,7 @@ Future<void> _initializeBackgroundServices() async {
     ApprovalAudioNotificationService.instance.init();
     CommunityService.instance.subscribeToUpdates();
     RealtimeApprovedProfilesService.instance.startStreaming();
+    RealtimeMoietyPromptStream.instance.initStream();
   } catch (_) {}
   attachFcmAuthListener();
 }

@@ -15,6 +15,7 @@ import '../services/global_features_service.dart';
 import '../services/kinship_service.dart';
 import '../services/local_cache_service.dart';
 import '../services/notification_manager.dart';
+import '../services/realtime_moiety_prompt_stream.dart';
 import '../utils/mock_data.dart';
 import '../utils/thug_dialogues.dart';
 
@@ -41,6 +42,7 @@ class AppBackgroundServices {
       KinshipService.instance.syncTharavadsFromFirestore();
       ThugDialogues.syncDialoguesFromCloud();
       ApprovalAudioNotificationService.instance.init();
+      RealtimeMoietyPromptStream.instance.initStream();
     } catch (_) {}
     _attachFcmTokenListener();
   }
