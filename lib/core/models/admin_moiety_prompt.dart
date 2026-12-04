@@ -75,6 +75,28 @@ class AdminMoietyPrompt {
       isMatch = !isNoMatch;
     }
 
+    // Safety guard ensuring positive vs negative text phrases never invert
+    final lowerText = text.toLowerCase();
+    if (forcedMatch == null && !data.containsKey('is_match')) {
+      if (lowerText.contains('ക്ഷമിക്കണം') ||
+          lowerText.contains('നോ മാച്ച്') ||
+          lowerText.contains('നിഷിദ്ധം') ||
+          lowerText.contains('പൊരുത്തക്കേട്') ||
+          lowerText.contains('അനുവദനീയമല്ല') ||
+          lowerText.contains('ശരിയാകില്ല') ||
+          lowerText.contains('വിലക്കു') ||
+          lowerText.contains('പൊരുത്തമില്ല')) {
+        isMatch = false;
+      } else if (lowerText.contains('സന്തോഷവാർത്ത') ||
+          lowerText.contains('യെസ് മാച്ച്') ||
+          lowerText.contains('ധൈര്യമായി') ||
+          lowerText.contains('പൊരുത്തമുണ്ട്') ||
+          lowerText.contains('അനുമതിയുണ്ട്') ||
+          lowerText.contains('ഗ്രീൻ സിഗ്നൽ')) {
+        isMatch = true;
+      }
+    }
+
     final activeVal = data['is_active'] ?? data['isActive'] ?? data['active'] ?? data['enabled'];
     final isActive = activeVal == null || activeVal == true || activeVal.toString().toLowerCase() == 'true';
 

@@ -23,8 +23,8 @@ class AgentProfileStatsCard extends StatelessWidget {
     if (Firebase.apps.isEmpty) return Future.error('offline');
     final db = FirebaseFirestore.instance;
     return isAdmin
-        ? db.collection('kurichiyar_profiles').get()
-        : db.collection('agent_clients').where('agent_id', isEqualTo: agent.id).get();
+        ? db.collection('kurichiyar_profiles').limit(300).get(const GetOptions(source: Source.serverAndCache))
+        : db.collection('agent_clients').where('agent_id', isEqualTo: agent.id).limit(200).get(const GetOptions(source: Source.serverAndCache));
   }
 
   @override

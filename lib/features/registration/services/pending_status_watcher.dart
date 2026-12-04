@@ -12,6 +12,7 @@ import '../../../core/services/registration_route_helper.dart';
 class PendingStatusWatcher {
   final List<StreamSubscription> _subs = [];
   Timer? _pollTimer;
+  bool _isDisposed = false;
 
   Future<void> start({
     required String? uid,
@@ -20,6 +21,7 @@ class PendingStatusWatcher {
     required VoidCallback onDeleted,
   }) async {
     dispose();
+    _isDisposed = false;
     if (Firebase.apps.isEmpty) return;
     final db = FirebaseFirestore.instance;
     final prefs = await SharedPreferences.getInstance();
@@ -33,6 +35,7 @@ class PendingStatusWatcher {
     final email = ProfileEmailLookupHelper.normalizeEmail(rawEmail);
 
     void handleDocMap(Map<String, dynamic> data) {
+      if (_isDisposed) return;
       onData(data);
       if (ProfileEmailLookupHelper.isDeletedMap(data)) {
         dispose();
@@ -90,10 +93,11 @@ class PendingStatusWatcher {
     required VoidCallback onApproved,
     required VoidCallback onDeleted,
   }) async {
-    if (Firebase.apps.isEmpty) return false;
+    if (_isDisposed || Firebase.apps.isEmpty) return false;
     try {
       final result = await RegistrationRouteHelper.checkUserRegistrationDetails()
           .timeout(const Duration(seconds: 4));
+      if (_isDisposed) return false;
       if (result.data != null) onData(result.data!);
       if (result.isApproved) {
         onApproved();
@@ -110,6 +114,7 @@ class PendingStatusWatcher {
   }
 
   void dispose() {
+    _isDisposed = true;
     for (final sub in _subs) { sub.cancel(); }
     _subs.clear();
     _pollTimer?.cancel();

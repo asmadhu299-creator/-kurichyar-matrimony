@@ -292,14 +292,21 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
   Future<void> _handleCheck() async {
     if (_isChecking) return;
     if (_groomClan == null || _brideClan == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ദയവായി വരന്റെയും വധുവിന്റെയും തറവാടുകൾ തിരഞ്ഞെടുക്കുക')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('ദയവായി വരന്റെയും വധുവിന്റെയും തറവാടുകൾ തിരഞ്ഞെടുക്കുക')),
+        );
+      }
       return;
     }
     setState(() => _isChecking = true);
     try {
-      await widget.onCheckCompatibility(_groomClan!, _brideClan!, _speakerOn);
+      await widget.onCheckCompatibility(_groomClan!, _brideClan!, _speakerOn).timeout(
+        const Duration(seconds: 5),
+        onTimeout: () {
+          debugPrint('[CheckerFormWidget] Check compatibility timeout.');
+        },
+      );
     } catch (e) {
       debugPrint('[CheckerFormWidget] Check error: $e');
       if (mounted) {
@@ -308,8 +315,9 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
         );
       }
     } finally {
+      _isChecking = false;
       if (mounted) {
-        setState(() => _isChecking = false);
+        setState(() {});
       }
     }
   }

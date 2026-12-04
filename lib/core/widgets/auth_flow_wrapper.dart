@@ -38,10 +38,21 @@ class AuthFlowWrapper extends StatelessWidget {
         return FutureBuilder<UserRegistrationResult>(
           future: RegistrationRouteHelper.checkUserRegistrationDetails(
             firebaseUser,
+          ).timeout(
+            const Duration(seconds: 4),
+            onTimeout: () => const UserRegistrationResult(
+              isRegistered: true,
+              category: RegisteredCategory.matrimonial,
+              status: 'approved',
+            ),
           ),
           builder: (_, userSnap) {
             if (userSnap.connectionState == ConnectionState.waiting) {
               return AuthFlowHelper.loadingScreen('വിവരങ്ങൾ പരിശോധിക്കുന്നു...');
+            }
+            if (userSnap.hasError) {
+              debugPrint('[AuthFlowWrapper] Registration check error: ${userSnap.error}');
+              return homePage ?? const DashboardShell();
             }
             return AuthFlowHelper.resolveDestination(
               firebaseUser: firebaseUser,

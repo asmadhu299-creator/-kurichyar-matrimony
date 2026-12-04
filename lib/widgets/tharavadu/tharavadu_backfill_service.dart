@@ -46,7 +46,10 @@ class TharavaduBackfillService {
     }
     final List<UserProfile> list = [];
     try {
-      final snapshot = await _firestore.collection('kurichiyar_profiles').get();
+      final snapshot = await _firestore
+          .collection('kurichiyar_profiles')
+          .limit(100)
+          .get(const GetOptions(source: Source.serverAndCache));
 
       for (final doc in snapshot.docs) {
         final r = doc.data();

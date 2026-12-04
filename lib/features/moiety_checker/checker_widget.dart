@@ -114,7 +114,7 @@ class _CheckerWidgetState extends State<CheckerWidget> {
     bool speakerOn,
   ) async {
     unlockWebAudio();
-    if (_isLoading) return;
+    _isLoading = false;
     await _killAllAudio();
     return _executeMatchingLogic(groomClan, brideClan, speakerOn);
   }
@@ -200,8 +200,9 @@ class _CheckerWidgetState extends State<CheckerWidget> {
         });
       }
     } finally {
+      _isLoading = false;
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {});
       }
     }
   }

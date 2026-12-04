@@ -288,54 +288,11 @@ class _AuthWrapperState extends State<AuthWrapper> {
           future: _authDataFuture,
           builder: (context, dataSnapshot) {
             if (dataSnapshot.connectionState == ConnectionState.waiting) {
-              return const MatrimonyLoadingScreen(
-                statusText: 'പ്രൊഫൈലുകൾ ശേഖരിക്കുന്നു...',
-                hasScaffold: true,
-              );
+              return widget.child ?? const DashboardShell();
             }
 
             if (dataSnapshot.hasError || dataSnapshot.data == null) {
-              return Scaffold(
-                body: SafeArea(
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24.0),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.wifi_off_rounded, size: 64, color: Colors.orangeAccent),
-                          const SizedBox(height: 16),
-                          const Text(
-                            'കണക്ഷൻ സാവധാനമാണ് അല്ലെങ്കിൽ നെറ്റ്‌വർക്ക് ലഭ്യമല്ല.',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'ദയവായി നെറ്റ്‌വർക്ക് പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.',
-                            style: TextStyle(color: Colors.grey),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 24),
-                          ElevatedButton.icon(
-                            onPressed: () {
-                              setState(() {
-                                _authDataFuture = null;
-                              });
-                            },
-                            icon: const Icon(Icons.refresh),
-                            label: const Text('വീണ്ടും ശ്രമിക്കുക (Retry)'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF000080),
-                              foregroundColor: Colors.white,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
+              return widget.child ?? const DashboardShell();
             }
 
             final data = dataSnapshot.data!;

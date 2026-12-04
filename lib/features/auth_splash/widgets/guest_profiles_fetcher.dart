@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import '../../../core/services/local_cache_service.dart';
+import '../../../core/services/profile_approval_filter_helper.dart';
 import '../../../core/services/profile_email_lookup_helper.dart';
 import '../../../core/utils/photo_helper.dart';
 
@@ -32,9 +33,6 @@ class GuestProfilesFetcher {
     int limit = 40,
   }) async {
     if (Firebase.apps.isEmpty) return [];
-    final getOptions = refresh
-        ? const GetOptions(source: Source.server)
-        : const GetOptions(source: Source.serverAndCache);
     final db = FirebaseFirestore.instance;
     final seenIds = <String>{};
     final deletedIds = LocalCacheService.instance.getDeletedProfileIds();
@@ -42,20 +40,44 @@ class GuestProfilesFetcher {
 
     for (final col in ['kurichiyar_profiles', 'users', 'profiles']) {
       try {
-        QuerySnapshot<Map<String, dynamic>> snap;
-        try {
-          snap = await db.collection(col).limit(limit).get(getOptions);
-        } catch (_) {
-          snap = await db.collection(col).limit(limit)
-              .get(const GetOptions(source: Source.cache));
+        QuerySnapshot<Map<String, dynamic>>? snap;
+        if (!refresh) {
+          try {
+            snap = await db
+                .collection(col)
+                .limit(limit)
+                .get(const GetOptions(source: Source.cache))
+                .timeout(const Duration(seconds: 1));
+          } catch (_) {}
         }
-        for (final doc in snap.docs) {
-          if (!seenIds.add(doc.id) || deletedIds.contains(doc.id)) continue;
-          final data = Map<String, dynamic>.from(doc.data());
-          data['id'] = data['id'] ?? doc.id;
-          if (ProfileEmailLookupHelper.isDeletedMap(data)) continue;
-          normalizePhotoFields(data);
-          results.add(data);
+
+        if (snap == null || snap.docs.isEmpty) {
+          try {
+            snap = await db
+                .collection(col)
+                .limit(limit)
+                .get(const GetOptions(source: Source.server))
+                .timeout(const Duration(seconds: 2));
+          } catch (_) {
+            try {
+              snap = await db
+                  .collection(col)
+                  .limit(limit)
+                  .get(const GetOptions(source: Source.cache));
+            } catch (_) {}
+          }
+        }
+
+        if (snap != null) {
+          for (final doc in snap.docs) {
+            if (!seenIds.add(doc.id) || deletedIds.contains(doc.id)) continue;
+            final data = Map<String, dynamic>.from(doc.data());
+            data['id'] = data['id'] ?? doc.id;
+            if (ProfileEmailLookupHelper.isDeletedMap(data)) continue;
+            if (!ProfileApprovalFilterHelper.isApprovedPublicProfile(data)) continue;
+            normalizePhotoFields(data);
+            results.add(data);
+          }
         }
       } catch (e) {
         debugPrint('[GuestProfilesFetcher] $col notice: $e');

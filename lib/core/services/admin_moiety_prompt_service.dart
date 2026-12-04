@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../constants/moiety_voices.dart';
 import '../models/admin_moiety_prompt.dart';
 import 'admin_moiety_audio_cache_service.dart';
+import 'device_prompt_selector_helper.dart';
 import 'realtime_moiety_prompt_stream.dart';
 
 export '../models/admin_moiety_prompt.dart';
@@ -14,9 +16,6 @@ class AdminMoietyPromptService {
     RealtimeMoietyPromptStream.instance.initStream();
   }
   static final AdminMoietyPromptService instance = AdminMoietyPromptService._();
-
-  static const String _historyKey = 'admin_prompt_play_history';
-  static const int _cooldownHours = 1;
 
   void invalidateCache() {
     RealtimeMoietyPromptStream.instance.initStream();
@@ -42,10 +41,16 @@ class AdminMoietyPromptService {
     final candidates = allPrompts.where((p) => p.isMatch == isMatch && p.isActive).toList();
 
     if (candidates.isNotEmpty) {
-      return await _pickWithCooldown(candidates);
+      return await DevicePromptSelectorHelper.pickPromptWithCooldownAndSeed(candidates, isMatch: isMatch);
     }
 
-    // Safe Default Fallback (Yes Match vs No Match)
+    // Offline / Local SharedPreferences Cache Fallback ("റേഞ്ച് ഇല്ലാത്തത്")
+    final offlineCandidates = await _getOfflineCachedPrompts(isMatch);
+    if (offlineCandidates.isNotEmpty) {
+      return await DevicePromptSelectorHelper.pickPromptWithCooldownAndSeed(offlineCandidates, isMatch: isMatch);
+    }
+
+    // Safe Default Fallback
     final random = Random();
     final String fallbackText = isMatch
         ? MoietyVoices.matchVoices[random.nextInt(MoietyVoices.matchVoices.length)]
@@ -60,44 +65,22 @@ class AdminMoietyPromptService {
     );
   }
 
-  Future<AdminMoietyPrompt> _pickWithCooldown(List<AdminMoietyPrompt> list) async {
-    final random = Random();
-    if (list.length == 1) return list.first;
-
+  Future<List<AdminMoietyPrompt>> _getOfflineCachedPrompts(bool isMatch) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final now = DateTime.now().millisecondsSinceEpoch;
-      final rawHistory = prefs.getStringList(_historyKey) ?? [];
-
-      final Map<String, int> history = {};
-      for (final entry in rawHistory) {
-        final parts = entry.split('|');
-        if (parts.length == 2) {
-          final ts = int.tryParse(parts[1]) ?? 0;
-          if (now - ts < _cooldownHours * 60 * 60 * 1000) {
-            history[parts[0]] = ts;
-          }
-        }
+      final cacheKey = isMatch ? 'moiety_voices_yes_cache' : 'moiety_voices_no_cache';
+      final jsonStr = prefs.getString(cacheKey);
+      if (jsonStr != null && jsonStr.isNotEmpty) {
+        final decoded = List<String>.from(jsonDecode(jsonStr));
+        return decoded.map((text) => AdminMoietyPrompt(
+          id: 'offline_${isMatch ? "yes" : "no"}_${text.hashCode}',
+          text: text,
+          audioUrl: null,
+          isMatch: isMatch,
+          source: 'offline_prefs_cache',
+        )).toList();
       }
-
-      List<AdminMoietyPrompt> eligible = list.where((p) => !history.containsKey(p.id)).toList();
-      if (eligible.isEmpty) {
-        eligible = List.from(list);
-        for (final item in list) {
-          history.remove(item.id);
-        }
-      }
-
-      eligible.shuffle(random);
-      final chosen = eligible.first;
-
-      history[chosen.id] = now;
-      final updated = history.entries.map((e) => '${e.key}|${e.value}').toList();
-      await prefs.setStringList(_historyKey, updated);
-
-      return chosen;
-    } catch (_) {
-      return list[random.nextInt(list.length)];
-    }
+    } catch (_) {}
+    return [];
   }
 }

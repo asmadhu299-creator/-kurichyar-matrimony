@@ -26,6 +26,33 @@ class MoietyPromptParserHelper {
     return list;
   }
 
+  /// Extracts prompts from app_settings/moiety_voices document (20 Yes Match and 20 No Match lines).
+  static void extractFromAppSettingsMap(
+    String parentId,
+    Map<String, dynamic> data,
+    List<AdminMoietyPrompt> output,
+  ) {
+    void processList(dynamic list, {required bool isMatch}) {
+      if (list is List) {
+        for (int i = 0; i < list.length; i++) {
+          final item = list[i]?.toString().trim();
+          if (item != null && item.isNotEmpty) {
+            output.add(AdminMoietyPrompt(
+              id: '${parentId}_${isMatch ? "yes" : "no"}_$i',
+              text: item,
+              audioUrl: null,
+              isMatch: isMatch,
+              source: 'app_settings/moiety_voices',
+            ));
+          }
+        }
+      }
+    }
+
+    processList(data['match_voices'] ?? data['yes_voices'], isMatch: true);
+    processList(data['no_match_voices'] ?? data['no_voices'], isMatch: false);
+  }
+
   /// Extracts prompts from system_config config map structure.
   static void extractFromConfigMap(
     String parentId,
