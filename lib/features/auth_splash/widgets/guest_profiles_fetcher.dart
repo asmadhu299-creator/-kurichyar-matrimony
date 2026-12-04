@@ -46,8 +46,7 @@ class GuestProfilesFetcher {
             snap = await db
                 .collection(col)
                 .limit(limit)
-                .get(const GetOptions(source: Source.cache))
-                .timeout(const Duration(seconds: 1));
+                .get(const GetOptions(source: Source.cache));
           } catch (_) {}
         }
 

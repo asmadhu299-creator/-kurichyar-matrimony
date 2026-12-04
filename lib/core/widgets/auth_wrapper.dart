@@ -40,6 +40,26 @@ class _AuthWrapperState extends State<AuthWrapper> {
   bool _hasRouted = false;
   bool _termsAgreedOverride = false;
   bool _appLockUnlocked = false;
+  SharedPreferences? _prefs;
+  String? _lastUserId;
+  Future<Map<String, dynamic>>? _authDataFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPrefs();
+  }
+
+  Future<void> _loadPrefs() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (mounted) {
+        setState(() {
+          _prefs = p;
+        });
+      }
+    } catch (_) {}
+  }
 
   Future<Map<String, dynamic>> _fetchAuthData(User? user) async {
     try {
@@ -263,22 +283,70 @@ class _AuthWrapperState extends State<AuthWrapper> {
   String? _lastUserId;
   Future<Map<String, dynamic>>? _authDataFuture;
 
+  Widget _buildInstantCachedScreen(User? user) {
+    final cachedUid = _prefs?.getString('auth_user_id') ??
+        _prefs?.getString('pending_user_id') ??
+        _prefs?.getString('user_id');
+
+    final activeUid = user?.uid ?? cachedUid;
+    if (activeUid == null || activeUid.isEmpty || (user != null && user.isAnonymous)) {
+      return widget.child ?? const GuestScreen();
+    }
+
+    final approvalStatus = _prefs?.getString('approval_status')?.toLowerCase().trim() ?? '';
+    final isApprovedLocally = (approvalStatus == 'approved') ||
+        (_prefs?.getBool('is_approved') == true) ||
+        (_prefs?.getBool('isApproved') == true);
+
+    if (isApprovedLocally) {
+      if (widget.child != null) return widget.child!;
+      return const DashboardShell();
+    }
+
+    if (approvalStatus == 'rejected') {
+      return const AccountRejectedScreen();
+    }
+
+    final isSubmitted = _prefs?.getBool('registration_submitted') ?? false;
+    final isPending = approvalStatus == 'pending' || isSubmitted || (_prefs?.getBool('is_pending') ?? false);
+
+    if (isPending) {
+      return const VerificationPendingScreen();
+    }
+
+    final isRegistered = _prefs?.getBool('is_registered') ?? false;
+    if (!isRegistered) {
+      return const GuestScreen();
+    }
+
+    if (widget.child != null) return widget.child!;
+    return const DashboardShell();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (KurichiyarMatrimonyApp.isTesting) {
       return widget.child ?? const SizedBox.shrink();
     }
+    final initialUser = FirebaseAuth.instance.currentUser;
     return StreamBuilder<User?>(
+      initialData: initialUser,
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, authSnapshot) {
-        if (authSnapshot.connectionState == ConnectionState.waiting) {
-          return const MatrimonyLoadingScreen(
-            statusText: 'ആപ്പ് സജ്ജീകരിക്കുന്നു...',
-            hasScaffold: true,
-          );
+        final user = authSnapshot.data ?? FirebaseAuth.instance.currentUser;
+
+        if (authSnapshot.connectionState == ConnectionState.waiting &&
+            user == null &&
+            initialUser == null) {
+          final cachedUid = _prefs?.getString('auth_user_id') ?? _prefs?.getString('pending_user_id');
+          if (cachedUid == null || cachedUid.isEmpty) {
+            return const MatrimonyLoadingScreen(
+              statusText: 'ആപ്പ് സജ്ജീകരിക്കുന്നു...',
+              hasScaffold: true,
+            );
+          }
         }
 
-        final user = authSnapshot.data ?? FirebaseAuth.instance.currentUser;
         if (_authDataFuture == null || _lastUserId != user?.uid) {
           _lastUserId = user?.uid;
           _authDataFuture = _fetchAuthData(user);
@@ -287,12 +355,12 @@ class _AuthWrapperState extends State<AuthWrapper> {
         return FutureBuilder<Map<String, dynamic>>(
           future: _authDataFuture,
           builder: (context, dataSnapshot) {
-            if (dataSnapshot.connectionState == ConnectionState.waiting) {
-              return widget.child ?? const DashboardShell();
+            if (dataSnapshot.connectionState == ConnectionState.waiting || !dataSnapshot.hasData) {
+              return _buildInstantCachedScreen(user);
             }
 
             if (dataSnapshot.hasError || dataSnapshot.data == null) {
-              return widget.child ?? const DashboardShell();
+              return _buildInstantCachedScreen(user);
             }
 
             final data = dataSnapshot.data!;
