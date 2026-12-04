@@ -280,9 +280,6 @@ class _AuthWrapperState extends State<AuthWrapper> {
     await prefs.clear();
   }
 
-  String? _lastUserId;
-  Future<Map<String, dynamic>>? _authDataFuture;
-
   Widget _buildInstantCachedScreen(User? user) {
     final cachedUid = _prefs?.getString('auth_user_id') ??
         _prefs?.getString('pending_user_id') ??
