@@ -19,14 +19,10 @@ class EmailRegistrationLookup {
   ) async {
     try {
       return await ref
-          .get(const GetOptions(source: Source.server))
-          .timeout(const Duration(seconds: 4));
+          .get(const GetOptions(source: Source.serverAndCache))
+          .timeout(const Duration(seconds: 2));
     } catch (_) {
-      try {
-        return await ref.get(const GetOptions(source: Source.serverAndCache));
-      } catch (_) {
-        return null;
-      }
+      return null;
     }
   }
 
@@ -40,15 +36,10 @@ class EmailRegistrationLookup {
           .collection(col)
           .where('email', isEqualTo: cleanEmail)
           .limit(5)
-          .get(const GetOptions(source: Source.server))
-          .timeout(const Duration(seconds: 4));
+          .get(const GetOptions(source: Source.serverAndCache))
+          .timeout(const Duration(seconds: 2));
     } catch (_) {
-      try {
-        return await db.collection(col).where('email', isEqualTo: cleanEmail).limit(5)
-            .get(const GetOptions(source: Source.serverAndCache));
-      } catch (_) {
-        return null;
-      }
+      return null;
     }
   }
 
@@ -66,8 +57,11 @@ class EmailRegistrationLookup {
     String? effectiveId = uid;
 
     Future<void> collectId(String targetId) async {
-      for (final col in ProfileEmailLookupHelper.profileCollections) {
-        final doc = await _getDocFresh(db.collection(col).doc(targetId));
+      final futures = ProfileEmailLookupHelper.profileCollections.map(
+        (col) => _getDocFresh(db.collection(col).doc(targetId)),
+      );
+      final docs = await Future.wait(futures);
+      for (final doc in docs) {
         if (doc != null) serverChecked = true;
         if (doc != null && doc.exists && doc.data() != null) {
           final data = doc.data()!;
@@ -84,8 +78,11 @@ class EmailRegistrationLookup {
       final mapped = await _getDocFresh(db.collection('email_lookup').doc(cleanEmail));
       final mappedUid = mapped?.data()?['uid']?.toString().trim() ?? '';
       if (mappedUid.isNotEmpty && mappedUid != uid) await collectId(mappedUid);
-      for (final col in ProfileEmailLookupHelper.profileCollections) {
-        final snap = await _queryEmailFresh(db, col, cleanEmail);
+      final queryFutures = ProfileEmailLookupHelper.profileCollections.map(
+        (col) => _queryEmailFresh(db, col, cleanEmail),
+      );
+      final snaps = await Future.wait(queryFutures);
+      for (final snap in snaps) {
         if (snap != null) serverChecked = true;
         if (snap != null) {
           for (final d in snap.docs) {

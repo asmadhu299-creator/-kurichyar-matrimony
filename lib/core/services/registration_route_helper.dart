@@ -192,7 +192,8 @@ class RegistrationRouteHelper {
             final adminDoc = await FirebaseFirestore.instance
                 .collection('admin_users')
                 .doc(uid)
-                .get(const GetOptions(source: Source.serverAndCache));
+                .get(const GetOptions(source: Source.serverAndCache))
+                .timeout(const Duration(seconds: 2));
             if (adminDoc.exists) {
               return UserRegistrationResult(
                 isRegistered: true,
@@ -211,7 +212,8 @@ class RegistrationRouteHelper {
             final agentDoc = await FirebaseFirestore.instance
                 .collection('agents')
                 .doc(uid)
-                .get(const GetOptions(source: Source.serverAndCache));
+                .get(const GetOptions(source: Source.serverAndCache))
+                .timeout(const Duration(seconds: 2));
             if (agentDoc.exists && agentDoc.data() != null) {
               final data = agentDoc.data()!;
               final raw = (data['approval_status'] ?? data['status'] ?? 'PENDING')
@@ -237,7 +239,8 @@ class RegistrationRouteHelper {
                 .collection('agents')
                 .where('email', isEqualTo: email)
                 .limit(1)
-                .get();
+                .get(const GetOptions(source: Source.serverAndCache))
+                .timeout(const Duration(seconds: 2));
             if (snap.docs.isNotEmpty) {
               final data = snap.docs.first.data();
               final raw = (data['approval_status'] ?? data['status'] ?? 'PENDING')
@@ -275,7 +278,8 @@ class RegistrationRouteHelper {
               final ftDoc = await FirebaseFirestore.instance
                   .collection('ft_members')
                   .doc(uid)
-                  .get(const GetOptions(source: Source.serverAndCache));
+                  .get(const GetOptions(source: Source.serverAndCache))
+                  .timeout(const Duration(seconds: 2));
               if (ftDoc.exists && ftDoc.data() != null) {
                 final data = ftDoc.data()!;
                 final raw = (data['approval_status'] ?? 'verified').toString().toLowerCase().trim();
@@ -299,7 +303,8 @@ class RegistrationRouteHelper {
                   .collection('ft_members')
                   .where('email', isEqualTo: email)
                   .limit(1)
-                  .get();
+                  .get(const GetOptions(source: Source.serverAndCache))
+                  .timeout(const Duration(seconds: 2));
               if (snap.docs.isNotEmpty) {
                 final data = snap.docs.first.data();
                 final raw = (data['approval_status'] ?? 'verified').toString().toLowerCase().trim();

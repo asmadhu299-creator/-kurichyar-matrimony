@@ -77,7 +77,21 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted && !_hasRedirected) {
-      _manualRefreshStatus();
+      _silentResumeCheck();
+    }
+  }
+
+  Future<void> _silentResumeCheck() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails(user)
+          .timeout(const Duration(seconds: 3));
+      if (!mounted || _hasRedirected) return;
+      if (regResult.isApproved) {
+        _navigateToHome();
+      }
+    } catch (e) {
+      debugPrint('[VerificationPendingScreen] Silent resume check notice: $e');
     }
   }
 
@@ -271,7 +285,9 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
       bool approved = false;
 
       // 1. Comprehensive RegistrationRouteHelper check (checks UID & normalized email across all collections)
-      final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails(user);
+      final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails(user)
+          .timeout(const Duration(seconds: 3), onTimeout: () => const UserRegistrationResult(
+                isRegistered: true, category: RegisteredCategory.matrimonial, status: 'pending'));
       if (regResult.isDeleted || !regResult.isRegistered) {
         if (mounted) _navigateToGuest();
         return;
@@ -289,7 +305,8 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
           final doc = await FirebaseFirestore.instance
               .collection('users')
               .doc(uid)
-              .get(const GetOptions(source: Source.server));
+              .get(const GetOptions(source: Source.serverAndCache))
+              .timeout(const Duration(seconds: 3));
           if (doc.exists && doc.data() != null && _isDocumentApproved(doc.data()!)) {
             approved = true;
           }
@@ -304,7 +321,8 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
           final doc = await FirebaseFirestore.instance
               .collection('kurichiyar_profiles')
               .doc(uid)
-              .get(const GetOptions(source: Source.server));
+              .get(const GetOptions(source: Source.serverAndCache))
+              .timeout(const Duration(seconds: 3));
           if (doc.exists && doc.data() != null && _isDocumentApproved(doc.data()!)) {
             approved = true;
           }
@@ -323,7 +341,8 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
             final doc = await FirebaseFirestore.instance
                 .collection(col)
                 .doc(cleanEmail)
-                .get(const GetOptions(source: Source.server));
+                .get(const GetOptions(source: Source.serverAndCache))
+                .timeout(const Duration(seconds: 3));
             if (doc.exists && doc.data() != null && _isDocumentApproved(doc.data()!)) {
               approved = true;
               break;
@@ -336,7 +355,8 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
                   .collection(col)
                   .where('email', isEqualTo: cleanEmail)
                   .limit(1)
-                  .get(const GetOptions(source: Source.server));
+                  .get(const GetOptions(source: Source.serverAndCache))
+                  .timeout(const Duration(seconds: 3));
               if (snap.docs.isNotEmpty && _isDocumentApproved(snap.docs.first.data())) {
                 approved = true;
                 break;

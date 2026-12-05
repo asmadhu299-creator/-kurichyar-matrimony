@@ -48,7 +48,7 @@ class _KurichiyarMatrimonyAppState extends State<KurichiyarMatrimonyApp> {
     }, onError: (_) {});
     CommunityService.instance.subscribeToUpdates();
     StatusService.instance.subscribeToStatuses();
-    TharavaduService.instance.syncClans(maxRetries: 5, retryDelay: const Duration(seconds: 4));
+    unawaited(TharavaduService.instance.syncClans(maxRetries: 1, retryDelay: const Duration(seconds: 1)));
     InAppUpdateService.instance.initRealtimeUpdateListener();
   }
 

@@ -36,7 +36,7 @@ class AuthWrapper extends StatefulWidget {
   State<AuthWrapper> createState() => _AuthWrapperState();
 }
 
-class _AuthWrapperState extends State<AuthWrapper> {
+class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
   bool _hasRouted = false;
   bool _termsAgreedOverride = false;
   bool _appLockUnlocked = false;
@@ -47,7 +47,106 @@ class _AuthWrapperState extends State<AuthWrapper> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadPrefs();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final activeUid = FirebaseAuth.instance.currentUser?.uid;
+      // If user session hasn't changed on resume, keep current screen immediately visible!
+      // Do NOT reset _authDataFuture or show a loading UI.
+      if (activeUid == _lastUserId && _authDataFuture != null) {
+        _silentBackgroundRefresh(FirebaseAuth.instance.currentUser);
+      } else if (activeUid != _lastUserId) {
+        _lastUserId = activeUid;
+        if (mounted) {
+          setState(() {
+            _authDataFuture = _fetchAuthData(FirebaseAuth.instance.currentUser);
+          });
+        }
+      }
+    }
+  }
+
+  Future<void> _silentBackgroundRefresh(User? user) async {
+    try {
+      final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails(user)
+          .timeout(const Duration(seconds: 3));
+      if (mounted && regResult.isApproved) {
+        final prefs = _prefs ?? await SharedPreferences.getInstance();
+        await prefs.setString('approval_status', 'approved');
+        await prefs.setBool('is_approved', true);
+        await prefs.setBool('isApproved', true);
+      }
+    } catch (e) {
+      debugPrint('[AuthWrapper] Silent background refresh notice: $e');
+    }
+  }
+
+  Future<UserRegistrationResult> _getCachedRegistrationFallback(User? user) async {
+    final prefs = _prefs ?? await SharedPreferences.getInstance();
+    final approvalStatus = prefs.getString('approval_status')?.toLowerCase().trim() ?? '';
+    final isApprovedLocally = (approvalStatus == 'approved') ||
+        (prefs.getBool('is_approved') == true) ||
+        (prefs.getBool('isApproved') == true);
+
+    final cachedUid = user?.uid ??
+        prefs.getString('pending_user_id') ??
+        prefs.getString('auth_user_id') ??
+        prefs.getString('user_id');
+
+    if (isApprovedLocally) {
+      return UserRegistrationResult(
+        isRegistered: true,
+        category: RegisteredCategory.matrimonial,
+        status: 'approved',
+        effectiveUid: cachedUid,
+      );
+    }
+
+    if (approvalStatus == 'rejected') {
+      return UserRegistrationResult(
+        isRegistered: true,
+        category: RegisteredCategory.matrimonial,
+        status: 'rejected',
+        effectiveUid: cachedUid,
+      );
+    }
+
+    final isSubmitted = prefs.getBool('registration_submitted') ?? false;
+    final isPending = approvalStatus == 'pending' || isSubmitted || (prefs.getBool('is_pending') ?? false);
+    if (isPending) {
+      return UserRegistrationResult(
+        isRegistered: true,
+        category: RegisteredCategory.matrimonial,
+        status: 'pending',
+        effectiveUid: cachedUid,
+      );
+    }
+
+    final isRegistered = prefs.getBool('is_registered') ?? false;
+    if (isRegistered) {
+      return UserRegistrationResult(
+        isRegistered: true,
+        category: RegisteredCategory.matrimonial,
+        status: 'approved',
+        effectiveUid: cachedUid,
+      );
+    }
+
+    return const UserRegistrationResult(
+      isRegistered: false,
+      category: RegisteredCategory.none,
+      status: 'unregistered',
+    );
   }
 
   Future<void> _loadPrefs() async {
@@ -71,13 +170,13 @@ class _AuthWrapperState extends State<AuthWrapper> {
                 .collection('app_config')
                 .doc('maintenance_mode')
                 .get()
-                .timeout(const Duration(seconds: 4));
+                .timeout(const Duration(seconds: 2));
           } catch (_) {
             return null;
           }
         }(),
         // Terms check [1]
-        SharedPreferences.getInstance().timeout(const Duration(seconds: 4)),
+        SharedPreferences.getInstance().timeout(const Duration(seconds: 2)),
         // Announcement check [2]
         () async {
           try {
@@ -87,24 +186,29 @@ class _AuthWrapperState extends State<AuthWrapper> {
                 .orderBy('created_at', descending: true)
                 .limit(1)
                 .get()
-                .timeout(const Duration(seconds: 4));
+                .timeout(const Duration(seconds: 2));
           } catch (_) {
             return null;
           }
         }(),
         // Security check [3]
         SecurityService.verifyAppIntegrity(context)
-            .timeout(const Duration(seconds: 4), onTimeout: () => false),
+            .timeout(const Duration(seconds: 2), onTimeout: () => false),
         // Ad status check [4]
-        MockData().syncAdStatus().timeout(const Duration(seconds: 4), onTimeout: () {}),
+        MockData().syncAdStatus().timeout(const Duration(seconds: 2), onTimeout: () {}),
         // App Lock check [5]
         BiometricAuthService.instance.isAppLockEnabled()
-            .timeout(const Duration(seconds: 4), onTimeout: () => false),
+            .timeout(const Duration(seconds: 2), onTimeout: () => false),
         // User Registration & Category check [6]
-        RegistrationRouteHelper.checkUserRegistrationDetails(user ?? FirebaseAuth.instance.currentUser)
-            .timeout(const Duration(seconds: 6), onTimeout: () => const UserRegistrationResult(
-                  isRegistered: false, category: RegisteredCategory.none, status: 'unregistered')),
-      ]).timeout(const Duration(seconds: 8));
+        () async {
+          try {
+            return await RegistrationRouteHelper.checkUserRegistrationDetails(user ?? FirebaseAuth.instance.currentUser)
+                .timeout(const Duration(seconds: 3));
+          } catch (_) {
+            return await _getCachedRegistrationFallback(user);
+          }
+        }(),
+      ]).timeout(const Duration(seconds: 4));
 
     final configDoc = results[0] as DocumentSnapshot<Map<String, dynamic>>?;
     final prefs = results[1] as SharedPreferences;
@@ -127,7 +231,8 @@ class _AuthWrapperState extends State<AuthWrapper> {
         final agentDoc = await FirebaseFirestore.instance
             .collection('agents')
             .doc(effectiveUid)
-            .get();
+            .get(const GetOptions(source: Source.serverAndCache))
+            .timeout(const Duration(seconds: 2));
         if (agentDoc.exists && agentDoc.data() != null) {
           agentProfile = agentDoc.data();
         }
@@ -254,7 +359,22 @@ class _AuthWrapperState extends State<AuthWrapper> {
     };
     } catch (e) {
       debugPrint('[AuthWrapper] _fetchAuthData timeout / error: $e');
-      rethrow;
+      final fallbackReg = await _getCachedRegistrationFallback(user);
+      final prefs = _prefs ?? await SharedPreferences.getInstance();
+      return {
+        'isMaintenance': false,
+        'hasAgreedTerms': _termsAgreedOverride || (prefs.getBool('hasAgreedTerms') ?? false),
+        'hasPin': false,
+        'announcementRes': null,
+        'agentProfile': null,
+        'profile': null,
+        'isAdmin': false,
+        'verificationStatus': fallbackReg.status,
+        'regResult': fallbackReg,
+        'isKinshipOnly': false,
+        'effectiveUid': user?.uid,
+        'isApprovedLocally': fallbackReg.isApproved,
+      };
     }
   }
 

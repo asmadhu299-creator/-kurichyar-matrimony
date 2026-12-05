@@ -22,10 +22,19 @@ class DashboardApprovalWatcher {
         (prefs.getBool('is_approved') == true) ||
         (prefs.getBool('isApproved') == true);
 
-    final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails();
+    if (isApprovedLocally) {
+      await prefs.setString('approval_status', 'approved');
+      await prefs.setBool('is_approved', true);
+      await prefs.setBool('isApproved', true);
+      return;
+    }
+
+    final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails()
+        .timeout(const Duration(seconds: 2), onTimeout: () => const UserRegistrationResult(
+              isRegistered: true, category: RegisteredCategory.matrimonial, status: 'approved'));
     if (!context.mounted) return;
 
-    if (isApprovedLocally || regResult.isApproved) {
+    if (regResult.isApproved) {
       await prefs.setString('approval_status', 'approved');
       await prefs.setBool('is_approved', true);
       await prefs.setBool('isApproved', true);

@@ -329,18 +329,21 @@ class TharavaduService extends ChangeNotifier {
       try {
         QuerySnapshot snapshot = await FirebaseFirestore.instance
             .collection('tharavadus')
-            .get(const GetOptions(source: Source.serverAndCache));
+            .get(const GetOptions(source: Source.serverAndCache))
+            .timeout(const Duration(seconds: 2));
 
         if (snapshot.docs.isEmpty) {
           final altSnap = await FirebaseFirestore.instance
               .collection('tharavads')
-              .get(const GetOptions(source: Source.serverAndCache));
+              .get(const GetOptions(source: Source.serverAndCache))
+              .timeout(const Duration(seconds: 2));
           if (altSnap.docs.isNotEmpty) {
             snapshot = altSnap;
           } else {
             final masterSnap = await FirebaseFirestore.instance
                 .collection('tharavadu_master')
-                .get(const GetOptions(source: Source.serverAndCache));
+                .get(const GetOptions(source: Source.serverAndCache))
+                .timeout(const Duration(seconds: 2));
             if (masterSnap.docs.isNotEmpty) {
               snapshot = masterSnap;
             }

@@ -13,7 +13,7 @@ class AppConfigProvider with ChangeNotifier {
   Map<String, dynamic> pricingTiers = Map.from(AppConfigDefaults.defaultPricingTiers);
   Map<String, dynamic> systemSwitches = Map.from(AppConfigDefaults.defaultSystemSwitches);
 
-  bool isLoading = true;
+  bool isLoading = false;
   bool _isDisposed = false;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _configSubscription;
 

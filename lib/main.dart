@@ -31,7 +31,6 @@ void main() async {
   }
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  await AppCheckService.initialize();
 
   try {
     FirebaseFirestore.instance.settings = const Settings(
@@ -57,6 +56,7 @@ class _MyAppState extends State<MyApp> {
   void initState() {
     super.initState();
     configureGlobalErrorHandlers();
+    unawaited(AppCheckService.initialize());
     unawaited(AppServicesBootstrapper.initializeAll());
   }
 
