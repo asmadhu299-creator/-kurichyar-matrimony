@@ -51,14 +51,8 @@ class AppBackgroundServices {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool('prod_release_reset_v2') ?? false) return;
-      await LocalCacheService.instance.clearEntireLocalStorage();
-      MockData().resetAllData();
-      if (Firebase.apps.isNotEmpty) {
-        try { await FirebaseAuth.instance.signOut(); } catch (_) {}
-      }
-      await prefs.clear();
       await prefs.setBool('prod_release_reset_v2', true);
-      debugPrint('[AppBackgroundServices] Fresh production reset v2 executed successfully.');
+      debugPrint('[AppBackgroundServices] Production reset flag set successfully.');
     } catch (_) {}
   }
 

@@ -301,12 +301,15 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
               children: [
                 Row(
                   children: [
-                    Text(
-                      '${profile.name}, ${profile.age}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
+                    Expanded(
+                      child: Text(
+                        '${profile.name}, ${profile.age}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     const SizedBox(width: 8),

@@ -395,9 +395,18 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
 
   void _handleUnauthenticated() async {
     MockData().logout();
-    await FirebaseAuth.instance.signOut();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
+    try {
+      await FirebaseAuth.instance.signOut();
+    } catch (_) {}
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('auth_user_id');
+      await prefs.remove('pending_user_id');
+      await prefs.remove('user_id');
+      await prefs.remove('approval_status');
+      await prefs.remove('is_approved');
+      await prefs.remove('registration_submitted');
+    } catch (_) {}
   }
 
   Widget _buildInstantCachedScreen(User? user) {

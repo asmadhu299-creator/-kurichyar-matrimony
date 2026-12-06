@@ -108,24 +108,26 @@ class _AdminPendingApprovalsScreenState
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('$profileName - നിരസിക്കുക (Reject)'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'ഈ പ്രൊഫൈൽ നിരസിക്കാനുള്ള കാരണം വ്യക്തമാക്കുക:',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: reasonController,
-              decoration: const InputDecoration(
-                hintText: 'ഉദാ: ഫോട്ടോ വ്യക്തമല്ല / വിവരങ്ങൾ അപൂർണ്ണമാണ്',
-                border: OutlineInputBorder(),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'ഈ പ്രൊഫൈൽ നിരസിക്കാനുള്ള കാരണം വ്യക്തമാക്കുക:',
+                style: TextStyle(fontSize: 13),
               ),
-              maxLines: 2,
-            ),
-          ],
+              const SizedBox(height: 10),
+              TextField(
+                controller: reasonController,
+                decoration: const InputDecoration(
+                  hintText: 'ഉദാ: ഫോട്ടോ വ്യക്തമല്ല / വിവരങ്ങൾ അപൂർണ്ണമാണ്',
+                  border: OutlineInputBorder(),
+                ),
+                maxLines: 2,
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -285,6 +287,7 @@ class _AdminPendingApprovalsScreenState
               stream: FirebaseFirestore.instance
                   .collection('kurichiyar_profiles')
                   .where('status', whereIn: ['pending', 'PENDING'])
+                  .limit(widget.streamLimit)
                   .snapshots(),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
@@ -531,11 +534,14 @@ class _AdminPendingApprovalsScreenState
                                       color: Colors.black54,
                                     ),
                                     const SizedBox(width: 8),
-                                    Text(
-                                      phone,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 13,
+                                    Flexible(
+                                      child: Text(
+                                        phone,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
                                     if (email.isNotEmpty) ...[
@@ -602,9 +608,13 @@ class _AdminPendingApprovalsScreenState
                                       color: Colors.black54,
                                     ),
                                     const SizedBox(width: 8),
-                                    Text(
-                                      'തൊഴിൽ: $job',
-                                      style: const TextStyle(fontSize: 12),
+                                    Expanded(
+                                      child: Text(
+                                        'തൊഴിൽ: $job',
+                                        style: const TextStyle(fontSize: 12),
+                                        overflow: TextOverflow.ellipsis,
+                                        softWrap: true,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -640,12 +650,15 @@ class _AdminPendingApprovalsScreenState
                                         color: Colors.blue.shade800,
                                       ),
                                       const SizedBox(width: 6),
-                                      Text(
-                                        'തിരിച്ചറിയൽ രേഖ കാണുക (View ID Proof)',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: Colors.blue.shade800,
+                                      Flexible(
+                                        child: Text(
+                                          'തിരിച്ചറിയൽ രേഖ കാണുക (View ID Proof)',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: Colors.blue.shade800,
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
                                     ],
@@ -682,12 +695,15 @@ class _AdminPendingApprovalsScreenState
                                             Icons.check,
                                             color: Colors.white,
                                           ),
-                                    label: const Text(
-                                      'അപ്രൂവ് ചെയ്യുക (Approve)',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: Colors.white,
-                                        fontSize: 13,
+                                    label: const FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        'അപ്രൂവ് ചെയ്യുക (Approve)',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.white,
+                                          fontSize: 13,
+                                        ),
                                       ),
                                     ),
                                     style: ElevatedButton.styleFrom(

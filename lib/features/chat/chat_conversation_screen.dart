@@ -645,16 +645,19 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
                             : Colors.amberAccent,
                       ),
                       const SizedBox(width: 4),
-                      Text(
-                        _isMutualAccepted
-                            ? 'Mutual Connected'
-                            : 'Mutual Interest Locked 🔒',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: _isMutualAccepted
-                              ? Colors.greenAccent
-                              : Colors.amberAccent,
-                          fontWeight: FontWeight.w500,
+                      Expanded(
+                        child: Text(
+                          _isMutualAccepted
+                              ? 'Mutual Connected'
+                              : 'Mutual Interest Locked 🔒',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: _isMutualAccepted
+                                ? Colors.greenAccent
+                                : Colors.amberAccent,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
@@ -1255,7 +1258,7 @@ class _ChatVoiceBubbleState extends State<_ChatVoiceBubble> {
         .clamp(0.0, maxMs > 0 ? maxMs : 1.0);
 
     return Container(
-      width: 240,
+      constraints: const BoxConstraints(minWidth: 160, maxWidth: 220),
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [

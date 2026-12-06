@@ -98,9 +98,9 @@ class FamilyTreeLoginScreen extends StatelessWidget {
                   const SizedBox(height: 20),
 
                   // Divider (OR)
-                  const SizedBox(
-                    width: 320,
-                    child: Row(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 320),
+                    child: const Row(
                       children: [
                         Expanded(child: Divider()),
                         Padding(
@@ -118,8 +118,8 @@ class FamilyTreeLoginScreen extends StatelessWidget {
                   const SizedBox(height: 20),
 
                   // ─── 2. ALTERNATIVE EMAIL / PASSWORD LOGIN ───
-                  SizedBox(
-                    width: 320,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 320),
                     child: OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         foregroundColor: RegistrationTheme.primaryNavy,
@@ -139,11 +139,14 @@ class FamilyTreeLoginScreen extends StatelessWidget {
                           MaterialPageRoute(builder: (_) => const LoginPage()),
                         );
                       },
-                      label: const Text(
-                        'ഇമെയിൽ / ഫോൺ വഴി ലോഗിൻ',
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.bold,
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'ഇമെയിൽ / ഫോൺ വഴി ലോഗിൻ',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ),
@@ -153,7 +156,7 @@ class FamilyTreeLoginScreen extends StatelessWidget {
 
                   // Info Card
                   Container(
-                    width: 340,
+                    constraints: const BoxConstraints(maxWidth: 340),
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: const Color(0xFFF0FDF4),

@@ -440,12 +440,17 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
                       color: _selectedTab == 0 ? Colors.white : Colors.grey.shade700,
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      'ഏജന്റ് രജിസ്ട്രേഷൻ',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                        color: _selectedTab == 0 ? Colors.white : Colors.grey.shade800,
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'ഏജന്റ് രജിസ്ട്രേഷൻ',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: _selectedTab == 0 ? Colors.white : Colors.grey.shade800,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -488,12 +493,17 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
                       color: _selectedTab == 1 ? Colors.white : Colors.grey.shade700,
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      'ഏജന്റ് ലോഗിൻ',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                        color: _selectedTab == 1 ? Colors.white : Colors.grey.shade800,
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'ഏജന്റ് ലോഗിൻ',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: _selectedTab == 1 ? Colors.white : Colors.grey.shade800,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -1120,6 +1130,7 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
                       ),
                       const SizedBox(height: 8),
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
                             child: TextFormField(
@@ -1130,10 +1141,13 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
                               textAlign: TextAlign.center,
                               decoration: InputDecoration(
                                 labelText: 'DD',
+                                labelStyle: const TextStyle(fontSize: 12),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(16),
                                 ),
                                 counterText: '',
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+                                errorStyle: const TextStyle(fontSize: 10, height: 1.1),
                               ),
                               onChanged: (val) {
                                 if (val.length == 2) {
@@ -1142,7 +1156,7 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
                               },
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                           Expanded(
                             child: TextFormField(
                               controller: _dobMonthController,
@@ -1152,10 +1166,13 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
                               textAlign: TextAlign.center,
                               decoration: InputDecoration(
                                 labelText: 'MM',
+                                labelStyle: const TextStyle(fontSize: 12),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(16),
                                 ),
                                 counterText: '',
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+                                errorStyle: const TextStyle(fontSize: 10, height: 1.1),
                               ),
                               onChanged: (val) {
                                 if (val.length == 2) {
@@ -1166,13 +1183,19 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
                               },
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                           Expanded(
                             child: TextFormField(
                               controller: _dobYearController,
                               focusNode: _dobYearFocus,
                               keyboardType: TextInputType.number,
                               maxLength: 4,
+                              textAlign: TextAlign.center,
+                              decoration: InputDecoration(
+                                labelText: 'YYYY',
+                                labelStyle: const TextStyle(fontSize: 12),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(16),
                               textAlign: TextAlign.center,
                               decoration: InputDecoration(
                                 labelText: 'YYYY',

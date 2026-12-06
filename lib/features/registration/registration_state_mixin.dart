@@ -1071,50 +1071,18 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         cleanPhone = cleanPhone.substring(0, 10);
       }
 
-      if (cleanPhone.length == 10 &&
-          RegExp(r'^[6-9]\d{9}$').hasMatch(cleanPhone)) {
-        _isPhoneVerified = true;
-      }
-      if (ok && !_isPhoneVerified) {
-        _showError('Please enter a valid 10-digit mobile phone number.');
+      if (cleanPhone.length != 10 || !RegExp(r'^[6-9]\d{9}$').hasMatch(cleanPhone)) {
+        _showError('സാധുവായ 10 അക്ക മൊബൈൽ നമ്പർ നൽകുക.');
         ok = false;
       }
 
+      if (ok && !_isPhoneVerified) {
+        _showError('അടുത്ത ഘട്ടത്തിലേക്ക് കടക്കുന്നതിന് മുമ്പ് ദയവായി നിങ്ങളുടെ ഇമെയിൽ ഒടിപി വെരിഫൈ ചെയ്യുക.');
+        ok = false;
+        return;
+      }
+
       if (ok) {
-        // [FIREBASE AUTH: MOCK/BYPASS LOGIC]
-        final phone = _phoneController.text.trim();
-        if (phone == '0000000000' || phone == '9999999999') {
-          debugPrint(
-            'Mock mode active. Bypassing Firebase OTP verification for test number: $phone',
-          );
-          _isPhoneVerified = true;
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Test Number Detected: Bypassing Firebase OTP Verification to Step 2.',
-                ),
-                backgroundColor: Colors.orange,
-              ),
-            );
-          }
-        } else if (!_isPhoneVerified) {
-          // If not in mock mode and not verified, we can still allow bypass for development testing
-          debugPrint(
-            'Phone not verified by Firebase. Development bypass active.',
-          );
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Dev Mode: Firebase OTP skipped. Proceeding to Step 2.',
-                ),
-                backgroundColor: Colors.orange,
-              ),
-            );
-          }
-          _isPhoneVerified = true;
-        }
 
         setState(() => _isUploadingProfile = true);
         try {

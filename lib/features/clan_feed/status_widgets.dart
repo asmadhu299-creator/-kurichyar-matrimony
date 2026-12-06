@@ -486,7 +486,7 @@ class _StatusViewerState extends State<StatusViewer> {
         ),
         child: Center(
           child: Container(
-            width: 350,
+            constraints: const BoxConstraints(maxWidth: 350),
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),

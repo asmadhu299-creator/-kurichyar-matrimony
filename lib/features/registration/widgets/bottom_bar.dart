@@ -13,8 +13,10 @@ class BottomBar extends StatelessWidget {
         state._legalCheck3 &&
         state._legalCheck4;
     final bool isPhotoStep = state._currentStep == 7;
+    final bool isStep1Unverified = state._currentStep == 0 && !state._isPhoneVerified;
     final bool isNextDisabled = state._isSubmitting ||
         state._isUploadingProfile ||
+        isStep1Unverified ||
         (isLastStep && !canSubmitLastStep) ||
         (isPhotoStep && (!state.hasSelectedPhoto || state._profilePhotoUrl == null || state._profilePhotoUrl!.isEmpty));
 

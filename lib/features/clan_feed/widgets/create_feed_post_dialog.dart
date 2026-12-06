@@ -279,19 +279,24 @@ class _CreateFeedPostDialogState extends State<CreateFeedPostDialog> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.campaign, color: Color(0xFF000080), size: 22),
-                      SizedBox(width: 8),
-                      Text(
-                        'തറവാട് പോസ്റ്റ് നിർമ്മിക്കുക',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF000080),
+                  const Expanded(
+                    child: Row(
+                      children: [
+                        Icon(Icons.campaign, color: Color(0xFF000080), size: 22),
+                        SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'തറവാട് പോസ്റ്റ് നിർമ്മിക്കുക',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF000080),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close),

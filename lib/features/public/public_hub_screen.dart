@@ -274,7 +274,7 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
               },
               borderRadius: BorderRadius.circular(16),
               child: Container(
-                height: 105,
+                constraints: const BoxConstraints(minHeight: 105),
                 width: double.infinity,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
@@ -301,28 +301,33 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            "കുറിച്ച്യർ മാട്രിമോണി",
-                            style: TextStyle(
-                              color: Colors.amber,
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              "കുറിച്ച്യർ മാട്രിമോണി",
+                              style: TextStyle(
+                                color: Colors.amber,
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            "അംഗമാകാൻ ഇപ്പോൾ രജിസ്റ്റർ ചെയ്യൂ",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
+                            SizedBox(height: 2),
+                            Text(
+                              "അംഗമാകാൻ ഇപ്പോൾ രജിസ്റ്റർ ചെയ്യൂ",
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                              ),
+                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -755,7 +760,7 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Container(
-          height: 75,
+          constraints: const BoxConstraints(minHeight: 75),
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             color: color,
@@ -763,17 +768,21 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icon, color: iconColor, size: 20),
               const SizedBox(height: 4),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 10,
-                  color: Colors.black87,
-                  height: 1.1,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 10,
+                    color: Colors.black87,
+                    height: 1.1,
+                  ),
                 ),
               ),
             ],

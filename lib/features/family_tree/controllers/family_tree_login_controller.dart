@@ -47,11 +47,15 @@ class FamilyTreeLoginController {
       onSwitchToRegister();
       return;
     }
-    generatedOtp = await FamilyTreeEmailOtpService.sendEmailOtp(email);
+    final sentOtp = await FamilyTreeEmailOtpService.sendEmailOtp(email, context: context);
     isSendingOtp = false;
-    isOtpSent = true;
+    if (sentOtp != null) {
+      generatedOtp = sentOtp;
+      isOtpSent = true;
+    } else {
+      isOtpSent = false;
+    }
     rebuild();
-    _snack('ഒടിപി $email ലേക്ക് അയച്ചു!');
   }
 
   Future<void> verifyEmailOtp() async {

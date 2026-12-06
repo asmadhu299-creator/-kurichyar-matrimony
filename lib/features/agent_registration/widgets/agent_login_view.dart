@@ -629,7 +629,10 @@ class _AgentLoginViewState extends State<AgentLoginView> {
                       children: [
                         Expanded(
                           child: ChoiceChip(
-                            label: const Text('പാസ്‌വേഡ് (Password)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            label: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('പാസ്‌വേഡ് (Password)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            ),
                             selected: !_useOtpForPhone,
                             onSelected: (val) {
                               if (val) setState(() => _useOtpForPhone = false);
@@ -641,7 +644,10 @@ class _AgentLoginViewState extends State<AgentLoginView> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: ChoiceChip(
-                            label: const Text('OTP വഴി ലോഗിൻ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            label: const FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('OTP വഴി ലോഗിൻ', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                            ),
                             selected: _useOtpForPhone,
                             onSelected: (val) {
                               if (val) setState(() => _useOtpForPhone = true);

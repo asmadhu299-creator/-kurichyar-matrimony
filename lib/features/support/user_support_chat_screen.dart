@@ -1110,41 +1110,39 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
           },
         ),
         titleSpacing: 0,
-        title: Flexible(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'കുറിച്ച്യർ എഐ സപ്പോർട്ട്',
-                style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: const BoxDecoration(
-                      color: Colors.greenAccent,
-                      shape: BoxShape.circle,
-                    ),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'കുറിച്ച്യർ എഐ സപ്പോർട്ട്',
+              style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 6,
+                  height: 6,
+                  decoration: const BoxDecoration(
+                    color: Colors.greenAccent,
+                    shape: BoxShape.circle,
                   ),
-                  const SizedBox(width: 4),
-                  const Flexible(
-                    child: Text(
-                      'എഐ & ലൈവ് സപ്പോർട്ട്',
-                      style: TextStyle(fontSize: 10, color: Colors.white70),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                ),
+                const SizedBox(width: 4),
+                const Flexible(
+                  child: Text(
+                    'എഐ & ലൈവ് സപ്പോർട്ട്',
+                    style: TextStyle(fontSize: 10, color: Colors.white70),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+          ],
         ),
         actions: [
           // Two-Way Live Conversational Voice Mode (Interactive Voice Chat)

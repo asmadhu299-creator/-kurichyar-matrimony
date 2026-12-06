@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/services/email_otp_dispatcher.dart';
 
 /// Helper service for Family Tree Email OTP generation, verification & session logic
 class FamilyTreeEmailOtpService {
@@ -37,30 +38,19 @@ class FamilyTreeEmailOtpService {
     return null;
   }
 
-  /// Generate & dispatch 6-digit numeric OTP to email
-  static Future<String> sendEmailOtp(String email) async {
+  /// Generate & dispatch 6-digit numeric OTP to email using EmailOtpDispatcher
+  static Future<String?> sendEmailOtp(String email, {BuildContext? context}) async {
     final clean = email.trim().toLowerCase();
     final otp = (100000 + Random().nextInt(900000)).toString();
 
-    await _firestore.collection('email_otps').doc(clean).set({
-      'otp': otp,
-      'createdAt': FieldValue.serverTimestamp(),
-      'expiresAt':
-          DateTime.now().add(const Duration(minutes: 15)).millisecondsSinceEpoch,
-    });
+    final sent = await EmailOtpDispatcher.dispatchOtp(
+      context: context,
+      email: clean,
+      otp: otp,
+      subject: 'Kurichiyar Family Tree Login OTP',
+    );
 
-    try {
-      await _firestore.collection('mail').add({
-        'to': [clean],
-        'message': {
-          'subject': 'Kurichiyar Family Tree Login OTP',
-          'text': 'നിങ്ങളുടെ കുടുംബമാല ലോഗിൻ ഒടിപി കോഡ്: $otp',
-          'html': '<p>നിങ്ങളുടെ കുടുംബമാല ലോഗിൻ ഒടിപി കോഡ്: <b>$otp</b></p>',
-        },
-      });
-    } catch (_) {}
-
-    return otp;
+    return sent ? otp : null;
   }
 
   /// Save session data and navigate to Family Tree screen

@@ -27,7 +27,7 @@ class SocialMediaPromoCard extends StatelessWidget {
     return RepaintBoundary(
       key: cardKey, // ഇമേജ് ആക്കി മാറ്റാൻ ആവശ്യമായ കീ
       child: Container(
-        width: 340,
+        constraints: const BoxConstraints(maxWidth: 340),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
         decoration: BoxDecoration(
           color: Colors.white,

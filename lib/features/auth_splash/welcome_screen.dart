@@ -169,31 +169,33 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
           // 4. താഴെ മുന്നോട്ട് പോകാനുള്ള ബട്ടൺ
           Positioned(
-            bottom: 40,
+            bottom: 24,
             left: 24,
             right: 24,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF000080),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+            child: SafeArea(
+              child: ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF000080),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  elevation: 4,
                 ),
-                elevation: 4,
-              ),
-              onPressed: () {
-                if (widget.onGetStarted != null) {
-                  widget.onGetStarted!();
-                } else if (Navigator.canPop(context)) {
-                  Navigator.pop(context);
-                } else {
-                  Navigator.pushReplacementNamed(context, '/login');
-                }
-              },
-              child: const Text(
-                'തുടങ്ങാം (Get Started)',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                onPressed: () {
+                  if (widget.onGetStarted != null) {
+                    widget.onGetStarted!();
+                  } else if (Navigator.canPop(context)) {
+                    Navigator.pop(context);
+                  } else {
+                    Navigator.pushReplacementNamed(context, '/login');
+                  }
+                },
+                child: const Text(
+                  'തുടങ്ങാം (Get Started)',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
               ),
             ),
           ),

@@ -65,13 +65,12 @@ class RegistrationRouteHelper {
   static Future<void> clearStaleSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.clear();
+      await prefs.remove('pending_user_id');
+      await prefs.remove('pending_user_email');
+      await prefs.remove('pending_user_phone');
     } catch (_) {}
     try {
-      await LocalCacheService.instance.clearEntireLocalStorage();
-    } catch (_) {}
-    try {
-      MockData().logout();
+      await LocalCacheService.instance.clearAllProfileCaches();
     } catch (_) {}
   }
 
@@ -324,16 +323,7 @@ class RegistrationRouteHelper {
         }
       }
 
-      if (Firebase.apps.isNotEmpty && serverChecked) {
-        await clearStaleSession();
-        return const UserRegistrationResult(
-          isRegistered: false,
-          category: RegisteredCategory.none,
-          status: 'unregistered',
-        );
-      }
-
-      // Check local cache flag as fallback
+      // Check local cache flag as fallback first before declaring unregistered
       final localSubmitted = prefs.getBool('registration_submitted') ?? false;
       final cachedStatus = prefs.getString('approval_status')?.toLowerCase();
       final cachedCategoryStr = prefs.getString('registered_category');
@@ -347,6 +337,42 @@ class RegistrationRouteHelper {
         fallbackCategory = RegisteredCategory.agent;
       } else if (cachedCategoryStr == 'admin') {
         fallbackCategory = RegisteredCategory.admin;
+      }
+
+      if (cachedStatus == 'approved' || (isFtRegistered && cachedStatus == null)) {
+        return UserRegistrationResult(
+          isRegistered: true,
+          category: fallbackCategory,
+          status: 'approved',
+          effectiveUid: uid,
+        );
+      }
+
+      if (cachedStatus == 'rejected') {
+        return UserRegistrationResult(
+          isRegistered: true,
+          category: fallbackCategory,
+          status: 'rejected',
+          effectiveUid: uid,
+        );
+      }
+
+      if (localSubmitted || cachedStatus == 'pending') {
+        return UserRegistrationResult(
+          isRegistered: true,
+          category: fallbackCategory,
+          status: 'pending',
+          effectiveUid: uid,
+        );
+      }
+
+      if (Firebase.apps.isNotEmpty && serverChecked) {
+        await clearStaleSession();
+        return const UserRegistrationResult(
+          isRegistered: false,
+          category: RegisteredCategory.none,
+          status: 'unregistered',
+        );
       }
 
       if (cachedStatus == 'approved' || (isFtRegistered && cachedStatus == null)) {

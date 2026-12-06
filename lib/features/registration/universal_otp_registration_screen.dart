@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -14,7 +15,9 @@ import '../../core/services/local_cache_service.dart';
 import '../../core/services/profile_email_lookup_helper.dart';
 import '../../core/widgets/clan_display_widget.dart';
 import '../auth/services/login_auth_actions.dart';
+import 'services/registration_draft_cleanup_helper.dart';
 import 'theme/registration_theme.dart';
+import 'widgets/email_otp_selection_card.dart';
 
 /// ഒരു പൊതുവായ രജിസ്ട്രേഷൻ / ലോഗിൻ സ്ക്രീൻ ടെംപ്ലേറ്റ്
 /// - ഫോൺ ഒടിപി പൂർണ്ണമായി ഒഴിവാക്കിയിരിക്കുന്നു.
@@ -30,7 +33,8 @@ class UniversalOtpRegistrationScreen extends StatefulWidget {
 }
 
 class _UniversalOtpRegistrationScreenState
-    extends State<UniversalOtpRegistrationScreen> {
+    extends State<UniversalOtpRegistrationScreen>
+    with WidgetsBindingObserver {
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
@@ -51,6 +55,7 @@ class _UniversalOtpRegistrationScreenState
   bool _isLoading = false;
   bool hasSubmitted = false;
   Map<String, dynamic>? userData;
+  Timer? _draftDebounceTimer;
 
   static const String _webClientId =
       '224732363568-2esu3ndodmul0j33u4fub8cpfsj263k6.apps.googleusercontent.com';
@@ -63,48 +68,147 @@ class _UniversalOtpRegistrationScreenState
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _checkSubmissionStatus();
+    _loadDraft();
+
+    _nameController.addListener(_onFieldChanged);
+    _phoneController.addListener(_onFieldChanged);
+    _emailController.addListener(_onEmailEdited);
+    _emailController.addListener(_onFieldChanged);
+    _tharavaduController.addListener(_onFieldChanged);
+    _bandhuController.addListener(_onFieldChanged);
+    _panthiController.addListener(_onFieldChanged);
   }
 
-  // SharedPreferences ലോക്കൽ ക്യാഷും ഒറ്റത്തവണ .get() ഉം ഉപയോഗിച്ച് submission പരിശോധിക്കുന്നു (NO .snapshots())
-  Future<void> _checkSubmissionStatus() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid != null && uid.isNotEmpty) {
-      try {
-        final prefs = await SharedPreferences.getInstance();
-        final isLocalSubmitted = prefs.getBool('universal_reg_submitted_$uid') ?? false;
-        final cachedJson = prefs.getString('universal_reg_data_$uid');
-        if (isLocalSubmitted && cachedJson != null) {
-          if (mounted) {
-            setState(() {
-              hasSubmitted = true;
-              userData = jsonDecode(cachedJson) as Map<String, dynamic>;
-            });
-            return;
-          }
+  void _onEmailEdited() {
+    if (isVerified || isOtpSent) {
+      if (mounted) {
+        setState(() {
+          isVerified = false;
+          isOtpSent = false;
+          authenticatedEmail = null;
+        });
+      }
+    }
+  }
+
+  void _onFieldChanged() {
+    _draftDebounceTimer?.cancel();
+    _draftDebounceTimer = Timer(const Duration(milliseconds: 600), () {
+      _saveDraft();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      _saveDraft();
+    }
+  }
+
+  Future<void> _saveDraft() async {
+    if (hasSubmitted || isSubmitting) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final draftData = {
+        'name': _nameController.text,
+        'phone': _phoneController.text,
+        'email': _emailController.text,
+        'authenticatedEmail': authenticatedEmail,
+        'tharavadu': _tharavaduController.text,
+        'bandhu': _bandhuController.text,
+        'panthi': _panthiController.text,
+        'generatedOtp': generatedOtp,
+        'isOtpSent': isOtpSent,
+        'isVerified': isVerified,
+        'updatedAt': DateTime.now().millisecondsSinceEpoch,
+      };
+      await prefs.setString('universal_otp_registration_draft', jsonEncode(draftData));
+    } catch (e) {
+      debugPrint('Error saving universal registration draft: $e');
+    }
+  }
+
+  Future<void> _loadDraft() async {
+    if (hasSubmitted) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final jsonStr = prefs.getString('universal_otp_registration_draft');
+      if (jsonStr == null || jsonStr.isEmpty) return;
+
+      final Map<String, dynamic> data = jsonDecode(jsonStr);
+      if (!mounted) return;
+
+      setState(() {
+        if ((data['name'] as String?)?.isNotEmpty == true && _nameController.text.isEmpty) {
+          _nameController.text = data['name'];
+        }
+        if ((data['phone'] as String?)?.isNotEmpty == true && _phoneController.text.isEmpty) {
+          _phoneController.text = data['phone'];
+        }
+        if ((data['email'] as String?)?.isNotEmpty == true && _emailController.text.isEmpty) {
+          _emailController.text = data['email'];
+        }
+        if ((data['tharavadu'] as String?)?.isNotEmpty == true && _tharavaduController.text.isEmpty) {
+          _tharavaduController.text = data['tharavadu'];
+        }
+        if ((data['bandhu'] as String?)?.isNotEmpty == true && _bandhuController.text.isEmpty) {
+          _bandhuController.text = data['bandhu'];
+        }
+        if ((data['panthi'] as String?)?.isNotEmpty == true && _panthiController.text.isEmpty) {
+          _panthiController.text = data['panthi'];
         }
 
-        // Single .get() read
-        final doc = await FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(uid).get();
-        if (doc.exists && doc.data() != null) {
-          final data = doc.data()!;
-          await prefs.setBool('universal_reg_submitted_$uid', true);
-          await prefs.setString('universal_reg_data_$uid', jsonEncode(data));
-          if (mounted) {
-            setState(() {
-              hasSubmitted = true;
-              userData = data;
-            });
-          }
+        final savedAuthEmail = data['authenticatedEmail'] as String?;
+        final savedOtp = data['generatedOtp'] as String?;
+        final savedOtpSent = data['isOtpSent'] as bool? ?? false;
+        final savedVerified = data['isVerified'] as bool? ?? false;
+
+        final currentEmail = ProfileEmailLookupHelper.normalizeEmail(_emailController.text);
+        final normalizedAuthEmail = ProfileEmailLookupHelper.normalizeEmail(savedAuthEmail);
+
+        if (currentEmail.isNotEmpty && normalizedAuthEmail.isNotEmpty && currentEmail == normalizedAuthEmail) {
+          authenticatedEmail = savedAuthEmail;
+          generatedOtp = savedOtp ?? '';
+          isOtpSent = savedOtpSent;
+          isVerified = savedVerified;
+        } else {
+          isVerified = false;
+          isOtpSent = false;
         }
-      } catch (e) {
-        debugPrint('Error checking submission status: $e');
-      }
+      });
+    } catch (e) {
+      debugPrint('Error restoring universal registration draft: $e');
+    }
+  }
+
+  Future<void> _clearDraft() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('universal_otp_registration_draft');
+      await RegistrationDraftCleanupHelper.clearAllDraftAndLeadRecords(
+        email: authenticatedEmail ?? _emailController.text,
+      );
+    } catch (e) {
+      debugPrint('Error clearing registration draft: $e');
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _draftDebounceTimer?.cancel();
+    _emailController.removeListener(_onEmailEdited);
+    _emailController.removeListener(_onFieldChanged);
+    _nameController.removeListener(_onFieldChanged);
+    _phoneController.removeListener(_onFieldChanged);
+    _tharavaduController.removeListener(_onFieldChanged);
+    _bandhuController.removeListener(_onFieldChanged);
+    _panthiController.removeListener(_onFieldChanged);
+    _emailController.dispose();
     _nameController.dispose();
     _phoneController.dispose();
     _otpController.dispose();
@@ -115,38 +219,51 @@ class _UniversalOtpRegistrationScreenState
     super.dispose();
   }
 
-  /// 5 അക്കവും 1 ഇംഗ്ലീഷ് വലിയക്ഷരവും അടങ്ങിയ OTP ജനറേറ്റ് ചെയ്യുന്നു (ഉദാ: 54921K)
+  /// 6 അക്ക ആൽഫാന്യൂമെറിക് ഒടിപി ജനറേറ്റ് ചെയ്യുന്നു (ഉദാ: 4B8291)
   String _createCustomOtp() {
-    final secureRandom = Random.secure();
-    final digits = List.generate(5, (_) => secureRandom.nextInt(10)).join();
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    final randomChar = chars[secureRandom.nextInt(chars.length)];
-    return '$digits$randomChar';
+    return EmailOtpDispatcher.generateAlphanumericOtp();
   }
 
   /// OTP ജനറേറ്റ് ചെയ്ത് ഇമെയിലിലേക്ക് അയക്കുന്നു
   void generateCustomOtp(String email) async {
     final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(email);
-    if (cleanEmail.isEmpty) {
+    if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
       _showSnackBar("ദയവായി ഒരു സാധുവായ ഇമെയിൽ നൽകുക", isError: true);
       return;
     }
 
-    final otp = _createCustomOtp();
-
     setState(() {
-      generatedOtp = otp;
-      authenticatedEmail = cleanEmail;
-      isOtpSent = true;
-      _otpController.clear();
+      _isLoading = true;
     });
 
-    await EmailOtpDispatcher.dispatchOtp(
-      context: context,
-      email: cleanEmail,
-      otp: otp,
-      subject: 'Kurichiyar Matrimony - Registration Verification OTP',
-    );
+    try {
+      final otp = _createCustomOtp();
+
+      final sent = await EmailOtpDispatcher.dispatchOtp(
+        context: context,
+        email: cleanEmail,
+        otp: otp,
+        subject: 'Kurichiyar Matrimony - Registration Verification OTP',
+      );
+
+      if (mounted) {
+        setState(() {
+          generatedOtp = otp;
+          authenticatedEmail = cleanEmail;
+          isOtpSent = true;
+          _otpController.clear();
+          if (_emailController.text.trim().isEmpty) {
+            _emailController.text = cleanEmail;
+          }
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   /// Google Sign-In ഫങ്ഷൻ - Single Path ("ഒറ്റ വഴി")
@@ -335,13 +452,14 @@ class _UniversalOtpRegistrationScreenState
         });
       }
 
-      // SharedPreferences local cache save
+      // SharedPreferences local cache save & draft cleanup
       try {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setBool('universal_reg_submitted_$currentUid', true);
         await prefs.setString('universal_reg_data_$currentUid', jsonEncode(profileData));
         await prefs.setString('approval_status', 'pending');
         await prefs.setBool('is_approved', false);
+        await _clearDraft();
       } catch (e) {
         debugPrint('Cache notice: $e');
       }
@@ -613,125 +731,23 @@ class _UniversalOtpRegistrationScreenState
                   ),
                   const SizedBox(height: 28),
 
-                  // 3. Continue with Google ബട്ടൺ
-                  if (!isOtpSent) ...[
-                    OutlinedButton.icon(
-                      onPressed: isLoadingGoogle ? null : handleContinueWithGoogle,
-                      icon: isLoadingGoogle
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.account_circle,
-                              color: RegistrationTheme.primaryNavy, size: 24),
-                      label: const Text(
-                        "Continue with Google (ഇമെയിൽ OTP അയക്കുക)",
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        foregroundColor: RegistrationTheme.primaryNavy,
-                        backgroundColor: Colors.white,
-                        side: const BorderSide(
-                          color: RegistrationTheme.primaryNavy,
-                          width: 1.3,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                  ],
-
-                  // 4. ഇമെയിൽ OTP സ്ഥിരീകരണ ഭാഗം
-                  if (isOtpSent && !isVerified) ...[
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF0FDF4),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFBBF7D0)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(Icons.mark_email_read_outlined,
-                                  color: Color(0xFF16A34A), size: 22),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  "OTP അയച്ചു: $authenticatedEmail",
-                                  style: const TextStyle(
-                                    color: Color(0xFF15803D),
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13.5,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            "ഈ ഇമെയിലിലേക്ക് ലഭിച്ച 5 അക്കവും 1 ഇംഗ്ലീഷ് അക്ഷരവുമുള്ള OTP താഴെ നൽകുക (ഉദാ: 54921K):",
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: Color(0xFF166534),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _otpController,
-                      textCapitalization: TextCapitalization.characters,
-                      maxLength: 6,
-                      decoration: InputDecoration(
-                        hintText: "ഉദാ: 54921A",
-                        prefixIcon: const Icon(Icons.pin_outlined),
-                        counterText: "",
-                        filled: true,
-                        fillColor: Colors.white,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(
-                              color: RegistrationTheme.inputBorder),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: verifyOtp,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: RegistrationTheme.primaryNavy,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            child: const Text(
-                              "വെരിഫൈ ചെയ്യുക (Verify OTP)",
-                              style: TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        TextButton(
-                          onPressed: () =>
-                              generateCustomOtp(authenticatedEmail!),
-                          child: const Text("Resend"),
-                        ),
-                      ],
+                  // 3. ഇമെയിൽ OTP അയക്കലും വെരിഫിക്കേഷനും (Email Selector & OTP Verification Card)
+                  if (!isVerified) ...[
+                    EmailOtpSelectionCard(
+                      emailController: _emailController,
+                      otpController: _otpController,
+                      isEmailOtpSent: isOtpSent,
+                      isVerifyingOtp: _isLoading,
+                      isLoadingGoogle: isLoadingGoogle,
+                      authenticatedEmail: authenticatedEmail,
+                      onSendOtp: (selectedEmail) => generateCustomOtp(selectedEmail),
+                      onGoogleSignIn: handleContinueWithGoogle,
+                      onChangeEmail: () {
+                        setState(() {
+                          isOtpSent = false;
+                        });
+                      },
+                      onVerifyOtp: verifyOtp,
                     ),
                   ],
 
@@ -800,13 +816,17 @@ class _UniversalOtpRegistrationScreenState
                         );
                       },
                       optionsViewBuilder: (context, onSelected, options) {
+                        final maxW = MediaQuery.of(context).size.width - 40;
                         return Align(
                           alignment: Alignment.topLeft,
                           child: Material(
                             elevation: 4.0,
                             borderRadius: BorderRadius.circular(12),
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxHeight: 200, maxWidth: 350),
+                              constraints: BoxConstraints(
+                                maxHeight: 200,
+                                maxWidth: maxW > 0 ? maxW : 300,
+                              ),
                               child: ListView.builder(
                                 padding: EdgeInsets.zero,
                                 shrinkWrap: true,
@@ -894,9 +914,15 @@ class _UniversalOtpRegistrationScreenState
                           : null,
                     ),
                     child: ElevatedButton(
-                      onPressed: isVerified && !isSubmitting
-                          ? _submitRegistration
-                          : null,
+                      onPressed: isSubmitting
+                          ? null
+                          : () {
+                              if (isVerified) {
+                                _submitRegistration();
+                              } else {
+                                _showSnackBar("അടുത്ത ഘട്ടത്തിലേക്ക് കടക്കുന്നതിന് മുമ്പ് ദയവായി നിങ്ങളുടെ ഇമെയിൽ ഒടിപി വെരിഫൈ ചെയ്യുക", isError: true);
+                              }
+                            },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: isVerified
                             ? Colors.transparent

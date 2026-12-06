@@ -190,7 +190,7 @@ class ProfileMatrimonyCardWidget extends StatelessWidget {
     return RepaintBoundary(
       key: globalKey,
       child: Container(
-        width: 320,
+        constraints: const BoxConstraints(maxWidth: 320),
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: const Color(0xFF0D0D11), // Deep black-grey

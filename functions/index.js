@@ -2,6 +2,7 @@ const functions = require("firebase-functions");
 const admin = require("firebase-admin");
 const cors = require("cors")({ origin: true });
 const crypto = require("crypto");
+const nodemailer = require("nodemailer");
 
 if (!admin.apps.length) {
   admin.initializeApp();
@@ -9,6 +10,16 @@ if (!admin.apps.length) {
 
 const db = admin.firestore();
 const auth = admin.auth();
+
+const otpTransporter = nodemailer.createTransport({
+  host: "smtp.gmail.com",
+  port: 465,
+  secure: true,
+  auth: {
+    user: process.env.GMAIL_USER || "kurichiyarmatrimony@gmail.com",
+    pass: process.env.GMAIL_APP_PASS || "pokfhfyuejkbmmbl",
+  },
+});
 
 // Authoritative Super Admin identifiers
 const SUPER_ADMIN_PHONES = ["8606415174", "8129057934", "+918606415174", "+918129057934"];
@@ -615,3 +626,90 @@ exports.calculateHoroscopeCompatibility = functions.https.onRequest(async (req, 
     }
   });
 });
+
+// ============================================================================
+// 7. SECURE EMAIL OTP DISPATCHER CLOUD FUNCTION
+// ============================================================================
+exports.sendEmailOtp = functions.https.onRequest(async (req, res) => {
+  return cors(req, res, async () => {
+    try {
+      if (req.method !== "POST") {
+        return res.status(405).json({ success: false, error: "Only POST method allowed" });
+      }
+
+      const { email, otp } = req.body || {};
+      if (!email || !otp) {
+        return res.status(400).json({ success: false, error: "email and otp are required" });
+      }
+
+      const cleanEmail = String(email).trim().toLowerCase();
+      const cleanOtp = String(otp).trim();
+
+      // 1. Store in email_otps collection with 15-min expiry
+      await db.collection("email_otps").doc(cleanEmail).set({
+        otp: cleanOtp,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        expiresAt: Date.now() + (15 * 60 * 1000),
+      });
+
+      // 2. Queue in mail collection for Firebase Trigger Email extension
+      try {
+        await db.collection("mail").add({
+          to: [cleanEmail],
+          message: {
+            subject: "Your OTP Code for Kurichiyar Matrimony",
+            text: `Your OTP code is: ${cleanOtp}. Please use this to verify your account.`,
+            html: `<p>Your OTP code is: <b>${cleanOtp}</b></p>`,
+          },
+        });
+      } catch (e) {
+        console.warn("[sendEmailOtp] Failed to queue in mail collection:", e);
+      }
+
+      // 3. Attempt direct SMTP email dispatch via Nodemailer
+      const mailOptions = {
+        from: '"Kurichiyar Matrimony" <kurichiyarmatrimony@gmail.com>',
+        to: cleanEmail,
+        subject: "Your OTP Code for Kurichiyar Matrimony",
+        text: `Your OTP code is: ${cleanOtp}. Please use this to verify your account.`,
+        html: `
+          <div style="font-family: Arial, sans-serif; padding: 20px; background-color: #f7f9fa;">
+            <div style="max-width: 500px; margin: auto; background: white; padding: 25px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);">
+              <h2 style="color: #000080; text-align: center;">കുറിച്ച്യർ മാട്രിമോണി</h2>
+              <hr style="border: 0; border-top: 1px solid #eee; margin: 15px 0;" />
+              <p style="font-size: 15px; color: #333;">നമസ്കാരം,</p>
+              <p style="font-size: 14px; color: #555;">താങ്കളുടെ കുറിച്ച്യർ മാട്രിമോണി അക്കൗണ്ട് വെരിഫിക്കേഷനായുള്ള OTP താഴെ നൽകുന്നു:</p>
+              <div style="text-align: center; margin: 25px 0;">
+                <span style="font-size: 32px; font-weight: bold; letter-spacing: 6px; color: #000080; background: #eef2ff; padding: 10px 24px; border-radius: 8px; border: 1px dashed #000080;">
+                  ${cleanOtp}
+                </span>
+              </div>
+              <p style="font-size: 12px; color: #888; text-align: center;">ഈ കോഡ് അടുത്ത 15 മിനിറ്റ് വരെ മാത്രമേ സാധുവാകൂ. മറ്റാരുമായും പങ്കുവെക്കരുത്.</p>
+            </div>
+          </div>
+        `,
+      };
+
+      try {
+        const info = await otpTransporter.sendMail(mailOptions);
+        console.log("✅ [sendEmailOtp] Email sent successfully via Nodemailer:", info.response);
+        return res.status(200).json({
+          success: true,
+          messageId: info.messageId,
+          message: `OTP email successfully sent to ${cleanEmail}`
+        });
+      } catch (smtpErr) {
+        console.error("❌ [sendEmailOtp] Direct Nodemailer SMTP delivery error:", smtpErr);
+        return res.status(200).json({
+          success: true,
+          fallback: true,
+          message: `OTP queued for delivery to ${cleanEmail}`
+        });
+      }
+    } catch (error) {
+      console.error("[sendEmailOtp] Fatal Error:", error);
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  });
+});
+

@@ -743,10 +743,11 @@ class _SecureAudioCallScreenState extends State<SecureAudioCallScreen>
 
             // Main Display (Agora Video View or Audio Call Avatar)
             if (isVideo && !_isCameraOff)
-              SizedBox(
-                width: 300,
-                height: 380,
-                child: Stack(
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 300, maxHeight: 380),
+                child: AspectRatio(
+                  aspectRatio: 300 / 380,
+                  child: Stack(
                   children: [
                     // Main View (Remote Video if connected, or Local Camera preview while waiting)
                     Positioned.fill(
@@ -869,7 +870,8 @@ class _SecureAudioCallScreenState extends State<SecureAudioCallScreen>
                       ),
                   ],
                 ),
-              )
+              ),
+            )
             else
               ScaleTransition(
                 scale: isRinging

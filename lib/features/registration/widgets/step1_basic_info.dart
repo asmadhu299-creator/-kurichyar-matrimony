@@ -112,6 +112,25 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
     if (isSyntheticEmail(widget.emailController.text)) {
       widget.emailController.clear();
     }
+    widget.emailController.addListener(_onEmailEdited);
+  }
+
+  void _onEmailEdited() {
+    if (widget.isPhoneVerified || _isEmailOtpSent) {
+      widget.onPhoneVerifiedChanged(false);
+      if (mounted) {
+        setState(() {
+          _isEmailOtpSent = false;
+          _authenticatedEmail = null;
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.emailController.removeListener(_onEmailEdited);
+    super.dispose();
   }
 
   static const String _webClientId =
@@ -142,17 +161,14 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
     return digits;
   }
 
-  /// 5 അക്കവും 1 ഇംഗ്ലീഷ് വലിയക്ഷരവും അടങ്ങിയ OTP ജനറേറ്റ് ചെയ്യുന്നു (ഉദാ: 54921K)
+  /// 6 അക്ക ഒടിപി ജനറേറ്റ് ചെയ്യുന്നു (ഉദാ: 482910)
   String _createCustomOtp() {
-    final secureRandom = Random.secure();
-    final digits = List.generate(5, (_) => secureRandom.nextInt(10)).join();
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    final randomChar = chars[secureRandom.nextInt(chars.length)];
-    return '$digits$randomChar';
+    return EmailOtpDispatcher.generateAlphanumericOtp();
   }
 
   /// OTP ജനറേറ്റ് ചെയ്ത് ഇമെയിലിലേക്ക് അയക്കുന്നു
   void _generateCustomOtp(String email) async {
+    widget.onPhoneVerifiedChanged(false);
     final cleanEmail = email.trim().toLowerCase();
     if (cleanEmail.isEmpty || !cleanEmail.contains('@')) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -174,24 +190,38 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
       return;
     }
 
-    final otp = _createCustomOtp();
-
     setState(() {
-      _generatedOtp = otp;
-      _authenticatedEmail = cleanEmail;
-      _isEmailOtpSent = true;
-      widget.otpController.clear();
-      if (widget.emailController.text.trim().isEmpty) {
-        widget.emailController.text = cleanEmail;
-      }
+      _isVerifyingOtp = true;
     });
 
-    await EmailOtpDispatcher.dispatchOtp(
-      context: context,
-      email: cleanEmail,
-      otp: otp,
-      subject: 'Kurichya Matrimony - Registration Verification OTP',
-    );
+    try {
+      final otp = _createCustomOtp();
+
+      final sent = await EmailOtpDispatcher.dispatchOtp(
+        context: context,
+        email: cleanEmail,
+        otp: otp,
+        subject: 'Kurichya Matrimony - Registration Verification OTP',
+      );
+
+      if (mounted) {
+        setState(() {
+          _generatedOtp = otp;
+          _authenticatedEmail = cleanEmail;
+          _isEmailOtpSent = true;
+          widget.otpController.clear();
+          if (widget.emailController.text.trim().isEmpty) {
+            widget.emailController.text = cleanEmail;
+          }
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isVerifyingOtp = false;
+        });
+      }
+    }
   }
 
   /// Google Sign-In ഫങ്ഷൻ
@@ -426,11 +456,12 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
             ),
             const SizedBox(height: 8),
 
-            // 4. Locked Email Address Field (Populated via Google Sign-In / QR)
+            // 4. Email Address Field (Editable or locked post OTP)
             TextFormField(
               controller: widget.emailController,
-              readOnly: true,
-              enableInteractiveSelection: false,
+              readOnly: _isEmailOtpSent || widget.isPhoneVerified,
+              enableInteractiveSelection: true,
+              keyboardType: TextInputType.emailAddress,
               decoration: InputDecoration(
                 labelText: RegistrationLocalizer.emailLabel(context),
                 hintText: RegistrationLocalizer.chooseViaGoogleHint(context),
@@ -673,12 +704,15 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                   border: Border.all(color: const Color(0xFF86EFAC)),
                 ),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    const Icon(Icons.check_circle, color: Color(0xFF16A34A), size: 24),
-                    const SizedBox(width: 10),
+                    const Icon(Icons.check_circle, color: Color(0xFF16A34A), size: 22),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'ഇമെയിൽ OTP വെരിഫിക്കേഷൻ വിജയകരമായി പൂർത്തിയായി! ✓${_authenticatedEmail != null ? ' ($_authenticatedEmail)' : ''}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Color(0xFF15803D),
                           fontWeight: FontWeight.w700,
@@ -686,6 +720,7 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                         ),
                       ),
                     ),
+                    const SizedBox(width: 6),
                     TextButton(
                       onPressed: () {
                         widget.onPhoneVerifiedChanged(false);
@@ -693,6 +728,11 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                           _isEmailOtpSent = false;
                         });
                       },
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        minimumSize: Size.zero,
+                      ),
                       child: const Text('മാറ്റുക', style: TextStyle(color: Color(0xFF15803D), fontWeight: FontWeight.bold)),
                     ),
                   ],
@@ -729,6 +769,7 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
             ),
             const SizedBox(height: 12),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: TextFormField(
@@ -739,8 +780,13 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                     textAlign: TextAlign.center,
                     decoration: const InputDecoration(
                       labelText: 'Day (DD)',
+                      labelStyle: TextStyle(fontSize: 12),
+                      floatingLabelStyle: TextStyle(fontSize: 11),
                       border: OutlineInputBorder(),
                       counterText: '',
+                      contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+                      errorStyle: TextStyle(fontSize: 10, height: 1.1),
+                      errorMaxLines: 2,
                     ),
                     onChanged: (val) {
                       if (val.length == 2) {
@@ -748,16 +794,16 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                       }
                     },
                     validator: (v) {
-                      if (v == null || v.trim().isEmpty) return 'Required';
+                      if (v == null || v.trim().isEmpty) return 'Req';
                       final day = int.tryParse(v.trim());
                       if (day == null || day < 1 || day > 31) {
-                        return 'Invalid (1-31)';
+                        return 'Invalid';
                       }
                       return null;
                     },
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 6),
                 Expanded(
                   child: TextFormField(
                     controller: widget.dobMonthController,
@@ -767,8 +813,13 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                     textAlign: TextAlign.center,
                     decoration: const InputDecoration(
                       labelText: 'Month (MM)',
+                      labelStyle: TextStyle(fontSize: 12),
+                      floatingLabelStyle: TextStyle(fontSize: 11),
                       border: OutlineInputBorder(),
                       counterText: '',
+                      contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+                      errorStyle: TextStyle(fontSize: 10, height: 1.1),
+                      errorMaxLines: 2,
                     ),
                     onChanged: (val) {
                       if (val.length == 2) {
@@ -778,16 +829,16 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                       }
                     },
                     validator: (v) {
-                      if (v == null || v.trim().isEmpty) return 'Required';
+                      if (v == null || v.trim().isEmpty) return 'Req';
                       final month = int.tryParse(v.trim());
                       if (month == null || month < 1 || month > 12) {
-                        return 'Invalid (1-12)';
+                        return 'Invalid';
                       }
                       return null;
                     },
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 6),
                 Expanded(
                   child: TextFormField(
                     controller: widget.dobYearController,
@@ -797,8 +848,13 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                     textAlign: TextAlign.center,
                     decoration: const InputDecoration(
                       labelText: 'Year (YYYY)',
+                      labelStyle: TextStyle(fontSize: 12),
+                      floatingLabelStyle: TextStyle(fontSize: 11),
                       border: OutlineInputBorder(),
                       counterText: '',
+                      contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+                      errorStyle: TextStyle(fontSize: 10, height: 1.1),
+                      errorMaxLines: 2,
                     ),
                     onChanged: (val) {
                       if (val.isEmpty) {
@@ -806,13 +862,13 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
                       }
                     },
                     validator: (v) {
-                      if (v == null || v.trim().isEmpty) return 'Required';
+                      if (v == null || v.trim().isEmpty) return 'Req';
                       final year = int.tryParse(v.trim());
                       final currentYear = DateTime.now().year;
                       if (year == null ||
                           year < 1940 ||
                           year > currentYear - 20) {
-                        return 'Must be at least 20 years old';
+                        return 'Min 20 yrs';
                       }
                       return null;
                     },
