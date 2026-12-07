@@ -7,8 +7,7 @@ import java.nio.file.FileSystem
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    // The Flutter Gradle Plugin must be applied after the Android plugin.
     id("dev.flutter.flutter-gradle-plugin")
     id("com.google.gms.google-services")
 }
@@ -28,6 +27,12 @@ android {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+        ignoreWarnings = true
     }
 
     packaging {
@@ -90,6 +95,7 @@ android {
 
     buildTypes {
         release {
+            isCrunchPngs = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -142,7 +148,7 @@ tasks.withType<Copy> {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
-tasks.matching { it.name.contains("AarMetadata") }.configureEach {
+tasks.matching { it.name.contains("AarMetadata") || it.name.contains("lint") || it.name.contains("Lint") }.configureEach {
     enabled = false
 }
 

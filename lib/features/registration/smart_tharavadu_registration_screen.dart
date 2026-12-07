@@ -10,6 +10,7 @@ import '../../core/utils/app_toast.dart';
 import '../../core/utils/haptic_helper.dart';
 import '../clan_feed/tharavadu_list.dart';
 import '../../core/services/image_compression_service.dart';
+import '../../core/services/app_image_picker.dart';
 import '../family_tree/family_tree_home_screen.dart';
 
 /// Dedicated Smart Tharavadu / Family Tree Member Registration Screen.
@@ -67,12 +68,9 @@ class _SmartTharavaduRegistrationScreenState
 
   Future<void> _pickImage(ImageSource source) async {
     try {
-      final picker = ImagePicker();
-      final picked = await picker.pickImage(
+      final picked = await AppImagePicker.pickImage(
+        context: context,
         source: source,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 70,
       );
       if (picked != null) {
         final bytes = await picked.readAsBytes();

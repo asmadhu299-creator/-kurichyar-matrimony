@@ -9,6 +9,7 @@ import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/widgets/auth_wrapper.dart';
 import '../../core/services/photo_quality_validator_service.dart';
+import '../../core/services/app_image_picker.dart';
 import '../dashboard/dashboard_shell.dart';
 
 class ForcePhotoUploadScreen extends StatefulWidget {
@@ -30,11 +31,9 @@ class _ForcePhotoUploadScreenState extends State<ForcePhotoUploadScreen> {
 
   Future<void> _pickImage(ImageSource source) async {
     try {
-      final picked = await _picker.pickImage(
+      final picked = await AppImagePicker.pickImage(
+        context: context,
         source: source,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 75,
       );
 
       if (picked != null) {

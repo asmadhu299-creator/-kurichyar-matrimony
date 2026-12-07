@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../services/firebase_storage_service.dart';
+import '../services/app_image_picker.dart';
 
 /// പ്രൊഫൈൽ ഫോട്ടോ മാറ്റാനും, പുതിയത് അപ്‌ലോഡ് ചെയ്യാനും,
 /// നീക്കം ചെയ്യാനുമുള്ള ബോട്ടം ഷീറ്റ്
@@ -86,12 +87,9 @@ Future<void> _pickAndUploadPhoto(
   String? customUserId,
 }) async {
   try {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(
+    final picked = await AppImagePicker.pickImage(
+      context: context,
       source: source,
-      maxWidth: 1024,
-      maxHeight: 1024,
-      imageQuality: 80,
     );
 
     if (picked == null) return;

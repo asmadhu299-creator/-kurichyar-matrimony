@@ -119,7 +119,7 @@ class AnnouncementsSection extends StatelessWidget {
           ),
         ),
         SizedBox(
-          height: 310,
+          height: 330,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),

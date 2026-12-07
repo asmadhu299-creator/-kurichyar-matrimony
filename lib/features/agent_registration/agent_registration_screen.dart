@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:mobile_number/mobile_number.dart';
+import 'package:kurichiyar_matrimony/core/services/app_image_picker.dart';
 import '../../core/models/models.dart';
 import '../../core/widgets/universal_tharavadu_dropdown.dart';
 import '../registration/theme/registration_theme.dart';
@@ -155,12 +156,7 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
 
   Future<void> _pickAndVerifyImage() async {
     try {
-      final pickedFile = await _picker.pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 75,
-      );
+      final pickedFile = await AppImagePicker.pickFromGallery(context: context);
       if (pickedFile == null) return;
 
       setState(() => _isLoading = true);

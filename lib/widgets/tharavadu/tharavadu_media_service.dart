@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:video_player/video_player.dart';
 import '../../core/services/image_compression_service.dart';
+import '../../core/services/app_image_picker.dart';
 
 class TharavaduMediaService {
   static final TharavaduMediaService instance =
@@ -17,12 +18,7 @@ class TharavaduMediaService {
   /// Pick an image from gallery
   Future<File?> pickImage() async {
     try {
-      final picked = await _picker.pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 75,
-      );
+      final picked = await AppImagePicker.pickFromGallery();
       if (picked != null) {
         return File(picked.path);
       }
@@ -83,17 +79,19 @@ class TharavaduMediaService {
     String? bucket,
   }) async {
     try {
+      final isImage = ['jpg', 'jpeg', 'png', 'webp', 'heic'].contains(fileExt.toLowerCase());
+      final targetExt = isImage ? 'jpg' : fileExt;
       final fileName =
-          '${DateTime.now().millisecondsSinceEpoch}_$userId.$fileExt';
+          '${DateTime.now().millisecondsSinceEpoch}_$userId.$targetExt';
       Uint8List compressed = bytes;
-      if (['jpg', 'jpeg', 'png', 'webp'].contains(fileExt.toLowerCase())) {
+      if (isImage) {
         compressed = await ImageCompressionService.compressImageBytes(bytes);
       }
 
       final folder = bucket ?? 'feed_media';
       final ref = _storage.ref().child('$folder/$fileName');
       final metadata = SettableMetadata(
-        contentType: fileExt == 'mp4' ? 'video/mp4' : 'image/$fileExt',
+        contentType: isImage ? 'image/jpeg' : (fileExt == 'mp4' ? 'video/mp4' : 'application/octet-stream'),
         cacheControl: 'public, max-age=3600',
       );
 

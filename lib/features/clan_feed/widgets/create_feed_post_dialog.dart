@@ -8,6 +8,7 @@ import '../../../core/services/matching_service.dart';
 import '../../../core/services/tharavadu_feed_service.dart';
 import '../../../widgets/tharavadu/tharavadu_media_service.dart';
 import '../../../core/services/guest_permission_service.dart';
+import '../../../core/services/app_image_picker.dart';
 import '../tharavadu_list.dart';
 
 class CreateFeedPostDialog extends StatefulWidget {
@@ -48,11 +49,9 @@ class _CreateFeedPostDialogState extends State<CreateFeedPostDialog> {
       return;
     }
     try {
-      final XFile? pickedFile = await _imagePicker.pickImage(
+      final XFile? pickedFile = await AppImagePicker.pickImage(
+        context: context,
         source: source,
-        maxWidth: 1080,
-        maxHeight: 1080,
-        imageQuality: 80,
       );
       if (pickedFile != null) {
         final bytes = await pickedFile.readAsBytes();

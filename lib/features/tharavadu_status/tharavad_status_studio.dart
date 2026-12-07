@@ -1054,14 +1054,18 @@ class TharavadMediaDispatcher {
   TharavadMediaDispatcher._();
 
   /// നേരിട്ട് ക്യാമറയിലോ ഗാലറിയിലോ ഫോട്ടോയെടുത്ത് 10-പോയിന്റ് എഡിറ്റിംഗ് ടൂളിലേക്ക് പോകുന്നു
+import '../../core/services/app_image_picker.dart';
+
   Future<void> pickAndEditPhoto(
     BuildContext context, {
     required String tharavadId,
     required String tharavadName,
     required ImageSource source,
   }) async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(source: source);
+    final picked = await AppImagePicker.pickImage(
+      context: context,
+      source: source,
+    );
     if (picked == null || !context.mounted) return;
 
     Navigator.push(

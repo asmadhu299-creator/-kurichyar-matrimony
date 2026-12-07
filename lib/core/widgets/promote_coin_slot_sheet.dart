@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/coin_ad_slot_model.dart';
 import 'package:kurichiyar_matrimony/core/services/coin_ad_slot_service.dart';
+import 'package:kurichiyar_matrimony/core/services/app_image_picker.dart';
 import '../utils/mock_data.dart';
 import '../../features/premium_packages/cashfree_service.dart';
 import '../../features/premium_packages/payment_celebration_dialog.dart';
@@ -28,11 +29,9 @@ class _PromoteCoinSlotSheetState extends State<PromoteCoinSlotSheet> {
 
   Future<void> _pickImage(ImageSource source) async {
     try {
-      final photo = await _picker.pickImage(
+      final photo = await AppImagePicker.pickImage(
+        context: context,
         source: source,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 75,
       );
       if (photo != null) {
         setState(() {

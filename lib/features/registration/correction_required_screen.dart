@@ -73,14 +73,10 @@ class _CorrectionRequiredScreenState extends State<CorrectionRequiredScreen> {
     }
   }
 
+import '../../core/services/app_image_picker.dart';
+
   Future<void> _pickImage(String field) async {
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1024,
-      maxHeight: 1024,
-      imageQuality: 75,
-    );
+    final pickedFile = await AppImagePicker.pickFromGallery(context: context);
 
     if (pickedFile != null) {
       setState(() {

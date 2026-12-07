@@ -1,7 +1,8 @@
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:image/image.dart' as img;
+import '../../../core/services/app_image_picker.dart';
+import '../../../core/services/image_compression_service.dart';
 
 /// Helper for picking, decoding, baking orientation and compressing profile photos
 class FamilyImagePickerHelper {
@@ -9,22 +10,13 @@ class FamilyImagePickerHelper {
     ImageSource source = ImageSource.gallery,
   ]) async {
     try {
-      final picker = ImagePicker();
-      final picked = await picker.pickImage(
+      final picked = await AppImagePicker.pickImage(
         source: source,
-        maxWidth: 800,
-        maxHeight: 800,
-        imageQuality: 85,
       );
       if (picked == null) return null;
 
       final rawBytes = await picked.readAsBytes();
-      final decoded = img.decodeImage(rawBytes);
-      if (decoded == null) return null;
-
-      final oriented = img.bakeOrientation(decoded);
-      final jpgBytes = img.encodeJpg(oriented, quality: 80);
-      return Uint8List.fromList(jpgBytes);
+      return await ImageCompressionService.compressImageBytes(rawBytes);
     } catch (e) {
       debugPrint('Error picking and compressing image: $e');
       return null;

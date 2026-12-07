@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:io';
 import 'dart:math';
 import 'package:image_picker/image_picker.dart';
+import 'package:kurichiyar_matrimony/core/services/app_image_picker.dart';
 import 'agent_qr_scanner_screen.dart';
 
 class AgentFastRegistrationScreen extends StatefulWidget {
@@ -32,13 +33,7 @@ class _AgentFastRegistrationScreenState
   }
 
   Future<void> _pickImage() async {
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1024,
-      maxHeight: 1024,
-      imageQuality: 75,
-    );
+    final pickedFile = await AppImagePicker.pickFromGallery(context: context);
     if (pickedFile != null) {
       setState(() {
         _selectedImage = File(pickedFile.path);

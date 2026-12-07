@@ -16,6 +16,8 @@ import '../../core/models/models.dart';
 import '../clan_feed/tharavadu_list.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/services/image_validation_service.dart';
+import '../../core/services/image_compression_service.dart';
+import '../../core/services/app_image_picker.dart';
 import '../../core/services/pincode_service.dart';
 import '../../core/services/notification_manager.dart';
 

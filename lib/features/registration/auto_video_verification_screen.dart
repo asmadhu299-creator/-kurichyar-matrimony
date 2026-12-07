@@ -379,8 +379,7 @@ class _AutoVideoVerificationScreenState
                       // Circular Camera Frame Preview
                       Center(
                         child: Container(
-                          width: 280,
-                          height: 280,
+                          constraints: const BoxConstraints(maxWidth: 280, maxHeight: 280),
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             border: Border.all(

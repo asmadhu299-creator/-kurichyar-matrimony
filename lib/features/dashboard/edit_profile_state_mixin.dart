@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/models/models.dart';
 import 'package:kurichiyar_matrimony/core/utils/mock_data.dart';
 import '../../core/services/photo_quality_validator_service.dart';
+import '../../core/services/app_image_picker.dart';
 import '../../core/widgets/portrait_image_cropper_dialog.dart';
 import '../clan_feed/tharavadu_list.dart';
 import 'wedding_success_page.dart';
@@ -506,13 +507,7 @@ mixin EditProfileStateMixin<T extends StatefulWidget>
   void _showPhotoValidationError(String message) => showPhotoValidationError(message);
 
   Future<void> pickAndUploadPhoto() async {
-    final picker = ImagePicker();
-    final image = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1024,
-      maxHeight: 1024,
-      imageQuality: 75,
-    );
+    final image = await AppImagePicker.pickFromGallery(context: context);
     if (image == null) return;
 
     // Strict Quality & Safety Validation before upload:
@@ -590,13 +585,7 @@ mixin EditProfileStateMixin<T extends StatefulWidget>
   }
 
   Future<void> pickAndUploadFullLengthPhoto() async {
-    final picker = ImagePicker();
-    final image = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1024,
-      maxHeight: 1024,
-      imageQuality: 75,
-    );
+    final image = await AppImagePicker.pickFromGallery(context: context);
     if (image == null) return;
 
     final initialFile = File(image.path);
@@ -724,13 +713,7 @@ mixin EditProfileStateMixin<T extends StatefulWidget>
   }
 
   Future<void> pickAndUploadAdditionalPhoto() async {
-    final picker = ImagePicker();
-    final image = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1024,
-      maxHeight: 1024,
-      imageQuality: 75,
-    );
+    final image = await AppImagePicker.pickFromGallery(context: context);
     if (image == null) return;
 
     final file = File(image.path);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/services/photo_quality_validator_service.dart';
+import '../../core/services/app_image_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 
@@ -21,13 +22,9 @@ class _CorrectionScreenState extends State<CorrectionScreen> {
   File? _newIdDocument;
   File? _newProfilePhoto;
   bool _isSubmitting = false;
+
   Future<void> _pickImage(bool isProfilePhoto) async {
-    final pickedFile = await _picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1024,
-      maxHeight: 1024,
-      imageQuality: 75,
-    );
+    final pickedFile = await AppImagePicker.pickFromGallery(context: context);
     if (pickedFile != null) {
       final file = File(pickedFile.path);
       if (isProfilePhoto) {

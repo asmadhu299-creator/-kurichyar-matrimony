@@ -14,6 +14,7 @@ import '../../../../core/models/status_category.dart';
 import '../../../../core/services/tharavadu_stories_service.dart';
 import '../../../../core/services/status_service.dart';
 import '../../../../core/services/supabase_story_service.dart';
+import '../../../../core/services/app_image_picker.dart';
 import '../../../../core/utils/mock_data.dart';
 import '../../../clan_feed/tharavadu_list.dart';
 
@@ -162,12 +163,9 @@ class _CreateTharavaduStatusSheetState extends State<CreateTharavaduStatusSheet>
 
   Future<void> _pickImage(ImageSource source) async {
     try {
-      final picker = ImagePicker();
-      final picked = await picker.pickImage(
+      final picked = await AppImagePicker.pickImage(
+        context: context,
         source: source,
-        maxWidth: 1200,
-        maxHeight: 1200,
-        imageQuality: 85,
       );
 
       if (picked != null) {

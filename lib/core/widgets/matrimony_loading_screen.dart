@@ -184,7 +184,7 @@ class _MatrimonyLoadingScreenState extends State<MatrimonyLoadingScreen>
         child: Material(
           color: Colors.transparent,
           child: Container(
-            width: 290,
+            constraints: const BoxConstraints(maxWidth: 290),
             padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
             decoration: BoxDecoration(
               color: Colors.white,

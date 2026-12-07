@@ -108,11 +108,9 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('picker_pending_target', isProfile ? 'profile' : 'id');
 
-      final img = await _picker.pickImage(
+      final img = await AppImagePicker.pickImage(
+        context: context,
         source: source,
-        maxWidth: 1024,
-        maxHeight: 1024,
-        imageQuality: 80,
       );
       if (img == null) {
         await prefs.remove('picker_pending_target');
@@ -128,20 +126,21 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
 
   Future<void> _processPickedImage(XFile img, bool isProfile) async {
     try {
-      final bytes = await img.readAsBytes();
-      final ext = img.name.split('.').last.toLowerCase();
-      final mimeType = (ext == 'png') ? 'image/png' : 'image/jpeg';
-      final fileName = '${DateTime.now().millisecondsSinceEpoch}_${img.name}';
+      final compressedFile = await ImageCompressionService.compressImageFile(File(img.path));
+      final bytes = await compressedFile.readAsBytes();
+      const mimeType = 'image/jpeg';
+      final baseName = img.name.replaceAll(RegExp(r'\.[^.]+$'), '');
+      final fileName = '${DateTime.now().millisecondsSinceEpoch}_$baseName.jpg';
 
       setState(() {
         if (isProfile) {
           _profilePhotoError = null;
           _profilePhotoBytes = bytes;
-          _profilePhotoLocalPath = img.path;
+          _profilePhotoLocalPath = compressedFile.path;
           _isUploadingProfile = true;
         } else {
           _idDocumentBytes = bytes;
-          _idDocumentLocalPath = img.path;
+          _idDocumentLocalPath = compressedFile.path;
           _isUploadingID = true;
         }
       });
@@ -150,7 +149,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
 
       // HARD BLOCKING Photo Quality & AI Validation
       if (isProfile) {
-        final valResult = await PhotoQualityValidatorService.instance.validateProfilePhoto(File(img.path));
+        final valResult = await PhotoQualityValidatorService.instance.validateProfilePhoto(compressedFile);
         if (!valResult.isValid) {
           final errMsg = valResult.getLocalizedMessage(context);
           if (mounted) {

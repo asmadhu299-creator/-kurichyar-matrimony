@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/services/app_image_picker.dart';
 
 /// Attachment picker bottom sheet for ChatRoomScreen without mock media.
 class ChatAttachmentSheet {
@@ -19,8 +20,8 @@ class ChatAttachmentSheet {
             children: [
               _option(Icons.photo, 'ഫോട്ടോ', Colors.blue, () async {
                 Navigator.pop(sheetCtx);
-                final img = await imagePicker.pickImage(
-                  source: ImageSource.gallery,
+                final img = await AppImagePicker.pickFromGallery(
+                  context: context,
                 );
                 if (img != null) onSendMedia(img.path, 'image');
               }),

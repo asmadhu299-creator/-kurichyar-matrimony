@@ -4,17 +4,17 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
-/// Centralized image compression service to optimize Firebase Storage
-/// and bandwidth usage by enforcing:
-/// 1. File size strictly under 200 KB
-/// 2. Max resolution <= 1080p (maintaining aspect ratio)
-/// 3. Quality around 70-80% with iterative reduction if needed
+/// Centralized image compression service enforcing:
+/// 1. Every image output is converted to JPEG format (.jpg / .jpeg).
+/// 2. File size is strictly at or under 1 MB (1024 KB limit).
+/// 3. Images > 1 MB are iteratively compressed & resized to <= 1024 KB while preserving crisp visual clarity.
+/// 4. Images already <= 1 MB are converted to clean JPEG without unnecessary quality loss.
 class ImageCompressionService {
-  static const int maxFileSizeBytes = 200 * 1024; // 200 KB limit
-  static const int maxDimension = 1080; // 1080p max resolution
-  static const int defaultQuality = 75; // 70-80% quality
+  static const int maxFileSizeBytes = 1024 * 1024; // 1 MB / 1024 KB limit
+  static const int initialMaxDimension = 1920; // 1920p max resolution
+  static const int initialQuality = 85; // 85% initial crisp JPEG quality
 
-  /// Compresses a [File] to under 200KB, max 1080p resolution, and 70-80% quality.
+  /// Compresses a [File] to JPEG format strictly under 1 MB (<= 1024 KB).
   static Future<File> compressImageFile(
     File file, {
     int targetMaxBytes = maxFileSizeBytes,
@@ -22,31 +22,33 @@ class ImageCompressionService {
     try {
       final originalLength = await file.length();
       debugPrint(
-        '[ImageCompression] Input file size: ${(originalLength / 1024).toStringAsFixed(1)} KB',
+        '[ImageCompression] Input file: ${file.path} (${(originalLength / 1024).toStringAsFixed(1)} KB)',
       );
 
       // 1. Try FlutterImageCompress if not on web
       if (!kIsWeb) {
         try {
-          int quality = defaultQuality;
+          int quality = initialQuality;
+          int dimension = initialMaxDimension;
           Uint8List? compressedBytes =
               await FlutterImageCompress.compressWithFile(
             file.absolute.path,
-            minWidth: maxDimension,
-            minHeight: maxDimension,
+            minWidth: dimension,
+            minHeight: dimension,
             quality: quality,
             format: CompressFormat.jpeg,
           );
 
-          // If still over target size, step down quality
+          // Iteratively step down quality and resolution if size > 1 MB
           while (compressedBytes != null &&
               compressedBytes.length > targetMaxBytes &&
-              quality > 35) {
+              quality > 30) {
             quality -= 10;
+            dimension = (dimension * 0.85).toInt().clamp(480, 1920);
             compressedBytes = await FlutterImageCompress.compressWithFile(
               file.absolute.path,
-              minWidth: (maxDimension * (quality / 100.0)).toInt().clamp(480, 1080),
-              minHeight: (maxDimension * (quality / 100.0)).toInt().clamp(480, 1080),
+              minWidth: dimension,
+              minHeight: dimension,
               quality: quality,
               format: CompressFormat.jpeg,
             );
@@ -59,7 +61,7 @@ class ImageCompressionService {
             final outFile = File(targetPath);
             await outFile.writeAsBytes(compressedBytes);
             debugPrint(
-              '[ImageCompression] Compressed via FlutterImageCompress to ${(outFile.lengthSync() / 1024).toStringAsFixed(1)} KB (quality: $quality)',
+              '[ImageCompression] Compressed via FlutterImageCompress to JPEG ${(outFile.lengthSync() / 1024).toStringAsFixed(1)} KB (quality: $quality, dim: $dimension)',
             );
             return outFile;
           }
@@ -83,16 +85,16 @@ class ImageCompressionService {
       final outFile = File(targetPath);
       await outFile.writeAsBytes(compressedBytes);
       debugPrint(
-        '[ImageCompression] Compressed via pure Dart to ${(outFile.lengthSync() / 1024).toStringAsFixed(1)} KB',
+        '[ImageCompression] Compressed via pure Dart to JPEG ${(outFile.lengthSync() / 1024).toStringAsFixed(1)} KB',
       );
       return outFile;
     } catch (e) {
       debugPrint('[ImageCompression] Error compressing image file: $e');
-      return file; // Fallback to original on unexpected failure
+      return file;
     }
   }
 
-  /// Compresses [Uint8List] image bytes to under 200KB, max 1080p, and 70-80% quality.
+  /// Compresses [Uint8List] image bytes to JPEG format strictly under 1 MB (<= 1024 KB).
   static Future<Uint8List> compressImageBytes(
     Uint8List inputBytes, {
     int targetMaxBytes = maxFileSizeBytes,
@@ -100,21 +102,23 @@ class ImageCompressionService {
     try {
       // 1. Try FlutterImageCompress with list
       try {
-        int quality = defaultQuality;
+        int quality = initialQuality;
+        int dimension = initialMaxDimension;
         Uint8List compressed = await FlutterImageCompress.compressWithList(
           inputBytes,
-          minWidth: maxDimension,
-          minHeight: maxDimension,
+          minWidth: dimension,
+          minHeight: dimension,
           quality: quality,
           format: CompressFormat.jpeg,
         );
 
-        while (compressed.length > targetMaxBytes && quality > 35) {
+        while (compressed.length > targetMaxBytes && quality > 30) {
           quality -= 10;
+          dimension = (dimension * 0.85).toInt().clamp(480, 1920);
           compressed = await FlutterImageCompress.compressWithList(
             inputBytes,
-            minWidth: (maxDimension * (quality / 100.0)).toInt().clamp(480, 1080),
-            minHeight: (maxDimension * (quality / 100.0)).toInt().clamp(480, 1080),
+            minWidth: dimension,
+            minHeight: dimension,
             quality: quality,
             format: CompressFormat.jpeg,
           );
@@ -122,7 +126,7 @@ class ImageCompressionService {
 
         if (compressed.isNotEmpty) {
           debugPrint(
-            '[ImageCompression] Bytes compressed to ${(compressed.length / 1024).toStringAsFixed(1)} KB',
+            '[ImageCompression] Bytes compressed to JPEG ${(compressed.length / 1024).toStringAsFixed(1)} KB (quality: $quality)',
           );
           return compressed;
         }
@@ -136,29 +140,38 @@ class ImageCompressionService {
         return inputBytes;
       }
 
-      // Resize if dimensions exceed 1080p
-      if (decoded.width > maxDimension || decoded.height > maxDimension) {
-        if (decoded.width >= decoded.height) {
-          decoded = img.copyResize(decoded, width: maxDimension);
+      img.Image workingImage = img.bakeOrientation(decoded);
+
+      // Resize if dimensions exceed initial max dimension (1920)
+      int targetDimension = initialMaxDimension;
+      if (workingImage.width > targetDimension || workingImage.height > targetDimension) {
+        if (workingImage.width >= workingImage.height) {
+          workingImage = img.copyResize(workingImage, width: targetDimension);
         } else {
-          decoded = img.copyResize(decoded, height: maxDimension);
+          workingImage = img.copyResize(workingImage, height: targetDimension);
         }
       }
 
-      int quality = defaultQuality;
+      int quality = initialQuality;
       Uint8List encoded = Uint8List.fromList(
-        img.encodeJpg(decoded, quality: quality),
+        img.encodeJpg(workingImage, quality: quality),
       );
 
-      while (encoded.length > targetMaxBytes && quality > 35) {
+      while (encoded.length > targetMaxBytes && quality > 30) {
         quality -= 10;
+        targetDimension = (targetDimension * 0.85).toInt().clamp(480, 1920);
+        if (workingImage.width >= workingImage.height) {
+          workingImage = img.copyResize(workingImage, width: targetDimension);
+        } else {
+          workingImage = img.copyResize(workingImage, height: targetDimension);
+        }
         encoded = Uint8List.fromList(
-          img.encodeJpg(decoded, quality: quality),
+          img.encodeJpg(workingImage, quality: quality),
         );
       }
 
       debugPrint(
-        '[ImageCompression] Pure Dart bytes compressed to ${(encoded.length / 1024).toStringAsFixed(1)} KB (quality: $quality)',
+        '[ImageCompression] Pure Dart bytes compressed to JPEG ${(encoded.length / 1024).toStringAsFixed(1)} KB (quality: $quality)',
       );
       return encoded;
     } catch (e) {

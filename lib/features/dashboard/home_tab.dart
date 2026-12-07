@@ -442,9 +442,11 @@ class _HomeTabState extends State<HomeTab> {
             ),
           ],
         ),
-        content: Text(
-          isExpired ? kSubscriptionLapsedMsg : kQuotaExhaustedMsg,
-          style: const TextStyle(height: 1.6),
+        content: SingleChildScrollView(
+          child: Text(
+            isExpired ? kSubscriptionLapsedMsg : kQuotaExhaustedMsg,
+            style: const TextStyle(height: 1.6),
+          ),
         ),
         actions: [
           TextButton(
@@ -990,9 +992,12 @@ class _HomeTabState extends State<HomeTab> {
                                   },
                                   icon: const Icon(Icons.chat,
                                       size: 16),
-                                  label: Text(_kConnect,
-                                      style: const TextStyle(
-                                          fontSize: 12)),
+                                  label: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(_kConnect,
+                                        style: const TextStyle(
+                                            fontSize: 12)),
+                                  ),
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor:
                                         const Color(0xFF000080),
