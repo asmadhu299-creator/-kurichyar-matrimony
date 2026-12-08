@@ -73,7 +73,7 @@ class QrKinshipScannerService {
     final message =
         "നമസ്കാരം! കുറിച്ച്യർ മാട്രിമോണി & കുടുംബവൃക്ഷം ആപ്പിൽ നിങ്ങളുടെ തറവാടും കുടുംബവും രജിസ്റ്റർ ചെയ്യൂ.\n"
         "തറവാട്ടു ബന്ധങ്ങളും മുറവിളികളും തത്സമയം അറിയാൻ താഴെയുള്ള ലിങ്ക് സന്ദർശിക്കുക:\n"
-        "https://kuricharmatrimony.vercel.app/#/register?invite=$inviteId";
+        "https://kurichiyamatrimony.app/#/register?invite=$inviteId";
 
     try {
       final whatsappUrl = Uri.parse("whatsapp://send?text=${Uri.encodeComponent(message)}");

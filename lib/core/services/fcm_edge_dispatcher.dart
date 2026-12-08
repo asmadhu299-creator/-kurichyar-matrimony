@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
+import 'notification_manager.dart';
 
 /// Dispatches FCM push notifications via Supabase Edge Function (`send-fcm`)
 /// when local client `service-account.json` is not packaged in assets.
@@ -33,32 +34,23 @@ class FcmEdgeDispatcher {
     }
 
     try {
-      final soundVal =
-          data['sound']?.toString() ??
-          data['sound_name']?.toString() ??
-          'default';
-      final cleanSound =
-          soundVal.replaceAll('.mp3', '').replaceAll('.wav', '').trim();
       final typeVal = data['type']?.toString().toLowerCase() ?? '';
-      final channelId = data['channel_id']?.toString() ??
-          (cleanSound.contains('match') || typeVal == 'new_match'
-              ? 'kurichiyar_matches_channel_v2'
-              : (typeVal == 'chat' || typeVal == 'new_message'
-                  ? 'kurichiyar_chat_channel_v2'
-                  : 'high_importance_channel_v2'));
+      final channelId = data['channel_id']?.toString() ?? NotificationManager.resolveChannelId(typeVal);
+      final isMatch = channelId == 'kym_ch_match_ready';
+      final cleanSound = isMatch ? 'match_found' : 'default';
       final imageUrl =
           data['image_url']?.toString() ?? data['image']?.toString();
 
       final updatedData = Map<String, dynamic>.from(data);
       updatedData['channel_id'] = channelId;
-      updatedData['sound'] = cleanSound.isEmpty ? 'default' : cleanSound;
-      updatedData['sound_name'] = cleanSound.isEmpty ? 'default' : cleanSound;
+      updatedData['sound'] = cleanSound;
+      updatedData['sound_name'] = cleanSound;
 
       final payload = {
         'targetTokens': tokens,
         'title': title,
         'body': body,
-        'sound': cleanSound.isEmpty ? 'default' : cleanSound,
+        'sound': cleanSound,
         if (imageUrl != null && imageUrl.isNotEmpty) 'imageUrl': imageUrl,
         'data': updatedData.map((k, v) => MapEntry(k, v.toString())),
       };

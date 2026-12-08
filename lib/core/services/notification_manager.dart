@@ -36,30 +36,27 @@ class NotificationManager {
 
   static void playNotificationTone([String? soundName]) {
     try {
-      // 1. Play system notification tone using FlutterRingtonePlayer (reliable native sound)
-      try {
-        FlutterRingtonePlayer().playNotification();
-      } catch (_) {}
-
-      // 2. Play custom notification asset audio if available
-      try {
-        final player = AudioPlayer();
-        final rawClean =
-            (soundName ?? '').trim().replaceAll('.mp3', '').replaceAll('.wav', '');
-        final soundFile =
-            rawClean.isNotEmpty ? rawClean : 'general_notification';
-
-        player.play(AssetSource('sounds/$soundFile.wav')).then((_) {
-          player.onPlayerComplete.first.then((_) => player.dispose());
-        }).catchError((_) {
-          player.play(AssetSource('sounds/$soundFile.mp3')).then((_) {
+      final rawClean =
+          (soundName ?? '').trim().replaceAll('.mp3', '').replaceAll('.wav', '').toLowerCase();
+      
+      // Only Match Ready / compatibility match notification uses custom match_found sound asset
+      if (rawClean == 'match_found' || rawClean == 'match_ready' || rawClean == 'new_match') {
+        try {
+          final player = AudioPlayer();
+          player.play(AssetSource('sounds/match_found.wav')).then((_) {
             player.onPlayerComplete.first.then((_) => player.dispose());
           }).catchError((_) {
-            player.play(AssetSource('sounds/general_notification.wav')).then((_) {
+            player.play(AssetSource('sounds/match_found.mp3')).then((_) {
               player.onPlayerComplete.first.then((_) => player.dispose());
             }).catchError((_) {});
           });
-        });
+          return;
+        } catch (_) {}
+      }
+
+      // All other 29 notification types use standard system default notification sound
+      try {
+        FlutterRingtonePlayer().playNotification();
       } catch (_) {}
     } catch (e) {
       debugPrint('[NotificationManager] Tone error: $e');
@@ -414,7 +411,195 @@ class NotificationManager {
     }
   }
 
-  /// Displays a high-importance local notification directly on device
+  /// Resolves the dedicated channel ID from 30 distinct Android notification channels.
+  static String resolveChannelId(String? rawType) {
+    final type = (rawType ?? '').trim().toLowerCase();
+    switch (type) {
+      // 1. Match Ready / Compatibility Match (ONLY CUSTOM SOUND)
+      case 'match_ready':
+      case 'new_match':
+      case 'match_found':
+      case 'compatibility_match':
+      case 'match':
+        return 'kym_ch_match_ready';
+
+      // 2. OTP & Verification
+      case 'otp':
+      case 'email_otp':
+      case 'sms_otp':
+      case 'login_otp':
+      case 'verification_code':
+        return 'kym_ch_otp';
+
+      // 3. App Updates
+      case 'app_update':
+      case 'update':
+      case 'app_updates':
+      case 'version_update':
+        return 'kym_ch_app_updates';
+
+      // 4. Admin Messages & Announcements
+      case 'admin_announcement':
+      case 'admin_message':
+      case 'announcement':
+      case 'broadcast':
+      case 'general_announcements':
+        return 'kym_ch_admin_messages';
+
+      // 5. Direct Chat Messages
+      case 'chat':
+      case 'chat_message':
+      case 'new_message':
+      case 'direct_message':
+        return 'kym_ch_chat_messages';
+
+      // 6. Tharavadu Family Chat
+      case 'tharavadu_chat':
+      case 'family_chat':
+      case 'clan_chat':
+        return 'kym_ch_tharavadu_chat';
+
+      // 7. Profile Approval & Status
+      case 'approval':
+      case 'profile_approval':
+      case 'registration_approval':
+      case 'approved':
+        return 'kym_ch_profile_approval';
+
+      // 8. Payments & Transactions
+      case 'payment':
+      case 'billing':
+      case 'escrow':
+      case 'receipt':
+      case 'subscription':
+        return 'kym_ch_payments';
+
+      // 9. Tharavadu Feed
+      case 'feed':
+      case 'feed_post':
+      case 'tharavadu_feed':
+      case 'clan_feed':
+        return 'kym_ch_tharavadu_feed';
+
+      // 10. Tharavadu Status & Stories
+      case 'status':
+      case 'story':
+      case 'tharavadu_status':
+        return 'kym_ch_tharavadu_status';
+
+      // 11. Security Alerts
+      case 'security':
+      case 'penalty':
+      case 'security_alert':
+      case 'login_alert':
+        return 'kym_ch_security_alerts';
+
+      // 12. Express Interest
+      case 'interest':
+      case 'express_interest':
+      case 'interest_received':
+      case 'interest_sent':
+        return 'kym_ch_interest_express';
+
+      // 13. Interest Acceptance
+      case 'interest_accepted':
+      case 'accept_interest':
+        return 'kym_ch_interest_accept';
+
+      // 14. Call Requests
+      case 'call':
+      case 'call_signal':
+      case 'audio_call':
+      case 'webrtc_call':
+        return 'kym_ch_call_requests';
+
+      // 15. Admin Connect
+      case 'admin_connect':
+      case 'connect_request':
+        return 'kym_ch_admin_connect';
+
+      // 16. Photo Requests
+      case 'photo_request':
+      case 'photo_access':
+        return 'kym_ch_photo_requests';
+
+      // 17. Document Verification
+      case 'document_verification':
+      case 'id_verification':
+        return 'kym_ch_document_verify';
+
+      // 18. Family Tree
+      case 'family_tree':
+      case 'ft_member':
+        return 'kym_ch_family_tree';
+
+      // 19. Promotions
+      case 'promotion':
+      case 'package_offer':
+      case 'discount':
+        return 'kym_ch_promotions';
+
+      // 20. 3D Coin Promotions
+      case 'coin_slot':
+      case 'coin_promotion':
+        return 'kym_ch_coin_promotions';
+
+      // 21. Daily Recommendations
+      case 'recommendation':
+      case 'daily_recommendation':
+        return 'kym_ch_daily_recommendations';
+
+      // 22. Profile Views
+      case 'profile_view':
+      case 'viewed_profile':
+        return 'kym_ch_viewed_profile';
+
+      // 23. Shortlist Alerts
+      case 'shortlist':
+      case 'shortlisted':
+        return 'kym_ch_shortlisted';
+
+      // 24. Astrology & Horoscope
+      case 'astrology':
+      case 'horoscope':
+      case 'porutham':
+        return 'kym_ch_astrology_horoscope';
+
+      // 25. Event Reminders
+      case 'event':
+      case 'event_reminder':
+      case 'meetup':
+        return 'kym_ch_event_reminders';
+
+      // 26. Account Corrections
+      case 'correction_required':
+      case 'data_correction':
+        return 'kym_ch_account_corrections';
+
+      // 27. Guest Hub
+      case 'guest_hub':
+      case 'guest_visitor':
+        return 'kym_ch_guest_hub';
+
+      // 28. Panthi / Bandhu Moiety
+      case 'moiety':
+      case 'panthi_hub':
+      case 'bandhu_hub':
+        return 'kym_ch_moiety_panthi';
+
+      // 29. Support Tickets
+      case 'support_ticket':
+      case 'help_desk':
+      case 'customer_support':
+        return 'kym_ch_support_tickets';
+
+      // 30. General System Default
+      default:
+        return 'kym_ch_system_general';
+    }
+  }
+
+  /// Displays a local notification routed to its dedicated channel ID
   static Future<void> showNotification({
     required String title,
     required String body,
@@ -423,9 +608,9 @@ class NotificationManager {
     String? soundName,
     int? id,
   }) async {
-    final isMatch = type == 'new_match' || type == 'NEW_MATCH';
-    final isMessage =
-        type == 'new_message' || type == 'chat' || type == 'CHAT_MESSAGE';
+    final channelId = resolveChannelId(type);
+    final isMatch = channelId == 'kym_ch_match_ready';
+    final isMessage = channelId == 'kym_ch_chat_messages' || channelId == 'kym_ch_tharavadu_chat';
 
     List<AndroidNotificationAction>? actions;
     if (isMatch) {
@@ -457,110 +642,31 @@ class NotificationManager {
       ];
     }
 
-    final isUpdate =
-        type == 'update' || type == 'app_update' || type == 'app_updates';
-    final isAnnouncement =
-        type == 'announcement' ||
-        type == 'general' ||
-        type == 'broadcast' ||
-        type == 'general_announcements';
-    final isPayment =
-        type == 'payment' ||
-        type == 'escrow' ||
-        type == 'billing' ||
-        type == 'account_billing';
-    final isSecurity =
-        type == 'security' || type == 'penalty' || type == 'alert';
+    final channel = kAppNotificationChannels.firstWhere(
+      (ch) => ch.id == channelId,
+      orElse: () => kAppNotificationChannels.last,
+    );
 
-    final isApprovalOrRegistration =
-        type == 'approval' ||
-        type == 'registration' ||
-        type == 'new_user' ||
-        type == 'new_registration' ||
-        type == 'high_importance';
-
-    final String channelId = isMessage
-        ? 'kurichiyar_chat_channel_v2'
-        : (isMatch || type == 'interest')
-        ? 'kurichiyar_matches_channel_v2'
-        : isApprovalOrRegistration
-        ? 'high_importance_channel_v2'
-        : isUpdate
-        ? 'app_updates_v2'
-        : isAnnouncement
-        ? 'general_announcements_v2'
-        : isPayment
-        ? 'kurichiyar_payments_channel_v2'
-        : isSecurity
-        ? 'kurichiyar_security_channel_v2'
-        : 'high_importance_channel_v2';
-
-    final String channelName = isMessage
-        ? 'ചാറ്റ് സന്ദേശങ്ങൾ (Chat Messages)'
-        : (isMatch || type == 'interest')
-        ? 'പൊരുത്തങ്ങളും അംഗീകാരങ്ങളും (Matches & Approvals)'
-        : isApprovalOrRegistration
-        ? 'പ്രധാന അറിയിപ്പുകൾ (High Importance)'
-        : isUpdate
-        ? 'App Updates (ആപ്പ് അപ്ഡേറ്റുകൾ)'
-        : isAnnouncement
-        ? 'General Announcements (പൊതു അറിയിപ്പുകൾ)'
-        : isPayment
-        ? 'ഇടപാടുകളും രസീതുകളും (Payments & Escrow)'
-        : isSecurity
-        ? 'സുരക്ഷാ മുന്നറിയിപ്പുകൾ (Security & Account Alerts)'
-        : 'പ്രധാന അറിയിപ്പുകൾ (High Importance)';
-
-    final Importance notificationImportance = (isMessage ||
-            isApprovalOrRegistration ||
-            channelId == 'high_importance_channel_v2')
-        ? Importance.max
-        : (isMatch ||
-                type == 'interest' ||
-                isSecurity ||
-                isUpdate ||
-                isAnnouncement)
-        ? Importance.high
-        : Importance.defaultImportance;
-
-    final Priority notificationPriority = (isMessage ||
-            isApprovalOrRegistration ||
-            channelId == 'high_importance_channel_v2')
-        ? Priority.high
-        : (isMatch ||
-                type == 'interest' ||
-                isSecurity ||
-                isUpdate ||
-                isAnnouncement)
-        ? Priority.high
-        : isPayment
-        ? Priority.defaultPriority
-        : Priority.low;
-
-    final soundResource = soundName != null && soundName.trim().isNotEmpty
-        ? RawResourceAndroidNotificationSound(
-            soundName.trim().replaceAll('.mp3', '').replaceAll('.wav', ''),
-          )
-        : (isMatch
-              ? const RawResourceAndroidNotificationSound('match_found')
-              : isMessage
-              ? const RawResourceAndroidNotificationSound('notification_sound')
-              : const RawResourceAndroidNotificationSound('general_alert'));
+    // ONLY Match Ready / compatibility match notification uses custom sound.
+    // All 29 other notification channels use standard system default notification sound (sound: null).
+    final RawResourceAndroidNotificationSound? soundResource = isMatch
+        ? const RawResourceAndroidNotificationSound('match_found')
+        : null;
 
     final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
-          channelId,
-          channelName,
-          channelDescription: 'പുതിയ ഉപയോക്താക്കൾ, അപ്രൂവലുകൾ എന്നിവയ്ക്കുള്ള ചാനൽ',
-          importance: notificationImportance,
-          priority: notificationPriority,
+          channel.id,
+          channel.name,
+          channelDescription: channel.description,
+          importance: channel.importance,
+          priority: isMatch || isMessage ? Priority.high : Priority.defaultPriority,
           playSound: true,
           sound: soundResource,
           enableVibration: true,
           icon: '@mipmap/ic_launcher',
           audioAttributesUsage: AudioAttributesUsage.notification,
           enableLights: true,
-          fullScreenIntent: true,
+          fullScreenIntent: isMatch || channelId == 'kym_ch_call_requests',
           visibility: NotificationVisibility.public,
           styleInformation: BigTextStyleInformation(body, contentTitle: title),
           actions: actions,

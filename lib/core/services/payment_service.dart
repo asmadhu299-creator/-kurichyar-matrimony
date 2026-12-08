@@ -749,7 +749,7 @@ class PaymentService {
               'customer_name': resolvedCustomerName,
             },
             'order_meta': {
-              'return_url': returnUrl ?? 'https://kuricharmatrimony.vercel.app/#/payment-status?order_id={order_id}',
+              'return_url': returnUrl ?? 'https://kurichiyamatrimony.app/#/payment-status?order_id={order_id}',
             },
           }),
         ).timeout(const Duration(seconds: 15));

@@ -44,7 +44,7 @@ class UpdateChecker {
 
   /// Default fallback store / download URL
   static const String defaultStoreUrl =
-      'https://play.google.com/store/apps/details?id=com.example.kurichiyar_matrimony';
+      'https://kurichiyamatrimony.app/download/app.apk';
 
   /// ഫയർസ്റ്റോറിലെ ഏറ്റവും പുതിയ വേർഷനും നിലവിലെ ആപ്പ് വേർഷനും (v1.0.1) 
   /// തമ്മിൽ താരതമ്യം ചെയ്ത് പുതിയ പതിപ്പ് ലഭ്യമാണോ എന്ന് പരിശോധിക്കുന്നു.
@@ -290,9 +290,9 @@ class UpdateChecker {
     } catch (_) {
       return PackageInfo(
         appName: 'Kurichiyar Matrimony',
-        packageName: 'com.example.kurichiyar_matrimony',
-        version: '1.0.1',
-        buildNumber: '2',
+        packageName: 'com.kurichiyar.matrimony',
+        version: '1.0.3',
+        buildNumber: '3',
       );
     }
   }

@@ -8,7 +8,7 @@ class PublicDownloadPage extends StatelessWidget {
   Future<void> _launchDownloadUrl(BuildContext context) async {
     // Replace this with the actual APK download URL or store link
     final Uri url = Uri.parse(
-      'https://kurichiyarmatrimony.com/download/app.apk',
+      'https://kurichiyamatrimony.app/download/app.apk',
     );
     if (await canLaunchUrl(url)) {
       await launchUrl(url, mode: LaunchMode.externalApplication);

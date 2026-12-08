@@ -82,3 +82,28 @@
 # Security & Cryptography Keep Rules
 -keep class org.bouncycastle.** { *; }
 -dontwarn org.bouncycastle.**
+
+# Flutter Image Compress Keep Rules
+-keep class com.flutter_image_compress.** { *; }
+-keepclassmembers class com.flutter_image_compress.** { *; }
+-dontwarn com.flutter_image_compress.**
+
+# ML Kit Plugin Keep Rules
+-keep class com.google_mlkit_commons.** { *; }
+-keep class com.google_mlkit_face_detection.** { *; }
+-keep class com.google_mlkit_text_recognition.** { *; }
+-keep class com.google_mlkit_image_labeling.** { *; }
+-keep class com.google_mlkit_pose_detection.** { *; }
+-dontwarn com.google_mlkit_**
+
+# Additional Native Plugin Keep Rules
+-keep class com.hienwar.flutter_callkit_incoming.** { *; }
+-keep class co.apptreesoftware.fluttercontacts.** { *; }
+-keep class com.tundralabs.fluttertts.** { *; }
+-keep class com.baseflow.** { *; }
+-keep class xyz.luan.audioplayers.** { *; }
+-keep class com.crazecoder.openfile.** { *; }
+-keep class com.kaige.screen_protector.** { *; }
+-keep class io.inway.ringtone.player.** { *; }
+-keep class dev.fluttercommunity.plus.** { *; }
+

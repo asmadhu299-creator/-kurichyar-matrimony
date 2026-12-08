@@ -426,7 +426,7 @@ class UniversalProfileCard extends StatelessWidget {
         'തറവാട് / ഗോത്രം: $clan\n'
         'സ്ഥലം: $loc\n\n'
         'കൂടുതൽ വിവരങ്ങൾക്ക് കുറിച്ച്യർ മാട്രിമോണി ആപ്പ് സന്ദർശിക്കുക:\n'
-        'https://kurichiyarmatrimony.com';
+        'https://kurichiyamatrimony.app';
 
     Share.share(text, subject: '$_name - Kurichiyar Matrimony Profile');
   }

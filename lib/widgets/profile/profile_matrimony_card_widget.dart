@@ -154,8 +154,8 @@ class ProfileMatrimonyCardWidget extends StatelessWidget {
               ? me.tharavaduName
               : (me.houseName ?? '—'));
     final profileLink = me.id.isNotEmpty
-        ? 'https://kuricharmatrimony.vercel.app/profile?id=${me.id}'
-        : 'https://kuricharmatrimony.vercel.app';
+        ? 'https://kurichiyamatrimony.app/profile?id=${me.id}'
+        : 'https://kurichiyamatrimony.app';
 
     // Dynamic Eligible Taravads Box based on Candidate's Mother's Moiety
     final String candidateMotherClan =
@@ -344,7 +344,7 @@ class ProfileMatrimonyCardWidget extends StatelessWidget {
                         ),
                         SizedBox(height: 1),
                         Text(
-                          'https://kuricharmatrimony.vercel.app',
+                          'https://kurichiyamatrimony.app',
                           style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
@@ -359,7 +359,7 @@ class ProfileMatrimonyCardWidget extends StatelessWidget {
                     onPressed: () {
                       Clipboard.setData(
                         const ClipboardData(
-                          text: 'https://kuricharmatrimony.vercel.app',
+                          text: 'https://kurichiyamatrimony.app',
                         ),
                       );
                       ScaffoldMessenger.of(context).showSnackBar(

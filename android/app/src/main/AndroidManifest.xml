@@ -74,6 +74,8 @@
                 
                 <data android:scheme="http" />
                 <data android:scheme="https" />
+                <data android:host="kurichiyamatrimony.app" />
+                <data android:host="kurichya-matrimony.web.app" />
                 <data android:host="kuricharmatrimony.vercel.app" />
                 <data android:host="pcm-wayanad-portal.surge.sh" />
                 <data android:pathPrefix="/profile" />
@@ -106,7 +108,7 @@
         <!-- FCM Default Notification Channel and Icon metadata for Android 8.0+ -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="high_importance_channel_v2" />
+            android:value="kym_ch_system_general" />
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@mipmap/ic_launcher" />

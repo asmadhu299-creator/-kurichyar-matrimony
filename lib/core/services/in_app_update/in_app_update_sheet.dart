@@ -157,10 +157,8 @@ class InAppUpdateSheet {
                 const SizedBox(height: 20),
                 InAppDownloadProgressWidget(
                   apkUrl: versionInfo.apkUrl,
-                  onInstall: () async {
-                    if (!forceUpdate) Navigator.of(sheetContext).pop();
-                    await launchUpdateUrl(versionInfo.apkUrl);
-                  },
+                  versionCode: versionInfo.versionCode,
+                  forceUpdate: forceUpdate,
                 ),
                 if (!forceUpdate) ...[
                   const SizedBox(height: 8),

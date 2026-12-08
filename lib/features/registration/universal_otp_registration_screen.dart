@@ -246,7 +246,7 @@ class _UniversalOtpRegistrationScreenState
         subject: 'Kurichiyar Matrimony - Registration Verification OTP',
       );
 
-      if (mounted) {
+      if (mounted && sent) {
         setState(() {
           generatedOtp = otp;
           authenticatedEmail = cleanEmail;

@@ -329,9 +329,16 @@ class InAppUpdateService {
             ),
             const SizedBox(width: 6),
             ElevatedButton(
-              onPressed: () async {
+              onPressed: () {
                 ScaffoldMessenger.of(context).hideCurrentSnackBar();
-                await InAppUpdateSheet.launchUpdateUrl(apkUrl);
+                showTelegramStyleUpdateSheet(
+                  context,
+                  latestVersion: latestVersion,
+                  currentVersion: '',
+                  apkUrl: apkUrl,
+                  releaseNotes: releaseNotes,
+                  versionCode: versionCode,
+                );
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: primaryColor,
@@ -383,8 +390,8 @@ class InAppUpdateService {
       return PackageInfo(
         appName: 'Kurichiyar Matrimony',
         packageName: 'com.kurichiyar.matrimony',
-        version: '1.0.1',
-        buildNumber: '2',
+        version: '1.0.3',
+        buildNumber: '3',
       );
     }
   }

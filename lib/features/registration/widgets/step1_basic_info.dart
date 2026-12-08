@@ -204,7 +204,7 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
         subject: 'Kurichya Matrimony - Registration Verification OTP',
       );
 
-      if (mounted) {
+      if (mounted && sent) {
         setState(() {
           _generatedOtp = otp;
           _authenticatedEmail = cleanEmail;

@@ -12,8 +12,8 @@ class ProfileNotificationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     // Determine the Deep-Link URL
     final String deepLinkUrl = profile.id.isNotEmpty
-        ? 'https://kuricharmatrimony.vercel.app/profile/${profile.id}'
-        : 'https://kuricharmatrimony.vercel.app';
+        ? 'https://kurichiyamatrimony.app/profile/${profile.id}'
+        : 'https://kurichiyamatrimony.app';
 
     // Get Mother's Taravad Name (Fallback gracefully if null or empty)
     final motherClan = getClanById(profile.motherClanId);

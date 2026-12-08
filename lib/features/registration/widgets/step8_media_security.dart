@@ -429,7 +429,7 @@ class Step8MediaSecurity extends StatelessWidget {
                               border: Border.all(color: Colors.grey.shade300),
                             ),
                             child: QrImageView(
-                              data: "https://kuricharmatrimony.vercel.app",
+                              data: "https://kurichiyamatrimony.app",
                               version: QrVersions.auto,
                               size: 64,
                             ),
@@ -449,7 +449,7 @@ class Step8MediaSecurity extends StatelessWidget {
                       ),
                       const SizedBox(height: 8),
                       const Text(
-                        "സന്ദർശിക്കുക: kuricharmatrimony.vercel.app",
+                        "സന്ദർശിക്കുക: kurichiyamatrimony.app",
                         style: TextStyle(
                           fontSize: 11,
                           color: Color(0xFF616161),

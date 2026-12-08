@@ -10,6 +10,8 @@ import 'cloud_functions_service.dart';
 /// Centralized Email OTP Dispatcher using HTTP Nodemailer API + Cloud Functions + Firestore Backup + Debug Fallback
 class EmailOtpDispatcher {
   static List<String> get _apiEndpoints => [
+    'https://kurichiyamatrimony.app/api/send-otp',
+    'https://kurichya-matrimony.web.app/api/send-otp',
     'https://kurichiyarmatrimony.com/api/send-otp',
     'https://kuricharmatrimony.vercel.app/api/send-otp',
     'https://kurichiyar-matrimony.vercel.app/api/send-otp',
@@ -113,11 +115,6 @@ class EmailOtpDispatcher {
       } catch (e) {
         if (lastError.isEmpty) lastError = 'Firestore mail error: $e';
       }
-    }
-
-    // If Firestore email_otps or mail write succeeded, consider dispatch active so user can enter OTP
-    if (firestoreSaved) {
-      sentSuccessfully = true;
     }
 
     // 4. Debug Logging & UI Feedback

@@ -439,7 +439,7 @@ class _ClanFeedPostCardState extends State<ClanFeedPostCard> {
                         IconButton(
                           onPressed: () {
                             final shareLink =
-                                'https://kurichiyarmatrimony.com/clan_feed/${post.clanId}/${post.id}';
+                                'https://kurichiyamatrimony.app/clan_feed/${post.clanId}/${post.id}';
                             final clanName =
                                 getClanById(post.clanId)?.name ??
                                 'our Tharavadu';

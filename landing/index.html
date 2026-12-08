@@ -1,506 +1,933 @@
 <!DOCTYPE html>
-<html lang="ml">
+<html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kurichiyar Matrimony - Official App</title>
-    <meta name="description" content="Discover verified life partners from the Kurichiyar community. Clean, secure, and authentic matrimonial profiles.">
-    <meta name="keywords" content="Kurichiyar, Matrimony, Wayanad marriage, tribal matrimony">
-    <meta name="robots" content="index, follow">
-    <link id="canonicalUrl" rel="canonical" href="https://pcm-wayanad-portal.surge.sh/">
-    <!-- Open Graph -->
-    <meta property="og:title" content="Kurichiyar Matrimony - Official App">
-    <meta property="og:description" content="Discover verified life partners from the Kurichiyar community. Clean, secure, and authentic matrimonial profiles.">
-    <meta property="og:type" content="website">
-    <meta property="og:url" content="https://pcm-wayanad-portal.surge.sh/">
-    <meta property="og:image" content="https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150">
-    <!-- Twitter -->
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Kurichiyar Matrimony - Official App">
-    <meta name="twitter:description" content="Discover verified life partners from the Kurichiyar community. Clean, secure, and authentic matrimonial profiles.">
-    <meta name="twitter:image" content="https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?w=150">
-    <!-- JSON-LD Structured Data -->
-    <script type="application/ld+json" id="structuredData"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.8/dist/umd/supabase.js" integrity="sha384-b4JKVkST7Jkb2qRVyZEamH2WA+trxThEkVN6z3JXWfUDFNZd14MnE/qRvt/zy2J5" crossorigin="anonymous"></script>
-    <style>
-        :root {
-            --primary-blue: #0a1128;
-            --deep-midnight: #000411;
-            --gold: #D4AF37;
-            --soft-gold: #FBF5B7;
-            --white: #ffffff;
-        }
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Kurichiyar Matrimony — Trusted Community Matrimony App</title>
+  <meta name="description" content="Official Matrimonial Portal &amp; App for the Kurichiyar Community (കുറിച്ച്യർ മാട്രിമോണി). Verified profiles, Panthi &amp; Bandhu Tharavadu lineage compatibility, and secure communication.">
+  <meta name="keywords" content="Kurichiyar Matrimony, Kurichiyar, Wayanad Matrimony, Tharavadu, Panthi, Bandhu, Kerala Matrimony">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#0a1128">
+  <link id="canonicalUrl" rel="canonical" href="https://kurichya-matrimony.web.app/">
 
-        body {
-            margin: 0;
-            padding: 0;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, var(--primary-blue), var(--deep-midnight));
-            color: var(--white);
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            text-align: center;
-            overflow-x: hidden;
-        }
+  <!-- Icons -->
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/icons/Icon-192.png">
 
-        body::before {
-            content: "";
-            position: fixed;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background-image: url('data:image/svg+xml;utf8,<svg width="60" height="60" viewBox="0 0 60 60" xmlns="http://www.w3.org/2000/svg"><path d="M30 0L60 30L30 60L0 30Z" fill="none" stroke="white" stroke-width="0.5" opacity="0.05"/></svg>');
-            z-index: -1;
-        }
+  <!-- Open Graph -->
+  <meta property="og:title" content="Kurichiyar Matrimony — Trusted Community Network">
+  <meta property="og:description" content="Preserving Heritage, Connecting Souls. Verified Kurichiyar profiles with Tharavadu lineage compatibility.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://kurichya-matrimony.web.app/">
+  <meta property="og:image" content="https://kurichya-matrimony.web.app/icons/Icon-192.png">
 
-        .container {
-            width: 90%;
-            max-width: 500px;
-            padding: 40px 20px;
-        }
+  <!-- Twitter -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Kurichiyar Matrimony — Official App">
+  <meta name="twitter:description" content="Find verified life partners from the Kurichiyar community with Panthi &amp; Bandhu lineage checks.">
+  <meta name="twitter:image" content="https://kurichya-matrimony.web.app/icons/Icon-192.png">
 
-        .profile-container {
-            display: none;
-            margin-bottom: 30px;
-        }
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-        .logo-container {
-            background: var(--white);
-            width: 120px;
-            height: 120px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            margin: 0 auto 30px;
-            box-shadow: 0 10px 30px rgba(212, 175, 55, 0.3);
-            border: 4px solid var(--gold);
-            overflow: hidden;
-        }
+  <!-- JSON-LD Structured Data -->
+  <script type="application/ld+json" id="structuredData"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.8/dist/umd/supabase.js" integrity="sha384-b4JKVkST7Jkb2qRVyZEamH2WA+trxThEkVN6z3JXWfUDFNZd14MnE/qRvt/zy2J5" crossorigin="anonymous"></script>
 
-        .logo-container img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
+  <style>
+    :root {
+      --bg-top: #070d22;
+      --bg-bottom: #030612;
+      --surface: rgba(255, 255, 255, 0.05);
+      --surface-strong: rgba(255, 255, 255, 0.08);
+      --border: rgba(255, 255, 255, 0.12);
+      --gold: #d4af37;
+      --gold-soft: #fbf5b7;
+      --crimson: #e94057;
+      --emerald: #34d399;
+      --text-main: #f8fafc;
+      --text-muted: #cbd5e1;
+      --text-subtle: #94a3b8;
+    }
 
-        .icon-placeholder {
-            font-size: 40px;
-            color: var(--primary-blue);
-            font-weight: bold;
-        }
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
 
-        h1 {
-            font-size: 28px;
-            font-weight: 900;
-            letter-spacing: 2px;
-            margin-bottom: 10px;
-            background: linear-gradient(to bottom, var(--soft-gold), var(--gold));
-            -webkit-background-clip: text;
-            background-clip: text;
-            -webkit-text-fill-color: transparent;
-            text-transform: uppercase;
-        }
+    html {
+      scroll-behavior: smooth;
+      max-width: 100%;
+      overflow-x: clip;
+    }
 
-        .profile-info {
-            font-size: 18px;
-            margin-bottom: 5px;
-            color: var(--soft-gold);
-        }
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100svh;
+      max-width: 100%;
+      overflow-x: clip;
+      font-family: 'Plus Jakarta Sans', 'Noto Sans Malayalam', system-ui, -apple-system, sans-serif;
+      color: var(--text-main);
+      background:
+        radial-gradient(circle at 15% 15%, rgba(233, 64, 87, 0.18), transparent 42%),
+        radial-gradient(circle at 85% 20%, rgba(212, 175, 55, 0.16), transparent 40%),
+        linear-gradient(155deg, var(--bg-top) 0%, var(--bg-bottom) 100%);
+      line-height: 1.55;
+      display: flex;
+      flex-direction: column;
+    }
 
-        .profile-clan {
-            font-size: 14px;
-            opacity: 0.7;
-            margin-bottom: 30px;
-        }
+    .page-wrap {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: clamp(16px, 3.5vw, 36px) clamp(14px, 4vw, 32px) clamp(28px, 5vw, 56px);
+      flex: 1 0 auto;
+    }
 
-        p.tagline {
-            font-size: 16px;
-            font-weight: 300;
-            color: rgba(255, 255, 255, 0.8);
-            margin-bottom: 40px;
-            font-style: italic;
-        }
+    /* Header Bar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 16px;
+      padding: 12px 16px;
+      margin-bottom: clamp(20px, 4vw, 44px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
 
-        .actions {
-            display: flex;
-            flex-direction: column;
-            gap: 16px;
-        }
+    .brand-link {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+      text-decoration: none;
+      color: inherit;
+    }
 
-        .btn {
-            padding: 18px 30px;
-            border-radius: 50px;
-            font-size: 16px;
-            font-weight: bold;
-            text-decoration: none;
-            transition: transform 0.2s, box-shadow 0.2s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-        }
+    .brand-mark {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 2px solid var(--gold);
+      background: #ffffff;
+      flex-shrink: 0;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 14px;
+      color: #0a1128;
+    }
 
-        .btn:active { transform: scale(0.98); }
+    .brand-mark img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
 
-        .btn-primary {
-            background-color: var(--gold);
-            color: var(--primary-blue);
-            box-shadow: 0 4px 15px rgba(212, 175, 55, 0.4);
-        }
+    .brand-text {
+      min-width: 0;
+    }
 
-        .btn-secondary {
-            background-color: rgba(255, 255, 255, 0.1);
-            color: var(--white);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            -webkit-backdrop-filter: blur(10px);
-            backdrop-filter: blur(10px);
-        }
+    .brand-name {
+      font-weight: 800;
+      font-size: clamp(14px, 2.2vw, 17px);
+      letter-spacing: 0.4px;
+      background: linear-gradient(90deg, var(--gold-soft), var(--gold));
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      overflow-wrap: anywhere;
+    }
 
-        .coming-soon {
-            font-size: 11px;
-            color: var(--gold);
-            margin-top: -8px;
-            margin-bottom: 8px;
-            font-weight: bold;
-            letter-spacing: 1px;
-            opacity: 0.9;
-        }
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-subtle);
+      overflow-wrap: anywhere;
+    }
 
-        .footer {
-            margin-top: 60px;
-            font-size: 12px;
-            color: rgba(255, 255, 255, 0.4);
-            letter-spacing: 1px;
-        }
+    .topbar-nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+    }
 
-        #content {
-            display: none;
-        }
+    .nav-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
 
-        #directorySection {
-            display: none;
-            margin-top: 40px;
-            border-top: 1px solid rgba(255, 255, 255, 0.1);
-            padding-top: 20px;
-        }
+    .nav-pill:hover {
+      background: rgba(212, 175, 55, 0.14);
+      border-color: rgba(212, 175, 55, 0.5);
+      color: var(--gold-soft);
+    }
 
-        #directoryList {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            text-align: left;
-            max-height: 250px;
-            overflow-y: auto;
-            padding-right: 5px;
-        }
+    /* Main Hero Split */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: clamp(20px, 4vw, 44px);
+      align-items: center;
+    }
 
-        .directory-link {
-            color: #ffffff;
-            text-decoration: none;
-            font-size: 14px;
-            padding: 8px;
-            border-radius: 5px;
-            background: #161c2e;
-            display: block;
-            transition: background 0.2s;
-        }
+    @media (min-width: 900px) {
+      .hero-grid {
+        grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+      }
+    }
 
-        .directory-link:hover {
-            background: #1e293b;
-        }
+    .hero-copy {
+      min-width: 0;
+    }
 
-        .directory-span {
-            opacity: 0.7;
-            font-size: 12px;
-            float: right;
-        }
+    .trust-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      max-width: 100%;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(6, 78, 59, 0.55);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      color: var(--emerald);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
 
-        .badge {
-            background: #064e3b;
-            color: #4ade80;
-            padding: 4px 12px;
-            border-radius: 20px;
-            font-size: 10px;
-            font-weight: bold;
-            display: inline-block;
-            margin-bottom: 20px;
-            border: 1px solid #14532d;
-        }
+    .trust-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--emerald);
+      flex-shrink: 0;
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.8);
+    }
 
-        .directory-header {
-            color: var(--gold);
-            font-size: 16px;
-            margin-bottom: 15px;
-        }
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(26px, 5vw, 46px);
+      font-weight: 800;
+      line-height: 1.14;
+      letter-spacing: -0.02em;
+      background: linear-gradient(180deg, #ffffff 0%, var(--gold-soft) 65%, var(--gold) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      overflow-wrap: anywhere;
+    }
 
-        .loading-spinner {
-            width: 40px;
-            height: 40px;
-            border: 4px solid rgba(255, 255, 255, 0.1);
-            border-left-color: var(--gold);
-            border-radius: 50%;
-            animation: spin 1s linear infinite;
-            margin: 0 auto 20px;
-        }
+    .ml-subtitle {
+      margin: 0 0 14px;
+      font-family: 'Noto Sans Malayalam', sans-serif;
+      font-size: clamp(15px, 2.5vw, 19px);
+      font-weight: 600;
+      color: var(--gold-soft);
+      overflow-wrap: anywhere;
+    }
 
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-    </style>
+    .hero-desc {
+      margin: 0 0 24px;
+      font-size: clamp(14px, 2vw, 16px);
+      color: var(--text-muted);
+      max-width: 58ch;
+      overflow-wrap: anywhere;
+    }
+
+    /* Profile Card (shown on deep links /profile/ or ?id=) */
+    .profile-banner {
+      display: none;
+      margin-bottom: 20px;
+      padding: 16px;
+      border-radius: 16px;
+      background: rgba(212, 175, 55, 0.08);
+      border: 1px solid rgba(212, 175, 55, 0.4);
+      gap: 14px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .profile-banner.active {
+      display: flex;
+    }
+
+    .profile-banner-avatar {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      border: 2px solid var(--gold);
+      background: #0f172a;
+      overflow: hidden;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: var(--gold-soft);
+    }
+
+    .profile-banner-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .profile-banner-meta {
+      min-width: 0;
+      flex: 1 1 180px;
+    }
+
+    .profile-name {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--gold-soft);
+      overflow-wrap: anywhere;
+    }
+
+    .profile-clan {
+      font-size: 13px;
+      color: var(--text-muted);
+      overflow-wrap: anywhere;
+    }
+
+    /* Action Buttons */
+    .cta-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      min-height: 48px;
+      padding: 13px 22px;
+      border-radius: 14px;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+      text-align: center;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+      max-width: 100%;
+      flex: 1 1 210px;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--gold) 0%, #f1cf65 100%);
+      color: #091026;
+      box-shadow: 0 10px 26px rgba(212, 175, 55, 0.28);
+    }
+
+    .btn-primary:hover {
+      box-shadow: 0 14px 32px rgba(212, 175, 55, 0.38);
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: var(--surface-strong);
+      color: var(--text-main);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.13);
+      border-color: rgba(212, 175, 55, 0.45);
+    }
+
+    .btn-note {
+      font-size: 12px;
+      color: var(--gold);
+      font-weight: 600;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    /* Right Spotlight Card */
+    .hero-card {
+      min-width: 0;
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02));
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: clamp(20px, 3vw, 32px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      text-align: center;
+    }
+
+    .hero-logo-ring {
+      width: clamp(92px, 16vw, 128px);
+      height: clamp(92px, 16vw, 128px);
+      margin: 0 auto 18px;
+      border-radius: 50%;
+      padding: 4px;
+      background: linear-gradient(135deg, var(--gold-soft), var(--gold), var(--crimson));
+      box-shadow: 0 12px 32px rgba(212, 175, 55, 0.28);
+    }
+
+    .hero-logo-inner {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background: #ffffff;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      color: #0a1128;
+      font-weight: 800;
+      font-size: 28px;
+    }
+
+    .hero-logo-inner img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .hero-card-title {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0 0 6px;
+      color: #ffffff;
+    }
+
+    .hero-card-sub {
+      font-size: 13px;
+      color: var(--text-subtle);
+      margin: 0 0 18px;
+    }
+
+    .metrics-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+      gap: 10px;
+    }
+
+    .metric-box {
+      padding: 12px 8px;
+      border-radius: 14px;
+      background: rgba(10, 17, 40, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      min-width: 0;
+    }
+
+    .metric-val {
+      font-size: clamp(15px, 2.4vw, 20px);
+      font-weight: 800;
+      color: var(--gold-soft);
+      line-height: 1.2;
+    }
+
+    .metric-lbl {
+      font-size: 11px;
+      color: var(--text-subtle);
+      margin-top: 2px;
+      overflow-wrap: anywhere;
+    }
+
+    /* Feature Grid */
+    .section {
+      margin-top: clamp(32px, 6vw, 60px);
+    }
+
+    .section-heading {
+      font-size: clamp(18px, 3vw, 24px);
+      font-weight: 800;
+      margin: 0 0 6px;
+      color: #ffffff;
+    }
+
+    .section-sub {
+      font-size: 13px;
+      color: var(--text-subtle);
+      margin: 0 0 20px;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+    }
+
+    @media (min-width: 640px) {
+      .features-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (min-width: 960px) {
+      .features-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    .feature-card {
+      min-width: 0;
+      padding: 18px;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .feature-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: rgba(212, 175, 55, 0.14);
+      border: 1px solid rgba(212, 175, 55, 0.35);
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+    }
+
+    .feature-card h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--gold-soft);
+      overflow-wrap: anywhere;
+    }
+
+    .feature-card p {
+      margin: 0;
+      font-size: 13px;
+      color: var(--text-muted);
+      overflow-wrap: anywhere;
+    }
+
+    /* Public Profile Directory */
+    #directorySection {
+      display: none;
+      margin-top: clamp(28px, 5vw, 48px);
+      padding: clamp(16px, 3vw, 24px);
+      border-radius: 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    #directorySection.visible {
+      display: block;
+    }
+
+    .directory-header {
+      margin: 0 0 14px;
+      color: var(--gold);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+    }
+
+    #directoryList {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+      max-height: 320px;
+      overflow-y: auto;
+    }
+
+    @media (min-width: 680px) {
+      #directoryList {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .directory-link {
+      min-width: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 12px;
+      color: var(--text-main);
+      text-decoration: none;
+      font-size: 14px;
+      padding: 11px 14px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      transition: background 0.18s ease, border-color 0.18s ease;
+    }
+
+    .directory-link:hover {
+      background: rgba(30, 41, 59, 0.9);
+      border-color: rgba(212, 175, 55, 0.4);
+    }
+
+    .directory-link strong {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .directory-span {
+      color: var(--text-subtle);
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      background: rgba(3, 6, 18, 0.65);
+      padding: 20px clamp(14px, 4vw, 32px);
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-subtle);
+    }
+
+    .footer-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+    }
+  </style>
 </head>
 <body>
-    <div class="container" id="mainContainer">
-        <div id="loader">
-            <div class="loading-spinner"></div>
-            <p>Loading Profile...</p>
+  <div class="page-wrap">
+    <header class="topbar">
+      <a href="/" class="brand-link">
+        <span class="brand-mark">
+          <img src="/assets/kurichiyar_logo.png" alt="Kurichiyar Matrimony Logo" onerror="this.remove(); this.parentElement.textContent='KM';">
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">KURICHIYAR MATRIMONY</span>
+          <span class="brand-sub" style="display:block;">Wayanad &amp; Malabar Community Portal</span>
+        </span>
+      </a>
+      <nav class="topbar-nav" aria-label="Primary links">
+        <a href="#features" class="nav-pill">Features</a>
+        <a href="kurichiyar-matrimony://open" class="nav-pill" id="navOpenApp">Open App</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero-grid" aria-label="Overview">
+        <div class="hero-copy">
+          <div class="trust-pill" id="topBadge">
+            <span class="trust-dot" aria-hidden="true"></span>
+            <span>Trusted Community Network</span>
+          </div>
+
+          <!-- Deep-link Profile Banner (only populated when ?id= or /profile/ is opened) -->
+          <div id="profileDetails" class="profile-banner" role="region" aria-live="polite">
+            <div class="profile-banner-avatar" id="avatarContainer">KM</div>
+            <div class="profile-banner-meta">
+              <div class="profile-name" id="profileNameAge"></div>
+              <div class="profile-clan" id="profileClan"></div>
+            </div>
+          </div>
+
+          <h1 id="mainTitle">Preserving Heritage, Connecting Souls</h1>
+          <p class="ml-subtitle" lang="ml">കുറിച്ച്യർ സമൂഹത്തിനായുള്ള വിശ്വസ്ത മാട്രിമോണി പ്ലാറ്റ്‌ഫോം</p>
+          <p class="hero-desc" id="tagline">
+            Authentic matrimonial matching exclusively built for the Kurichiyar community — featuring verified identity &amp; KYC checks, automatic Panthi &amp; Bandhu Tharavadu compatibility, and privacy-first calling.
+          </p>
+
+          <div class="cta-group">
+            <a href="kurichiyar-matrimony://open" class="btn btn-primary" id="openApp">
+              <span>OPEN IN ANDROID APP</span>
+            </a>
+            <a href="#features" class="btn btn-secondary" id="downloadAppBtn">
+              <span>GET ANDROID APP</span>
+            </a>
+          </div>
+
+          <div class="btn-note" id="apkStatusNote">
+            <span>100% Secure &amp; Admin-Verified Profiles • Direct APK / Deep-Link Ready</span>
+          </div>
         </div>
 
-        <div id="content">
-            <div class="logo-container" id="avatarContainer">
-                <div class="icon-placeholder">KM</div>
+        <aside class="hero-card" aria-label="Platform highlights">
+          <div class="hero-logo-ring">
+            <div class="hero-logo-inner">
+              <img src="/assets/kurichiyar_logo.png" alt="Kurichiyar Matrimony Emblem" onerror="this.remove(); this.parentElement.textContent='KM';">
             </div>
-
-            <div class="badge" id="topBadge">TRUSTED COMMUNITY NETWORK</div>
-
-            <h1 id="mainTitle">Kurichiyar Matrimony</h1>
-            <div id="profileDetails" class="profile-container">
-                <div class="profile-info" id="profileNameAge"></div>
-                <div class="profile-clan" id="profileClan"></div>
+          </div>
+          <h2 class="hero-card-title">Kurichiyar Matrimony</h2>
+          <p class="hero-card-sub">Official Community App &amp; Member Portal</p>
+          <div class="metrics-row">
+            <div class="metric-box">
+              <div class="metric-val">57</div>
+              <div class="metric-lbl">Tharavads Mapped</div>
             </div>
-
-            <p class="tagline" id="tagline">Preserving Heritage, Connecting Souls</p>
-
-            <div class="actions">
-                <a href="kurichiyar-matrimony://open" class="btn btn-primary" id="openApp">
-                    <span>OPEN IN APP</span>
-                </a>
-
-                <a href="#" class="btn btn-secondary" id="downloadAppBtn">DOWNLOAD FOR ANDROID</a>
-                <div class="coming-soon">COMING SOON ON GOOGLE PLAY STORE</div>
-
-                <a href="#" class="btn btn-secondary">VISIT WEBSITE</a>
+            <div class="metric-box">
+              <div class="metric-val">KYC</div>
+              <div class="metric-lbl">Video Verified</div>
             </div>
-
-            <div class="footer">
-                100% SECURE & VERIFIED PROFILES
+            <div class="metric-box">
+              <div class="metric-val">24x7</div>
+              <div class="metric-lbl">Admin Support</div>
             </div>
+          </div>
+        </aside>
+      </section>
 
-            <!-- Profile Directory Section for Search Engine Crawler Discovery -->
-            <div id="directorySection">
-                <h3 class="directory-header">PUBLIC PROFILES DIRECTORY</h3>
-                <div id="directoryList"></div>
-            </div>
+      <section class="section" id="features">
+        <h2 class="section-heading">Built Around Community Heritage &amp; Safety</h2>
+        <p class="section-sub">Designed cleanly for mobile phones, tablets, and desktops.</p>
+        <div class="features-grid">
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">🌿</div>
+            <h3>Panthi &amp; Bandhu Lineage Rules</h3>
+            <p>Automatic moiety &amp; lineage compatibility verification across 27 Panthi and 30 Bandhu Tharavads.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">🛡️</div>
+            <h3>Video KYC &amp; Admin Screening</h3>
+            <p>Every member profile is screened before activation with screenshot protection and family verification.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">📞</div>
+            <h3>Private In-App Calling</h3>
+            <p>Connect safely with masked calling, curated Matchmaking Rooms, and elder family approvals.</p>
+          </article>
+          <article class="feature-card">
+            <div class="feature-icon" aria-hidden="true">🔗</div>
+            <h3>Instant Profile Deep Links</h3>
+            <p>Share verified biodata links that open directly inside the Kurichiyar Matrimony Android app.</p>
+          </article>
         </div>
+      </section>
+
+      <section id="directorySection" aria-label="Public profile directory">
+        <h3 class="directory-header">VERIFIED PUBLIC PROFILES DIRECTORY</h3>
+        <div id="directoryList"></div>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <div class="footer-inner">
+      <span>&copy; 2026 Kurichiyar Matrimony — All Rights Reserved</span>
+      <span>100% Verified Community Network • Wayanad &amp; Kannur</span>
     </div>
+  </footer>
 
-    <script>
-        const SUPABASE_URL = 'https://wrcunzhxkpxkjkayaarc.supabase.co';
-        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndyY3Vuemh4a3B4a2prYXlhYXJjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5NTg3NzksImV4cCI6MjA5ODUzNDc3OX0.ajrvTQOshMjuTwNU0E3FBUjW4X0dxlXOWa_Ib0ZuLKE';
+  <script>
+    const SUPABASE_URL = 'https://wrcunzhxkpxkjkayaarc.supabase.co';
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndyY3Vuemh4a3B4a2prYXlhYXJjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI5NTg3NzksImV4cCI6MjA5ODUzNDc3OX0.ajrvTQOshMjuTwNU0E3FBUjW4X0dxlXOWa_Ib0ZuLKE';
 
-        let supabase;
+    let supabaseClient = null;
 
-        function getProfileIdFromUrl() {
-            // 1. Check query parameter: ?id=km-2026-c1 or ?id=c1
-            const urlParams = new URLSearchParams(globalThis.location.search);
-            let profileId = urlParams.get('id');
-            if (profileId) return profileId;
+    function getProfileIdFromUrl() {
+      const urlParams = new URLSearchParams(globalThis.location.search);
+      const queryId = urlParams.get('id');
+      if (queryId) return queryId;
 
-            // 2. Check pathname: /profile/km-2026-c1 or /p/km-2026-c1 or /profile/c1 or /p/c1
-            const path = globalThis.location.pathname;
-            const pathMatch = path.match(/\/(profile|p)\/(km-2026-[\w-]+|[\w-]+)/i);
-            if (pathMatch && pathMatch[2]) {
-                return pathMatch[2];
-            }
+      const pathMatch = globalThis.location.pathname.match(/\/(profile|p)\/(km-2026-[\w-]+|[\w-]+)/i);
+      if (pathMatch && pathMatch[2]) return pathMatch[2];
 
-            // 3. Check hash: #/profile/km-2026-c1 or #/p/km-2026-c1 or #/profile/c1 or #/p/c1
-            const hash = globalThis.location.hash;
-            const hashMatch = hash.match(/\/(profile|p)\/(km-2026-[\w-]+|[\w-]+)/i);
-            if (hashMatch && hashMatch[2]) {
-                return hashMatch[2];
-            }
+      const hashMatch = globalThis.location.hash.match(/\/(profile|p)\/(km-2026-[\w-]+|[\w-]+)/i);
+      if (hashMatch && hashMatch[2]) return hashMatch[2];
 
-            return null;
+      return null;
+    }
+
+    function syncDefaultMetadata() {
+      const canonicalHref = `${globalThis.location.origin}${globalThis.location.pathname}`;
+      document.getElementById('canonicalUrl')?.setAttribute('href', canonicalHref);
+      document.querySelector('meta[property="og:url"]')?.setAttribute('content', globalThis.location.href);
+    }
+
+    async function loadProfileOrDirectory() {
+      syncDefaultMetadata();
+      const profileId = getProfileIdFromUrl();
+
+      if (!profileId || !supabaseClient) {
+        await loadPublicDirectory();
+        return;
+      }
+
+      try {
+        const cleanId = profileId.replace('km-2026-', '');
+        const { data, error } = await supabaseClient
+          .from('profiles')
+          .select('name, age, father_tharavadu, photo_url, gender, job')
+          .eq('id', cleanId)
+          .single();
+
+        if (error || !data) {
+          await loadPublicDirectory();
+          return;
         }
 
-        async function loadProfile() {
-            const profileId = getProfileIdFromUrl();
-
-            if (!profileId) {
-                showDefault();
-                return;
-            }
-
-            try {
-                const cleanId = profileId.replace('km-2026-', '');
-
-                const { data, error } = await supabase
-                    .from('profiles')
-                    .select('name, age, father_tharavadu, photo_url, gender, job')
-                    .eq('id', cleanId)
-                    .single();
-
-                if (error || !data) {
-                    console.error('Profile not found', error);
-                    showDefault();
-                    return;
-                }
-
-                // Update UI with profile data
-                document.getElementById('avatarContainer').innerHTML = `<img src="${data.photo_url}" alt="Profile" onerror="this.style.display=&quot;none&quot;; this.parentElement.innerHTML=&quot;<div class='icon-placeholder'>KM</div>&quot;">`;
-                document.getElementById('profileNameAge').innerText = `${data.name}, ${data.age}`;
-                document.getElementById('profileClan').innerText = `Lineage: ${data.father_tharavadu || 'N/A'}`;
-                document.getElementById('profileDetails').style.display = 'block';
-                document.getElementById('topBadge').innerText = 'MATRIMONIAL PROFILE';
-                document.getElementById('tagline').style.display = 'none';
-                document.getElementById('openApp').href = `kurichiyar-matrimony://profile?id=${profileId}`;
-
-                // Set dynamic SEO Title
-                const userName = data.name || 'User';
-                const taravadName = data.father_tharavadu || 'Kurichiyar';
-                const pageTitle = `${userName} | Kurichiyar Matrimony`;
-                document.title = pageTitle;
-
-                // Set dynamic SEO Description
-                const pageDesc = `Find alliance for ${userName} from ${taravadName} family lineage on Kurichiyar Matrimony.`;
-                document.querySelector('meta[name="description"]')?.setAttribute('content', pageDesc);
-
-                // Set dynamic SEO Keywords
-                const pageKeywords = `Kurichiyar, Matrimony, ${userName}, ${taravadName}, Wayanad marriage`;
-                document.querySelector('meta[name="keywords"]')?.setAttribute('content', pageKeywords);
-
-                // Canonical URL
-                const pageUrl = `${globalThis.location.origin}/profile/km-2026-${cleanId}`;
-                document.getElementById('canonicalUrl')?.setAttribute('href', pageUrl);
-
-                // OpenGraph Tags
-                document.querySelector('meta[property="og:title"]')?.setAttribute('content', pageTitle);
-                document.querySelector('meta[property="og:description"]')?.setAttribute('content', pageDesc);
-                document.querySelector('meta[property="og:url"]')?.setAttribute('content', pageUrl);
-                document.querySelector('meta[property="og:image"]')?.setAttribute('content', data.photo_url || '');
-                document.querySelector('meta[property="og:type"]')?.setAttribute('content', 'profile');
-
-                // Twitter Tags
-                document.querySelector('meta[name="twitter:title"]')?.setAttribute('content', pageTitle);
-                document.querySelector('meta[name="twitter:description"]')?.setAttribute('content', pageDesc);
-                document.querySelector('meta[name="twitter:image"]')?.setAttribute('content', data.photo_url || '');
-
-                // Schema.org structured data (JSON-LD)
-                const jsonLd = {
-                    "@context": "https://schema.org",
-                    "@type": "Person",
-                    "name": userName,
-                    "age": data.age,
-                    "gender": data.gender || "unknown",
-                    "jobTitle": data.job || "N/A",
-                    "memberOf": {
-                        "@type": "Organization",
-                        "name": "Kurichiyar Community"
-                    },
-                    "description": pageDesc,
-                    "image": data.photo_url || "",
-                    "url": pageUrl
-                };
-                const scriptTag = document.getElementById('structuredData');
-                if (scriptTag) {
-                    scriptTag.textContent = JSON.stringify(jsonLd, null, 2);
-                }
-
-                showContent();
-            } catch (e) {
-                console.error('Fetch error', e);
-                showDefault();
-            }
+        const avatarContainer = document.getElementById('avatarContainer');
+        if (avatarContainer) {
+          avatarContainer.textContent = '';
+          if (data.photo_url) {
+            const img = document.createElement('img');
+            img.src = data.photo_url;
+            img.alt = `${data.name || 'Member'} profile photo`;
+            img.onerror = () => {
+              avatarContainer.textContent = 'KM';
+            };
+            avatarContainer.appendChild(img);
+          } else {
+            avatarContainer.textContent = 'KM';
+          }
         }
 
-        async function showDefault() {
-            document.getElementById('loader').style.display = 'none';
-            document.getElementById('content').style.display = 'block';
-            document.getElementById('profileDetails').style.display = 'none';
-            document.getElementById('tagline').style.display = 'block';
-            document.getElementById('topBadge').innerText = 'TRUSTED COMMUNITY NETWORK';
-            
-            const defaultTitle = "Kurichiyar Matrimony - Official Community App";
-            const defaultDesc = "Official Matrimonial portal for the Kurichiyar community. Find verified profiles, tharavadu-based matching, and direct messaging features.";
-            
-            document.title = defaultTitle;
-            document.querySelector('meta[name="description"]')?.setAttribute('content', defaultDesc);
-            document.querySelector('meta[name="keywords"]')?.setAttribute('content', "Kurichiyar, Matrimony, Wayanad marriage, tribal matrimony");
-            document.getElementById('canonicalUrl')?.setAttribute('href', globalThis.location.origin + globalThis.location.pathname);
-            
-            document.querySelector('meta[property="og:title"]')?.setAttribute('content', defaultTitle);
-            document.querySelector('meta[property="og:description"]')?.setAttribute('content', defaultDesc);
-            document.querySelector('meta[property="og:url"]')?.setAttribute('content', globalThis.location.href);
-            
-            document.querySelector('meta[name="twitter:title"]')?.setAttribute('content', defaultTitle);
-            document.querySelector('meta[name="twitter:description"]')?.setAttribute('content', defaultDesc);
-
-            // Clear person-specific structured data
-            const scriptTag = document.getElementById('structuredData');
-            if (scriptTag) scriptTag.textContent = '';
-
-            // Fetch public profiles for crawler discoverability
-            try {
-                const { data } = await supabase
-                    .from('profiles')
-                    .select('id, name, father_tharavadu')
-                    .eq('is_profile_hidden', false)
-                    .eq('account_status', 'approved')
-                    .eq('is_banned', false)
-                    .limit(20);
-
-                if (data && data.length > 0) {
-                    const listContainer = document.getElementById('directoryList');
-                    listContainer.innerHTML = '';
-                    data.forEach(p => {
-                        const profileUrl = `${globalThis.location.origin}/profile/km-2026-${p.id}`;
-                        const link = document.createElement('a');
-                        link.href = profileUrl;
-                        link.className = 'directory-link';
-                        link.innerHTML = `<strong>${p.name}</strong> <span class="directory-span">${p.father_tharavadu || ''}</span>`;
-                        listContainer.appendChild(link);
-                    });
-                    document.getElementById('directorySection').style.display = 'block';
-                }
-            } catch (e) {
-                console.error('Failed to load profile directory', e);
-            }
+        const nameAgeEl = document.getElementById('profileNameAge');
+        const clanEl = document.getElementById('profileClan');
+        if (nameAgeEl) {
+          nameAgeEl.textContent = data.age ? `${data.name}, ${data.age}` : (data.name || 'Member');
+        }
+        if (clanEl) {
+          clanEl.textContent = `Lineage: ${data.father_tharavadu || 'Kurichiyar Community'}`;
         }
 
-        function showContent() {
-            document.getElementById('loader').style.display = 'none';
-            document.getElementById('content').style.display = 'block';
-            document.getElementById('directorySection').style.display = 'none';
+        document.getElementById('profileDetails')?.classList.add('active');
+        const openApp = document.getElementById('openApp');
+        const navOpenApp = document.getElementById('navOpenApp');
+        const deepLink = `kurichiyar-matrimony://profile?id=${encodeURIComponent(profileId)}`;
+        if (openApp) openApp.href = deepLink;
+        if (navOpenApp) navOpenApp.href = deepLink;
+
+        const userName = data.name || 'User';
+        const taravadName = data.father_tharavadu || 'Kurichiyar';
+        const pageTitle = `${userName} | Kurichiyar Matrimony`;
+        const pageDesc = `Alliance profile for ${userName} from ${taravadName} lineage on Kurichiyar Matrimony.`;
+        const pageUrl = `${globalThis.location.origin}/profile/km-2026-${cleanId}`;
+
+        document.title = pageTitle;
+        document.querySelector('meta[name="description"]')?.setAttribute('content', pageDesc);
+        document.getElementById('canonicalUrl')?.setAttribute('href', pageUrl);
+        document.querySelector('meta[property="og:title"]')?.setAttribute('content', pageTitle);
+        document.querySelector('meta[property="og:description"]')?.setAttribute('content', pageDesc);
+        document.querySelector('meta[property="og:url"]')?.setAttribute('content', pageUrl);
+        document.querySelector('meta[property="og:type"]')?.setAttribute('content', 'profile');
+
+        const scriptTag = document.getElementById('structuredData');
+        if (scriptTag) {
+          scriptTag.textContent = JSON.stringify({
+            '@context': 'https://schema.org',
+            '@type': 'Person',
+            name: userName,
+            age: data.age,
+            gender: data.gender || 'unknown',
+            jobTitle: data.job || 'N/A',
+            memberOf: { '@type': 'Organization', name: 'Kurichiyar Community' },
+            description: pageDesc,
+            url: pageUrl
+          });
         }
+      } catch (err) {
+        console.warn('Profile load notice:', err);
+        await loadPublicDirectory();
+      }
+    }
 
-        async function fetchAppDownloadLink() {
-            try {
-                const { data, error } = await supabase
-                    .from('app_updates')
-                    .select('apk_url')
-                    .order('created_at', { ascending: false })
-                    .limit(1);
+    async function loadPublicDirectory() {
+      if (!supabaseClient) return;
+      try {
+        const { data } = await supabaseClient
+          .from('profiles')
+          .select('id, name, father_tharavadu')
+          .eq('is_profile_hidden', false)
+          .eq('account_status', 'approved')
+          .eq('is_banned', false)
+          .limit(20);
 
-                if (!error && data && data.length > 0 && data[0].apk_url) {
-                    const btn = document.getElementById('downloadAppBtn');
-                    if (btn) {
-                        btn.href = data[0].apk_url;
-                        btn.target = '_blank';
-                    }
-                }
-            } catch (err) {
-                console.error('Error fetching download link:', err);
-            }
+        if (data && data.length > 0) {
+          const listContainer = document.getElementById('directoryList');
+          const directorySection = document.getElementById('directorySection');
+          if (!listContainer || !directorySection) return;
+          listContainer.textContent = '';
+
+          data.forEach((p) => {
+            const link = document.createElement('a');
+            link.href = `${globalThis.location.origin}/profile/km-2026-${encodeURIComponent(p.id)}`;
+            link.className = 'directory-link';
+
+            const nameStrong = document.createElement('strong');
+            nameStrong.textContent = p.name || 'Member';
+
+            const clanSpan = document.createElement('span');
+            clanSpan.className = 'directory-span';
+            clanSpan.textContent = p.father_tharavadu || '';
+
+            link.appendChild(nameStrong);
+            link.appendChild(clanSpan);
+            listContainer.appendChild(link);
+          });
+
+          directorySection.classList.add('visible');
         }
+      } catch (err) {
+        console.warn('Public directory notice:', err);
+      }
+    }
 
-        globalThis.addEventListener('load', () => {
-            if (globalThis.supabase) {
-                supabase = globalThis.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-                loadProfile();
-                fetchAppDownloadLink();
-            }
-        });
-    </script>
+    async function fetchAppDownloadLink() {
+      if (!supabaseClient) return;
+      try {
+        const { data, error } = await supabaseClient
+          .from('app_updates')
+          .select('apk_url')
+          .order('created_at', { ascending: false })
+          .limit(1);
+
+        if (!error && data && data.length > 0 && data[0].apk_url) {
+          const btn = document.getElementById('downloadAppBtn');
+          if (btn) {
+            btn.href = data[0].apk_url;
+            btn.target = '_blank';
+            btn.rel = 'noopener noreferrer';
+            const span = btn.querySelector('span');
+            if (span) span.textContent = 'DOWNLOAD ANDROID APK';
+          }
+        }
+      } catch (err) {
+        console.warn('APK lookup notice:', err);
+      }
+    }
+
+    globalThis.addEventListener('load', () => {
+      if (globalThis.supabase) {
+        supabaseClient = globalThis.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      }
+      loadProfileOrDirectory();
+      fetchAppDownloadLink();
+    });
+  </script>
 </body>
 </html>

@@ -10,7 +10,7 @@ class AppVersionInfo {
   final String source;
 
   static const String defaultStoreUrl =
-      'https://play.google.com/store/apps/details?id=com.kurichiyar.matrimony';
+      'https://kurichiyamatrimony.app/download/app.apk';
 
   const AppVersionInfo({
     required this.versionName,

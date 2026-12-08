@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:googleapis_auth/auth_io.dart';
 import 'fcm_edge_dispatcher.dart';
+import 'notification_manager.dart';
 
 Future<String?> _loadServiceAccountJson() async {
   final candidatePaths = [
@@ -70,14 +71,10 @@ Future<Map<String, dynamic>> sendFcmViaHttp(
       final tokenChunk = tokens.sublist(i, end);
 
       final futures = tokenChunk.map((token) async {
-        final soundVal = data['sound']?.toString() ?? data['sound_name']?.toString() ?? 'default';
-        final cleanSound = soundVal.replaceAll('.mp3', '').replaceAll('.wav', '').trim();
-        final channelId = data['channel_id']?.toString() ??
-            (cleanSound.contains('match') || data['type'] == 'new_match'
-                ? 'kurichiyar_matches_channel_v2'
-                : (data['type'] == 'chat' || data['type'] == 'new_message'
-                    ? 'kurichiyar_chat_channel_v2'
-                    : 'high_importance_channel_v2'));
+        final typeVal = data['type']?.toString().toLowerCase() ?? '';
+        final channelId = data['channel_id']?.toString() ?? NotificationManager.resolveChannelId(typeVal);
+        final isMatch = channelId == 'kym_ch_match_ready';
+        final cleanSound = isMatch ? 'match_found' : 'default';
         final iconVal = data['icon']?.toString() ?? 'ic_launcher';
         final imageUrl = data['image_url']?.toString() ?? data['image']?.toString();
 
@@ -95,9 +92,9 @@ Future<Map<String, dynamic>> sendFcmViaHttp(
               'notification': {
                 'title': title,
                 'body': body,
-                'sound': cleanSound.isEmpty ? 'default' : cleanSound,
+                'sound': cleanSound,
                 'channel_id': channelId,
-                'default_sound': cleanSound.isEmpty || cleanSound == 'default',
+                'default_sound': !isMatch,
                 'default_vibrate_timings': true,
                 'notification_priority': 'PRIORITY_MAX',
                 'visibility': 'PUBLIC',
@@ -108,11 +105,7 @@ Future<Map<String, dynamic>> sendFcmViaHttp(
             'apns': {
               'payload': {
                 'aps': {
-                  'sound': cleanSound.isEmpty
-                      ? 'default'
-                      : (cleanSound.endsWith('.mp3') || cleanSound.endsWith('.wav')
-                          ? cleanSound
-                          : '$cleanSound.mp3'),
+                  'sound': isMatch ? 'match_found.wav' : 'default',
                   'content-available': 1,
                   'alert': {'title': title, 'body': body},
                 },

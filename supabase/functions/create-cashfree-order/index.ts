@@ -167,7 +167,7 @@ serve(async (req: Request) => {
         customer_name: customerName,
       },
       order_meta: {
-        return_url: "https://kuricharmatrimony.vercel.app/#/payment-status?order_id={order_id}",
+        return_url: "https://kurichiyamatrimony.app/#/payment-status?order_id={order_id}",
       },
       order_tags: {
         user_id: customerId,
