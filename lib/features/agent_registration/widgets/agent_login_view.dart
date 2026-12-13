@@ -5,7 +5,6 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:kurichiyar_matrimony/core/services/firebase_auth_service.dart';
 import 'package:kurichiyar_matrimony/features/registration/theme/registration_theme.dart';
 import 'package:kurichiyar_matrimony/core/widgets/logo_widget.dart';
-import 'package:kurichiyar_matrimony/features/auth/forgot_password_screen.dart';
 
 /// Clean, dedicated Agent Login View for existing Kurichiyar Matrimony agents.
 /// Enforces strict check: Unregistered phone/Google sessions are immediately signed out and blocked.

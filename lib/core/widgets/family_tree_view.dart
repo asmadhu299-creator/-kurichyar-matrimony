@@ -71,11 +71,12 @@ class FamilyTreeView extends StatelessWidget {
                     ? self.extraData['displayName'].toString().trim()
                     : (self.name.trim().isNotEmpty ? self.name.trim() : "ഞാൻ"))));
 
-    final String resolvedFatherName = (father?.name.trim().isNotEmpty ?? false &&
-            father!.name.trim() != "അച്ഛൻ" &&
-            father!.name.trim() != "N/A" &&
-            father!.name.trim() != "പേരില്ല")
-        ? father!.name.trim()
+    final String resolvedFatherName = (father != null &&
+            father.name.trim().isNotEmpty &&
+            father.name.trim() != "അച്ഛൻ" &&
+            father.name.trim() != "N/A" &&
+            father.name.trim() != "പേരില്ല")
+        ? father.name.trim()
         : (father?.extraData['fullName']?.toString().trim().isNotEmpty == true
             ? father!.extraData['fullName'].toString().trim()
             : (father?.extraData['full_name']?.toString().trim().isNotEmpty == true
@@ -88,11 +89,12 @@ class FamilyTreeView extends StatelessWidget {
                             ? self.extraData['father_full_name'].toString().trim()
                             : "N/A")))));
 
-    final String resolvedMotherName = (mother?.name.trim().isNotEmpty ?? false &&
-            mother!.name.trim() != "അമ്മ" &&
-            mother!.name.trim() != "N/A" &&
-            mother!.name.trim() != "പേരില്ല")
-        ? mother!.name.trim()
+    final String resolvedMotherName = (mother != null &&
+            mother.name.trim().isNotEmpty &&
+            mother.name.trim() != "അമ്മ" &&
+            mother.name.trim() != "N/A" &&
+            mother.name.trim() != "പേരില്ല")
+        ? mother.name.trim()
         : (mother?.extraData['fullName']?.toString().trim().isNotEmpty == true
             ? mother!.extraData['fullName'].toString().trim()
             : (mother?.extraData['full_name']?.toString().trim().isNotEmpty == true

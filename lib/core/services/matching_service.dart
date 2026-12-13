@@ -1,5 +1,4 @@
 import '../models/user_profile.dart';
-import '../models/enums.dart';
 import '../kurichiyar_logic_engine.dart';
 import '../kurichiyar_clan_engine.dart';
 import '../../features/clan_feed/tharavadu_list.dart';

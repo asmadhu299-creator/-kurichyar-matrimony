@@ -2,6 +2,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../core/services/app_service.dart';
+import '../../core/services/in_app_update_service.dart';
 import '../../core/services/notification_center_service.dart';
 import '../../core/utils/mock_data.dart';
 import '../support/user_support_chat_screen.dart';
@@ -15,6 +17,27 @@ class NotificationCenterScreen extends StatefulWidget {
 }
 
 class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkAndPresentUpdateAction();
+    });
+  }
+
+  void _checkAndPresentUpdateAction() {
+    final args = ModalRoute.of(context)?.settings.arguments;
+    bool shouldTriggerUpdate = false;
+    if (args is Map<String, dynamic>) {
+      shouldTriggerUpdate = args['trigger_update'] == true ||
+          (args['type']?.toString().toLowerCase().contains('update') ?? false) ||
+          (args['payload']?.toString().toLowerCase().contains('update') ?? false);
+    }
+
+    if (shouldTriggerUpdate || InAppUpdateService.hasUpdateNotifier.value) {
+      AppService.checkDirectUpdate(context);
+    }
+  }
   String _formatTimestamp(DateTime dt) {
     final now = DateTime.now();
     final diff = now.difference(dt);
@@ -232,6 +255,12 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
       child: InkWell(
         onTap: () {
           NotificationCenterService.instance.markAsRead(item.id);
+          final type = item.type.toLowerCase();
+          final title = item.title.toLowerCase();
+          if (type.contains('update') || type.contains('app_update') || title.contains('അപ്ഡേറ്റ്') || title.contains('update')) {
+            AppService.checkDirectUpdate(context);
+            return;
+          }
           if (item.route == '/support_chat') {
             final uid = MockData().currentUser?.id ?? FirebaseAuth.instance.currentUser?.uid ?? '';
             final name = MockData().currentUser?.name ?? 'User';
@@ -333,7 +362,7 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
                           height: 150,
                           width: double.infinity,
                           fit: BoxFit.cover,
-                          errorWidget: (_, _, _) => const SizedBox.shrink(),
+                          errorWidget: (_, __, ___) => const SizedBox.shrink(),
                         ),
                       ),
                     ],

@@ -72,7 +72,7 @@ class _DashboardShellState extends State<DashboardShell> {
     ];
     return ListenableBuilder(
       listenable: MockData(),
-      builder: (_, _) {
+      builder: (_, __) {
         final u = MockData().currentUser;
         if (u == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
         final tabs = [

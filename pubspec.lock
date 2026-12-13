@@ -353,14 +353,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.9"
-  dart_webrtc:
-    dependency: transitive
-    description:
-      name: dart_webrtc
-      sha256: bf1e7e199af4668f874b4e49fa3cecc5ef6cbc374966ea41668d1bab62c924a2
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.9.0"
   dbus:
     dependency: transitive
     description:
@@ -445,10 +437,10 @@ packages:
     dependency: "direct main"
     description:
       name: file_picker
-      sha256: "29cc1fdb20613876cc7afc529738c1c0f11a9ca159b010edad0c566ac330847e"
+      sha256: ab13ae8ef5580a411c458d6207b6774a6c237d77ac37011b13994879f68a8810
       url: "https://pub.dev"
     source: hosted
-    version: "11.0.3"
+    version: "8.3.7"
   file_selector_linux:
     dependency: transitive
     description:
@@ -869,14 +861,6 @@ packages:
     description: flutter
     source: sdk
     version: "0.0.0"
-  flutter_webrtc:
-    dependency: "direct main"
-    description:
-      name: flutter_webrtc
-      sha256: be21e23bface65e18ed01ee912c6f2d5619f3fcee630755a2d76a2c22509d1af
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.7.0"
   gal:
     dependency: "direct main"
     description:
@@ -973,14 +957,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.13.2"
-  google_mlkit_image_labeling:
-    dependency: "direct main"
-    description:
-      name: google_mlkit_image_labeling
-      sha256: d744d1844c674aae860262f3bb22f5628fd96eaa9d482e6b8d64974efd003dac
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.14.2"
   google_mlkit_pose_detection:
     dependency: "direct main"
     description:
@@ -1317,14 +1293,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.0.2"
-  logger:
-    dependency: transitive
-    description:
-      name: logger
-      sha256: "2a0dc097e7b01d942475bdd552356db2d0f768b05540bd4b2b53f1840f2239a7"
-      url: "https://pub.dev"
-    source: hosted
-    version: "2.8.0"
   logging:
     dependency: transitive
     description:
@@ -2098,14 +2066,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.4.0"
-  video_compress:
-    dependency: "direct main"
-    description:
-      name: video_compress
-      sha256: "31bc5cdb9a02ba666456e5e1907393c28e6e0e972980d7d8d619a7beda0d4f20"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.1.4"
   video_player:
     dependency: "direct main"
     description:
@@ -2186,14 +2146,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.2"
-  webrtc_interface:
-    dependency: transitive
-    description:
-      name: webrtc_interface
-      sha256: f2ccdcb0a6f6cce9f202836dd5ddef3fc22b5e8506b25f92bb13c0a72bd16cc7
-      url: "https://pub.dev"
-    source: hosted
-    version: "1.6.0"
   webview_flutter:
     dependency: transitive
     description:

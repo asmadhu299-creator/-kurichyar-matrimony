@@ -5,7 +5,6 @@ import 'package:qr_flutter/qr_flutter.dart';
 import '../branch_navigation_node.dart';
 import '../services/family_link_service.dart';
 import '../controllers/family_tree_controller.dart';
-import '../family_tree_constants.dart';
 import 'tharavadu_approval_request_dialog.dart';
 
 /// ── ക്യുആർ കോഡ് മോഡൽ (Top AppBar QR Code Sheet) ─────────────────────────────

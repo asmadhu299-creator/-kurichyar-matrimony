@@ -39,6 +39,10 @@ class InAppUpdateSheet {
         final primaryColor = theme.primaryColor;
         final isMl = Localizations.localeOf(sheetContext).languageCode.toLowerCase() == 'ml';
 
+        final remoteVerStr = versionInfo.versionName.isNotEmpty
+            ? 'v${versionInfo.versionName}'
+            : 'Build ${versionInfo.versionCode}';
+
         return PopScope(
           canPop: !forceUpdate,
           child: Container(
@@ -108,16 +112,46 @@ class InAppUpdateSheet {
                             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(height: 4),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: primaryColor.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'v${versionInfo.versionName.isNotEmpty ? versionInfo.versionName : versionInfo.versionCode}',
-                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: primaryColor),
-                            ),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: primaryColor.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  remoteVerStr,
+                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: primaryColor),
+                                ),
+                              ),
+                              if (currentVersion.isNotEmpty)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.grey.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    isMl ? 'നിലവിലെ പതിപ്പ്: v$currentVersion' : 'Installed: v$currentVersion',
+                                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: isDark ? Colors.white60 : Colors.black54),
+                                  ),
+                                ),
+                              if (versionInfo.fileSize.isNotEmpty)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: Colors.amber.withValues(alpha: 0.15),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    versionInfo.fileSize,
+                                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.amber),
+                                  ),
+                                ),
+                            ],
                           ),
                         ],
                       ),
@@ -159,6 +193,12 @@ class InAppUpdateSheet {
                   apkUrl: versionInfo.apkUrl,
                   versionCode: versionInfo.versionCode,
                   forceUpdate: forceUpdate,
+                  onInstallSuccess: () {
+                    onDismiss(versionInfo.versionCode, versionInfo.versionName);
+                    if (sheetContext.mounted && !forceUpdate) {
+                      Navigator.of(sheetContext).maybePop();
+                    }
+                  },
                 ),
                 if (!forceUpdate) ...[
                   const SizedBox(height: 8),

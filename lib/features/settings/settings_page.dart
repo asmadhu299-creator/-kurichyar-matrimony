@@ -9,7 +9,6 @@ import '../../core/services/biometric_auth_service.dart';
 import '../../core/services/support_unread_service.dart';
 import '../../core/widgets/global_feature_showcase.dart';
 import '../../core/services/profile_deletion_service.dart';
-import '../../core/services/version_service.dart';
 import '../../core/services/update_checker.dart';
 import '../../core/services/in_app_update_service.dart';
 import '../auth_splash/guest_page.dart';
@@ -220,11 +219,11 @@ class _SettingsPageState extends State<SettingsPage> {
                     bgColor: Colors.blue.shade50,
                   ),
                   title: const Text(
-                    'ആപ്പ് ഫീച്ചർ കൺട്രോൾ (Feature Controls)',
+                    'അഡ്മിൻ കൺട്രോൾ പാനൽ (Admin Controls)',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                   ),
                   subtitle: const Text(
-                    'ഏജന്റ്, ഫാമിലി ട്രീ ഫീച്ചറുകൾ ഓൺ/ഓഫ് ചെയ്യുക',
+                    'ഫീച്ചർ, ആപ്പ് അപ്‌ഡേറ്റ്, ഡാറ്റ കൺട്രോൾ',
                     style: TextStyle(fontSize: 12),
                   ),
                   trailing: const Icon(Icons.chevron_right, color: Colors.grey),

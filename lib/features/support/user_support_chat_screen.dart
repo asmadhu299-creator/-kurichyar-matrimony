@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,7 +14,6 @@ import '../../core/services/notification_manager.dart';
 import '../../core/services/rule_based_chatbot_service.dart';
 import '../../core/services/support_unread_service.dart';
 import '../../core/services/tharavadu_chat_matching_service.dart';
-import '../../core/localization/localization_service.dart';
 import '../../core/utils/gemini_helper.dart';
 import '../../widgets/support/chat_message_bubble.dart';
 import '../moiety_checker/checker_screen.dart';
@@ -823,7 +821,6 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
       const String targetLang = 'ml';
       String? botResponseText;
       List<Map<String, dynamic>> matchingProfiles = [];
-      bool show57CardsDeck = false;
 
       // Conversational Step-by-Step Tharavadu Compatibility Assistant (No Profile Cards)
       final detectedTharavadu =
@@ -910,7 +907,6 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
         'read_by_admin': true,
         'status': 'read',
         'created_at': botNowIso,
-        if (show57CardsDeck) 'show_tharavadu_cards': true,
         if (matchingProfiles.isNotEmpty) 'matching_profiles': matchingProfiles,
       };
 
@@ -953,7 +949,6 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
           'read_by_admin': true,
           'status': 'read',
           'created_at': botNowIso,
-          if (show57CardsDeck) 'show_tharavadu_cards': true,
           if (matchingProfiles.isNotEmpty) 'matching_profiles': matchingProfiles,
         }).timeout(const Duration(seconds: 4));
       } catch (e) {
@@ -1037,13 +1032,6 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
     } catch (err) {
       debugPrint('Support admin escalation notification error: $err');
     }
-  }
-
-  bool get _isMalayalamMode {
-    final appLang = LocalizationService.instance.currentLanguage.toUpperCase();
-    if (appLang == 'MALAYALAM' || appLang == 'ML') return true;
-    if (appLang == 'ENGLISH') return false;
-    return true; // Default to Malayalam for community app
   }
 
   Future<void> _initiateLiveAdminCall() async {

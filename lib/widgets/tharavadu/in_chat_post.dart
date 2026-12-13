@@ -54,7 +54,7 @@ class InChatPostWidget extends StatelessWidget {
                 height: 160,
                 width: double.infinity,
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const Icon(
+                errorBuilder: (_, __, ___) => const Icon(
                   Icons.broken_image,
                   size: 40,
                   color: Colors.grey,

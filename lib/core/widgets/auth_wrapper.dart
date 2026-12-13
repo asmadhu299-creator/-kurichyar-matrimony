@@ -18,12 +18,8 @@ import '../services/feature_toggle_service.dart';
 import '../../features/dashboard/dashboard_shell.dart';
 import '../../features/security/app_lock_screen.dart';
 import '../../features/auth_splash/guest_page.dart';
-import '../../features/registration/profile_completion_screen.dart';
-import '../../features/registration/registration_type_selection_screen.dart';
 import '../../features/registration/registration_wizard.dart';
 import '../../features/registration/widgets/verification_pending_screen.dart';
-
-import '../../features/agent_dashboard/agent_dashboard_shell.dart';
 import '../../features/family_tree/realtime_family_tree_screen.dart';
 import 'matrimony_loading_screen.dart';
 import '../../main.dart' show KurichiyarMatrimonyApp;
@@ -37,7 +33,6 @@ class AuthWrapper extends StatefulWidget {
 }
 
 class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
-  bool _hasRouted = false;
   bool _termsAgreedOverride = false;
   bool _appLockUnlocked = false;
   SharedPreferences? _prefs;
@@ -273,7 +268,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
         profile = {...firestoreUserData, ...?profile};
       }
 
-      if ((profile == null || !ProfileEmailLookupHelper.isApprovedMap(profile!)) && activeUser?.email != null && activeUser!.email!.isNotEmpty) {
+      if ((profile == null || !ProfileEmailLookupHelper.isApprovedMap(profile)) && activeUser?.email != null && activeUser!.email!.isNotEmpty) {
         final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(activeUser.email);
         for (final col in const ['kurichiyar_profiles', 'users']) {
           try {
@@ -285,7 +280,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
                 .timeout(const Duration(milliseconds: 1500));
             if (snap.docs.isNotEmpty) {
               profile = {...?profile, ...snap.docs.first.data()};
-              if (ProfileEmailLookupHelper.isApprovedMap(profile!)) break;
+              if (ProfileEmailLookupHelper.isApprovedMap(profile)) break;
             }
           } catch (_) {}
         }
@@ -376,37 +371,6 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
         'isApprovedLocally': fallbackReg.isApproved,
       };
     }
-  }
-
-  void _routeOnce(String routeName, {Object? arguments, Widget? page}) {
-    if (_hasRouted) return;
-    _hasRouted = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (page != null) {
-        Navigator.of(context)
-            .pushReplacement(MaterialPageRoute(builder: (_) => page));
-      } else {
-        Navigator.of(context)
-            .pushReplacementNamed(routeName, arguments: arguments);
-      }
-    });
-  }
-
-  void _handleUnauthenticated() async {
-    MockData().logout();
-    try {
-      await FirebaseAuth.instance.signOut();
-    } catch (_) {}
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('auth_user_id');
-      await prefs.remove('pending_user_id');
-      await prefs.remove('user_id');
-      await prefs.remove('approval_status');
-      await prefs.remove('is_approved');
-      await prefs.remove('registration_submitted');
-    } catch (_) {}
   }
 
   Widget _buildInstantCachedScreen(User? user) {

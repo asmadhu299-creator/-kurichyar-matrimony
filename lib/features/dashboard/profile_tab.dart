@@ -312,7 +312,7 @@ class _TharavadLikesSheetState extends State<_TharavadLikesSheet> {
                         horizontal: 16,
                       ),
                       itemCount: _byTharavad.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      separatorBuilder: (_, __) => const Divider(height: 1),
                       itemBuilder: (_, i) {
                         final entry = _byTharavad.entries.elementAt(i);
                         return ListTile(
@@ -464,7 +464,7 @@ class _TharavadCommentsSheetState extends State<_TharavadCommentsSheet> {
                         horizontal: 16,
                       ),
                       itemCount: _commentsList.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      separatorBuilder: (_, __) => const Divider(height: 1),
                       itemBuilder: (_, i) {
                         final c = _commentsList[i];
                         final name =

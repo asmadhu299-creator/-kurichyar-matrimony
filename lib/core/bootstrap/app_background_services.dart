@@ -1,8 +1,5 @@
 import 'dart:async';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,16 +13,22 @@ import '../services/kinship_service.dart';
 import '../services/local_cache_service.dart';
 import '../services/notification_manager.dart';
 import '../services/realtime_moiety_prompt_stream.dart';
-import '../utils/mock_data.dart';
 import '../utils/thug_dialogues.dart';
 
 /// Background initialization of Hive, remote config toggles, and FCM listeners.
 class AppBackgroundServices {
   static Future<void> run() async {
     try {
-      TamperDetectionService.runSecurityAudit().catchError((e) {
-        debugPrint('[AppBackgroundServices] Audit notice: $e');
-      });
+      unawaited(
+        TamperDetectionService.runSecurityAudit().catchError((e) {
+          debugPrint('[AppBackgroundServices] Audit notice: $e');
+          return const TamperAuditResult(
+            isCompromised: false,
+            status: SecurityIntegrityStatus.unknown,
+            detectedThreats: [],
+          );
+        }),
+      );
       if (!dotenv.isInitialized) await dotenv.load(fileName: '.env');
     } catch (_) {}
     try {

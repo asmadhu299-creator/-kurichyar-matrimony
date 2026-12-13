@@ -205,7 +205,6 @@ class FamilyTreeController {
     final String vMat = (visitor.motherTharavadu.isNotEmpty ? visitor.motherTharavadu : visitor.tharavadu).trim().toLowerCase();
     final String vPat = (visitor.fatherTharavadu ?? '').trim().toLowerCase();
     final String tTh = targetTharavadu.trim().toLowerCase();
-    final String tPat = (targetFatherTharavadu ?? '').trim().toLowerCase();
 
     // മോയിറ്റി (Moiety) നിർണ്ണയം: പന്തി x ബന്ധു
     String vMoiety = visitor.displayMoiety.trim();

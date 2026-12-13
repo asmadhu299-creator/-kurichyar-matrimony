@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:image_picker/image_picker.dart';
 import '../../../../models/person_model.dart';
 import '../../../../core/utils/mock_data.dart';
 import '../../../../core/models/models.dart';
@@ -70,7 +69,6 @@ class _GuestStatusPageState extends State<GuestStatusPage> {
   final Set<String> _likedStatusIds = {};
   final Map<String, int> _likeCounts = {};
 
-  List<StatusPost> _statusPosts = [];
   Stream<QuerySnapshot>? _postsStream;
 
   @override

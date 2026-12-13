@@ -6,7 +6,6 @@ import 'package:intl/intl.dart';
 import '../../../core/models/models.dart';
 import '../../../core/utils/failed_image_cache_helper.dart';
 import '../../../core/utils/photo_helper.dart';
-import '../../../core/widgets/watermarked_image.dart';
 import '../../../core/widgets/fullscreen_image_viewer.dart';
 import '../../../core/utils/mock_data.dart';
 import '../../../core/kurichiyar_logic_engine.dart';
@@ -1501,10 +1500,8 @@ class _TharavadPostCardListState extends State<TharavadPostCardList> {
             final rawProfiles = profilesSnapshot.data ?? [];
             final String activeClan = widget.clan.name.trim().toLowerCase();
             final String activeClanMl = widget.clan.nameMl.trim().toLowerCase();
-            final String currentUserId = _getCurrentUserId();
 
             final eligibleMatches = rawProfiles.where((profile) {
-              final pId = profile['id'] ?? '';
               final pMotherClan = (profile['mother_tharavadu'] ?? profile['mother_clan'] ?? profile['primary_tharavadu'] ?? '')
                   .toString()
                   .trim()

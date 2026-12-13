@@ -380,7 +380,6 @@ class FamilyRegistrationSubmitService {
     // Check / resolve parent IDs
     String? resolvedFatherId;
     String? resolvedMotherId;
-    String? effectiveSpouseUid = linkedHusbandUid;
 
     final memberMap = <String, dynamic>{
       'uid': uid,

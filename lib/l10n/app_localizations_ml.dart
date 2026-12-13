@@ -349,8 +349,7 @@ class AppLocalizationsMl extends AppLocalizations {
   String get upcomingEvents => 'വരാനിവിക്കുന്നവ';
 
   @override
-  String
-  get uploadAValidGovernmentIdAadhaarVoterIdToVerifyYourIdentityThisIsStrictlyKeptSecureAndOnlyVisibleToAuthorizedAgents =>
+  String get uploadAValidGovernmentIdAadhaarVoterIdToVerifyYourIdentityThisIsStrictlyKeptSecureAndOnlyVisibleToAuthorizedAgents =>
       'Upload a valid Government ID (Aadhaar/Voter ID) to verify your identity. This is strictly kept secure and only visible to authorized Agents.';
 
   @override
@@ -375,8 +374,7 @@ class AppLocalizationsMl extends AppLocalizations {
   String get occasionally => 'Occasionally';
 
   @override
-  String
-  get weAreSorryButYourProfileHasBeenRejectedByTheAdministratorPleaseContactSupportIfYouBelieveThisIsAMistake =>
+  String get weAreSorryButYourProfileHasBeenRejectedByTheAdministratorPleaseContactSupportIfYouBelieveThisIsAMistake =>
       'We are sorry, but your profile has been rejected by the administrator. Please contact support if you believe this is a mistake.';
 
   @override
@@ -591,8 +589,7 @@ class AppLocalizationsMl extends AppLocalizations {
   String get preferredEducation => 'താല്പര്യപ്പെടുന്ന വിദ്യാഭ്യാസം';
 
   @override
-  String
-  get ifYouAreGuidedByALocalAgentEnterTheirReferenceCodeBelowProfilesWithAnAgentCodeAreProcessedFasterThroughTheLocalAgentDashboard =>
+  String get ifYouAreGuidedByALocalAgentEnterTheirReferenceCodeBelowProfilesWithAnAgentCodeAreProcessedFasterThroughTheLocalAgentDashboard =>
       'If you are guided by a local Agent, enter their Reference Code below. Profiles with an Agent Code are processed faster through the local Agent Dashboard.';
 
   @override

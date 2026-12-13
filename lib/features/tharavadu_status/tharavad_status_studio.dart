@@ -7,6 +7,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 
 // നിങ്ങൾ മുൻപ് തയ്യാറാക്കിയ 10-പോയിന്റ് എഡിറ്റിംഗ് ടൂളുകൾ ഇമ്പോർട്ട് ചെയ്യുന്നു
+import '../../core/services/app_image_picker.dart';
 import '../../core/widgets/image_editing_screen.dart';
 import '../../core/widgets/video_trimmer_screen.dart';
 
@@ -1027,7 +1028,7 @@ class _TharavadStoryViewerScreenState extends State<TharavadStoryViewerScreen>
           if (progress == null) return child;
           return const Center(child: CircularProgressIndicator(color: Colors.white));
         },
-        errorBuilder: (_, _, _) => const Center(
+        errorBuilder: (_, __, ___) => const Center(
           child: Text('മീഡിയ ലഭ്യമല്ല', style: TextStyle(color: Colors.white70)),
         ),
       ),
@@ -1054,8 +1055,6 @@ class TharavadMediaDispatcher {
   TharavadMediaDispatcher._();
 
   /// നേരിട്ട് ക്യാമറയിലോ ഗാലറിയിലോ ഫോട്ടോയെടുത്ത് 10-പോയിന്റ് എഡിറ്റിംഗ് ടൂളിലേക്ക് പോകുന്നു
-import '../../core/services/app_image_picker.dart';
-
   Future<void> pickAndEditPhoto(
     BuildContext context, {
     required String tharavadId,

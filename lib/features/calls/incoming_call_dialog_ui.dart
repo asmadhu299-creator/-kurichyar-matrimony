@@ -29,7 +29,7 @@ class IncomingCallDialogBody extends StatelessWidget {
           children: [
             AnimatedBuilder(
               animation: pulseController,
-              builder: (_, _) => Transform.scale(
+              builder: (_, __) => Transform.scale(
                 scale: 1.0 + (pulseController.value * 0.12),
                 child: CircleAvatar(
                   radius: 44,

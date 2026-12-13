@@ -1,10 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../clan_feed/tharavadu_list.dart';
@@ -57,14 +54,6 @@ class _UniversalOtpRegistrationScreenState
   Map<String, dynamic>? userData;
   Timer? _draftDebounceTimer;
 
-  static const String _webClientId =
-      '224732363568-2esu3ndodmul0j33u4fub8cpfsj263k6.apps.googleusercontent.com';
-
-  final GoogleSignIn _googleSignIn = GoogleSignIn(
-    clientId: kIsWeb ? _webClientId : null,
-    scopes: ['email', 'profile'],
-  );
-
   @override
   void initState() {
     super.initState();
@@ -79,6 +68,43 @@ class _UniversalOtpRegistrationScreenState
     _tharavaduController.addListener(_onFieldChanged);
     _bandhuController.addListener(_onFieldChanged);
     _panthiController.addListener(_onFieldChanged);
+  }
+
+  // SharedPreferences ലോക്കൽ ക്യാഷും ഒറ്റത്തവണ .get() ഉം ഉപയോഗിച്ച് submission പരിശോധിക്കുന്നു (NO .snapshots())
+  Future<void> _checkSubmissionStatus() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null && uid.isNotEmpty) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final isLocalSubmitted = prefs.getBool('universal_reg_submitted_$uid') ?? false;
+        final cachedJson = prefs.getString('universal_reg_data_$uid');
+        if (isLocalSubmitted && cachedJson != null) {
+          if (mounted) {
+            setState(() {
+              hasSubmitted = true;
+              userData = jsonDecode(cachedJson) as Map<String, dynamic>;
+            });
+            return;
+          }
+        }
+
+        // Single .get() read
+        final doc = await FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(uid).get();
+        if (doc.exists && doc.data() != null) {
+          final data = doc.data()!;
+          await prefs.setBool('universal_reg_submitted_$uid', true);
+          await prefs.setString('universal_reg_data_$uid', jsonEncode(data));
+          if (mounted) {
+            setState(() {
+              hasSubmitted = true;
+              userData = data;
+            });
+          }
+        }
+      } catch (e) {
+        debugPrint('Error checking submission status: $e');
+      }
+    }
   }
 
   void _onEmailEdited() {

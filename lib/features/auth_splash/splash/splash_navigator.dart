@@ -22,8 +22,8 @@ void navigateFromSplash(BuildContext context) {
       : const AuthWrapper(child: DashboardShell());
   Navigator.of(context).pushReplacement(
     PageRouteBuilder(
-      pageBuilder: (_, _, _) => nextPage,
-      transitionsBuilder: (_, anim, _, child) =>
+      pageBuilder: (_, __, ___) => nextPage,
+      transitionsBuilder: (_, anim, __, child) =>
           FadeTransition(opacity: anim, child: child),
       transitionDuration: const Duration(milliseconds: 800),
     ),

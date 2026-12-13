@@ -262,7 +262,7 @@ class _TharavaduStoriesWidgetState extends State<TharavaduStoriesWidget> {
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: displayClans.length + 1,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
                   itemBuilder: (context, index) {
                     if (index == 0) {
                       final String pUrl = me.photoUrl.trim();
@@ -384,7 +384,7 @@ class _TharavaduStoriesWidgetState extends State<TharavaduStoriesWidget> {
                                   ? NetworkImage(clan.imageUrl!)
                                   : const AssetImage(
                                       'assets/images/default_avatar.png',
-                                    ),
+                                    ) as ImageProvider,
                             ),
                           ),
                           const SizedBox(height: 4),

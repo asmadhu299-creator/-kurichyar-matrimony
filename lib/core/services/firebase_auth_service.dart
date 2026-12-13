@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+// ignore: depend_on_referenced_packages
 import 'package:firebase_auth_platform_interface/firebase_auth_platform_interface.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
@@ -436,12 +437,8 @@ class FirebaseAuthService {
                   .get();
               if (snap.docs.isNotEmpty) {
                 final data = snap.docs.first.data();
-                if (matchedStoredPassword == null) {
-                  matchedStoredPassword = data['password']?.toString();
-                }
-                if (matchedUserId == null) {
-                  matchedUserId = snap.docs.first.id;
-                }
+                matchedStoredPassword ??= data['password']?.toString();
+                matchedUserId ??= snap.docs.first.id;
                 final regEmail = data['email']?.toString();
                 if (regEmail != null && regEmail.contains('@') && !candidateEmails.contains(regEmail.toLowerCase())) {
                   candidateEmails.add(regEmail.toLowerCase());

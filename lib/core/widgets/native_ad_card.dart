@@ -57,7 +57,7 @@ class _NativeAdCardState extends State<NativeAdCard> {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: MockData(),
-      builder: (_, _) {
+      builder: (_, __) {
         if (MockData().currentUser?.isPremium ?? false) return const SizedBox.shrink();
         if (!kIsWeb && _isAdLoaded && _nativeAd != null) {
           return Container(
@@ -77,7 +77,7 @@ class _NativeAdCardState extends State<NativeAdCard> {
         return Card(
           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           clipBehavior: Clip.antiAlias,
-          child: Image.network(_customBannerUrl!, height: widget.isStatusLayout ? 180 : 100, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+          child: Image.network(_customBannerUrl!, height: widget.isStatusLayout ? 180 : 100, width: double.infinity, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
         );
       },
     );

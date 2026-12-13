@@ -32,12 +32,16 @@ class AdminToggleSheetHelper {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'അഡ്മിൻ കൺട്രോൾ പാനൽ',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF1E293B),
+                  const Expanded(
+                    child: Text(
+                      'അഡ്മിൻ കൺട്രോൾ പാനൽ',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1E293B),
+                      ),
                     ),
                   ),
                   IconButton(

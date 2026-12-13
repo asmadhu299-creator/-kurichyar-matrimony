@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/widgets/clan_display_widget.dart';
-import 'locked_phone_number_widget.dart';
 import 'preferences_section.dart';
 
 class ProfileDetailsSectionsWidget extends StatelessWidget {

@@ -1,7 +1,8 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
+// Temporarily disabled while flutter_webrtc is removed from pubspec.yaml.
+// import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_webrtc/flutter_webrtc.dart';
+// import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../../core/services/call_service.dart';
 import 'webrtc_call_controls_row.dart';
 import 'webrtc_callee_session.dart';
@@ -19,7 +20,8 @@ class WebRtcIncomingCallScreen extends StatefulWidget {
 
 class _WebRtcIncomingCallScreenState extends State<WebRtcIncomingCallScreen> {
   final WebRtcCalleeSession _session = WebRtcCalleeSession();
-  final RTCVideoRenderer _remoteRenderer = RTCVideoRenderer();
+  // Temporarily disabled while flutter_webrtc is removed from pubspec.yaml.
+  // final RTCVideoRenderer _remoteRenderer = RTCVideoRenderer();
   Timer? _timer;
   int _seconds = 0;
   String _status = 'connecting';
@@ -29,14 +31,7 @@ class _WebRtcIncomingCallScreenState extends State<WebRtcIncomingCallScreen> {
   @override
   void initState() {
     super.initState();
-    _initRenderer();
     _startCall();
-  }
-
-  Future<void> _initRenderer() async {
-    try {
-      await _remoteRenderer.initialize();
-    } catch (_) {}
   }
 
   Future<void> _startCall() async {
@@ -45,9 +40,6 @@ class _WebRtcIncomingCallScreenState extends State<WebRtcIncomingCallScreen> {
       onStateChange: (state) {
         if (!mounted) return;
         if (state == 'connected') {
-          if (_session.remoteStream != null) {
-            try { _remoteRenderer.srcObject = _session.remoteStream; } catch (_) {}
-          }
           _timer ??= Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() => _seconds++); });
           setState(() => _status = 'connected');
         } else if (state == 'ended') {
@@ -62,10 +54,6 @@ class _WebRtcIncomingCallScreenState extends State<WebRtcIncomingCallScreen> {
     if (_ended) return;
     _ended = true;
     _timer?.cancel();
-    try {
-      _remoteRenderer.srcObject = null;
-      await _remoteRenderer.dispose();
-    } catch (_) {}
     await _session.dispose();
     if (!fromRemote) await CallService.instance.updateCallSessionStatus(widget.callId, 'ended', targetUserId: widget.currentUserId);
     if (mounted && Navigator.canPop(context)) Navigator.pop(context);
@@ -74,7 +62,6 @@ class _WebRtcIncomingCallScreenState extends State<WebRtcIncomingCallScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    try { _remoteRenderer.dispose(); } catch (_) {}
     _session.dispose();
     super.dispose();
   }
@@ -101,9 +88,9 @@ class _WebRtcIncomingCallScreenState extends State<WebRtcIncomingCallScreen> {
                 speakerOn: _speakerOn,
                 onToggleMute: () => setState(() => _session.toggleMute()),
                 onHangup: () => _hangup(),
-                onToggleSpeaker: () async {
+                onToggleSpeaker: () {
                   setState(() => _speakerOn = !_speakerOn);
-                  if (!kIsWeb) { try { await Helper.setSpeakerphoneOn(_speakerOn); } catch (_) {} }
+                  // Helper.setSpeakerphoneOn temporarily disabled while flutter_webrtc is removed.
                 },
               ),
             ],

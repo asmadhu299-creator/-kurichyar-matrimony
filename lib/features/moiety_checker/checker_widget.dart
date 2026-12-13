@@ -2,10 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:audioplayers/audioplayers.dart' hide Source;
 import 'package:flutter_tts/flutter_tts.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:intl/intl.dart';
 import '../../core/models/models.dart';
 import '../../core/services/clan_matching_engine.dart';
 import '../../core/services/kinship_service.dart';
@@ -15,12 +11,6 @@ import '../../core/services/admin_moiety_audio_cache_service.dart';
 import '../../core/services/web_audio_tts_helper.dart';
 import 'checker_form_widget.dart';
 import 'checker_action_buttons.dart';
-import 'moiety_checker_cashfree_paywall_sheet.dart';
-import 'moiety_checker_payment_history_sheet.dart';
-import '../registration/public_hub_cashfree_paywall_sheet.dart';
-import '../../core/services/profile_email_lookup_helper.dart';
-import '../../core/services/in_app_plan_sync_service.dart';
-import '../../core/utils/app_toast.dart';
 import 'widgets/traditional_match_celebration_card.dart';
 
 class CheckerWidget extends StatefulWidget {

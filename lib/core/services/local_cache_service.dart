@@ -187,7 +187,7 @@ class LocalCacheService {
 
   Future<void> cacheProfilesList(List<Map<String, dynamic>> profiles) async {
     try {
-      final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.profilesBox);
+      await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.profilesBox);
       for (final p in profiles) {
         final id = p['id']?.toString();
         if (id != null && id.isNotEmpty) {

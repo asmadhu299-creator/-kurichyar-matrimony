@@ -20,7 +20,6 @@ import '../../core/widgets/clan_display_widget.dart';
 import '../profile_detail/profile_detail_page.dart';
 import '../../core/services/personalized_feed_service.dart';
 import '../../core/widgets/sponsored_banner_card.dart';
-import '../family_tree/family_tree_navigation_helper.dart';
 import '../../core/services/feature_toggle_service.dart';
 import '../../core/services/first_use_helper_service.dart';
 import '../../core/widgets/one_time_malayalam_helper_card.dart';

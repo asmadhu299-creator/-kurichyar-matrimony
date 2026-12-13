@@ -1,8 +1,5 @@
-import 'dart:convert';
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
 import '../models/models.dart';
 import '../security/guest_security_service.dart';
 import '../services/guest_favorites_service.dart';
@@ -416,19 +413,6 @@ class UniversalProfileCard extends StatelessWidget {
         ),
       );
     }
-  }
-
-  void _handleShare() {
-    final clan = _clanOrTharavadu ?? 'കുറിച്ച്യർ ഗോത്രം';
-    final loc = _location ?? 'കേരളം';
-    final text =
-        'കുറിച്ച്യർ മാട്രിമോണി പ്രൊഫൈൽ: $_name ($_age വയസ്സ്)\n'
-        'തറവാട് / ഗോത്രം: $clan\n'
-        'സ്ഥലം: $loc\n\n'
-        'കൂടുതൽ വിവരങ്ങൾക്ക് കുറിച്ച്യർ മാട്രിമോണി ആപ്പ് സന്ദർശിക്കുക:\n'
-        'https://kurichiyamatrimony.app';
-
-    Share.share(text, subject: '$_name - Kurichiyar Matrimony Profile');
   }
 
   @override

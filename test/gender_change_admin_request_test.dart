@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kurichiyar_matrimony/models/person_model.dart';
 import 'package:kurichiyar_matrimony/core/services/kinship_service.dart';
 import 'package:kurichiyar_matrimony/screens/scan_result_screen.dart';
 import 'package:kurichiyar_matrimony/features/dashboard/widgets/edit_profile/admin_request_dialog.dart';

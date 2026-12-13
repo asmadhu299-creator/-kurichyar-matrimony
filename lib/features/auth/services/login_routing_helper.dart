@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/config/admin_config.dart';
 import '../../../core/services/canonical_email_routing_helper.dart';
 import '../../../core/services/registration_route_helper.dart';

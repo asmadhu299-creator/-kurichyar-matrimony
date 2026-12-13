@@ -16,10 +16,18 @@ import java.security.MessageDigest
 class MainActivity : FlutterFragmentActivity() {
     private val SECURITY_CHANNEL = "com.kurichiyar.matrimony/security"
     private val WINDOW_SECURITY_CHANNEL = "com.kurichiyar.matrimony/window_security"
+    private val CALL_SPEECH_CHANNEL = "com.kurichiyar.matrimony/call_speech_guard"
+    private var speechHelper: CallSpeechRecognizerHelper? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         createNotificationChannels()
+    }
+
+    override fun onDestroy() {
+        speechHelper?.destroy()
+        speechHelper = null
+        super.onDestroy()
     }
 
     private fun createNotificationChannels() {

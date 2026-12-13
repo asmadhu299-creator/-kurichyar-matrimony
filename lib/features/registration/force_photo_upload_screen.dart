@@ -10,7 +10,6 @@ import '../../core/utils/mock_data.dart';
 import '../../core/widgets/auth_wrapper.dart';
 import '../../core/services/photo_quality_validator_service.dart';
 import '../../core/services/app_image_picker.dart';
-import '../dashboard/dashboard_shell.dart';
 
 class ForcePhotoUploadScreen extends StatefulWidget {
   final UserProfile? profile;
@@ -22,8 +21,6 @@ class ForcePhotoUploadScreen extends StatefulWidget {
 }
 
 class _ForcePhotoUploadScreenState extends State<ForcePhotoUploadScreen> {
-  final ImagePicker _picker = ImagePicker();
-
   File? _selectedImage;
   Uint8List? _imageBytes;
   XFile? _pickedXFile;
@@ -305,7 +302,7 @@ class _ForcePhotoUploadScreenState extends State<ForcePhotoUploadScreen> {
                         0xFF000080,
                       ).withValues(alpha: 0.1),
                       backgroundImage: _imageBytes != null
-                          ? MemoryImage(_imageBytes!)
+                          ? (MemoryImage(_imageBytes!) as ImageProvider<Object>)
                           : (_selectedImage != null
                               ? FileImage(_selectedImage!)
                               : null),

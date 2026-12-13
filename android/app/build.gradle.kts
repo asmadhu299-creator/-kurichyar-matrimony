@@ -1,9 +1,5 @@
 import java.util.Properties
 import java.io.FileInputStream
-import java.net.URI
-import java.nio.file.FileSystems
-import java.nio.file.Files
-import java.nio.file.FileSystem
 
 plugins {
     id("com.android.application")
@@ -18,9 +14,22 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+val targetPlatformsProp = (project.findProperty("target-platform") as? String)
+    ?.split(",")
+    ?.map { it.trim() }
+    ?.filter { it.isNotEmpty() }
+    ?: emptyList()
+val platformToAbi = mapOf(
+    "android-arm" to "armeabi-v7a",
+    "android-arm64" to "arm64-v8a",
+    "android-x64" to "x86_64"
+)
+val debugAbis = targetPlatformsProp.mapNotNull { platformToAbi[it] }.ifEmpty { listOf("arm64-v8a") }
+val excludedDebugAbis = listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64").filterNot { it in debugAbis }
+
 android {
     namespace = "com.kurichiyar.matrimony"
-    compileSdk = 36
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -48,6 +57,8 @@ android {
             pickFirsts += listOf(
                 "**/libface_detector_v2_jni.so",
                 "**/libc++_shared.so",
+                "**/libjitsi*.so",
+                "**/libwebrtc*.so",
                 // Agora SDK native libraries
                 "**/libaosl.so",
                 "**/libagora*.so",
@@ -64,8 +75,11 @@ android {
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
 
-        ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+        if (!splits.abi.isEnable) {
+            ndk {
+                // Clear Flutter plugin default ABIs so debug can restrict to arm64-v8a only.
+                abiFilters.clear()
+            }
         }
         
         // Auto-increment version code & version name logic
@@ -94,6 +108,20 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (!splits.abi.isEnable) {
+                ndk {
+                    abiFilters += debugAbis
+                }
+            }
+        }
+        findByName("profile")?.apply {
+            if (!splits.abi.isEnable) {
+                ndk {
+                    abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+                }
+            }
+        }
         release {
             isCrunchPngs = false
             isMinifyEnabled = true
@@ -103,7 +131,10 @@ android {
                 "proguard-rules.pro"
             )
             ndk {
-                debugSymbolLevel = "FULL"
+                if (!splits.abi.isEnable) {
+                    abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+                }
+                debugSymbolLevel = "SYMBOL_TABLE"
             }
             val storeFilePath = keystoreProperties.getProperty("storeFile")
             val hasKeystore = storeFilePath != null && file(storeFilePath).exists()
@@ -112,9 +143,25 @@ android {
     }
 
     applicationVariants.all {
+        val variantName = name
         outputs.all {
             val output = this as? com.android.build.gradle.internal.api.BaseVariantOutputImpl
-            output?.outputFileName = "KurichiyarMatrimony.apk"
+            if (variantName == "debug") {
+                output?.outputFileName = "app-debug.apk"
+            } else if (variantName == "release") {
+                output?.outputFileName = "app-release.apk"
+            }
+        }
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        val appExt = extensions.getByType(com.android.build.api.dsl.ApplicationExtension::class.java)
+        if (!appExt.splits.abi.isEnable) {
+            excludedDebugAbis.forEach { abi ->
+                variant.packaging.jniLibs.excludes.add("**/$abi/**")
+            }
         }
     }
 }
@@ -132,6 +179,7 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.concurrent:concurrent-futures:1.2.0")
     implementation("androidx.concurrent:concurrent-futures-ktx:1.2.0")
     compileOnly("org.jspecify:jspecify:1.0.0")
@@ -140,7 +188,6 @@ dependencies {
 
 configurations.all {
     exclude(group = "com.google.firebase", module = "firebase-iid")
-    exclude(group = "org.jitsi", module = "webrtc")
     exclude(group = "androidx.media3", module = "media3-exoplayer-rtsp")
 }
 
@@ -148,32 +195,7 @@ tasks.withType<Copy> {
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 }
 
-tasks.matching { it.name.contains("AarMetadata") || it.name.contains("lint") || it.name.contains("Lint") }.configureEach {
+tasks.matching { it.name.contains("lint") || it.name.contains("Lint") || it.name.contains("DuplicateClasses") }.configureEach {
     enabled = false
 }
 
-tasks.matching { it.name.startsWith("minify") && it.name.contains("Release") }.configureEach {
-    doFirst {
-        val buildDir = rootProject.layout.buildDirectory.get().asFile
-        val webrtcDir = buildDir.resolve("flutter_webrtc")
-        if (webrtcDir.exists()) {
-            webrtcDir.walkTopDown().filter { it.isFile && it.name == "classes.jar" }.forEach { jarFile ->
-                try {
-                    val uri = URI.create("jar:" + jarFile.toURI().toString())
-                    val fs: FileSystem = FileSystems.newFileSystem(uri, emptyMap<String, Any>())
-                    fs.use {
-                        val p1 = fs.getPath("org/webrtc/Camera1Helper.class")
-                        val p2 = fs.getPath("org/webrtc/Camera2Helper.class")
-                        val d1 = Files.deleteIfExists(p1)
-                        val d2 = Files.deleteIfExists(p2)
-                        if (d1 || d2) {
-                            logger.lifecycle("Stripped duplicate Camera helpers from: ${jarFile.path}")
-                        }
-                    }
-                } catch (e: Exception) {
-                    logger.warn("Could not strip classes from ${jarFile.path}: ${e.message}")
-                }
-            }
-        }
-    }
-}

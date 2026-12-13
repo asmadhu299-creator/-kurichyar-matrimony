@@ -5,7 +5,6 @@ import 'package:share_plus/share_plus.dart';
 import '../services/kinship_service.dart';
 import '../services/cashfree_payment_service.dart';
 import '../features/family_tree/realtime_family_tree_screen.dart';
-import '../core/services/kurichyar_kinship_engine.dart';
 
 export '../core/services/kurichyar_kinship_engine.dart';
 

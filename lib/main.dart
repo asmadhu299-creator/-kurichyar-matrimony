@@ -20,28 +20,46 @@ export 'core/bootstrap/app_notifications_setup.dart'
 export 'core/widgets/kurichiyar_matrimony_app.dart'
     show KurichiyarMatrimonyApp, appNavigatorKey, globalRouteObserver;
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  GoogleFonts.config.allowRuntimeFetching = true;
+void main() {
+  runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+    configureGlobalErrorHandlers();
+    GoogleFonts.config.allowRuntimeFetching = true;
 
-  if (!dotenv.isInitialized) {
+    if (!dotenv.isInitialized) {
+      try {
+        await dotenv.load(fileName: '.env');
+      } catch (_) {}
+    }
+
     try {
-      await dotenv.load(fileName: '.env');
-    } catch (_) {}
-  }
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
 
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+      try {
+        FirebaseFirestore.instance.settings = const Settings(
+          persistenceEnabled: true,
+          cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+        );
+      } catch (e) {
+        debugPrint('Firestore settings config note: $e');
+      }
+    } catch (e) {
+      debugPrint('Firebase init note: $e');
+    }
 
-  try {
-    FirebaseFirestore.instance.settings = const Settings(
-      persistenceEnabled: true,
-      cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+    runApp(const MyApp());
+  }, (error, stackTrace) {
+    debugPrint('Uncaught async error: $error\n$stackTrace');
+    FlutterError.dumpErrorToConsole(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stackTrace,
+        library: 'async error handler',
+      ),
     );
-  } catch (e) {
-    debugPrint('Firestore settings config note: $e');
-  }
-
-  runApp(const MyApp());
+  });
 }
 
 class MyApp extends StatefulWidget {

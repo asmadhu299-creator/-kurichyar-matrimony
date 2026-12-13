@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../../core/models/enums.dart';
 import '../../core/widgets/chat_status_ticks.dart';
 import '../../core/widgets/person_profile_avatar.dart';
 import 'chat_message_media.dart';
@@ -286,11 +285,6 @@ class ChatMessageBubble extends StatelessWidget {
                                 pMap['tharavadu']?.toString() ?? '';
                             final moiety = pMap['moiety']?.toString() ?? '';
                             final district = pMap['district']?.toString() ?? '';
-                            final photoUrl = pMap['photo_url']?.toString();
-                            final isMale =
-                                (pMap['gender']?.toString().toLowerCase() ??
-                                        '') ==
-                                    'male';
 
                             return Container(
                               margin: const EdgeInsets.only(bottom: 8),

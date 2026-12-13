@@ -69,9 +69,16 @@ Future<void> initializePlatformAndBackgroundServices() async {
 Future<void> _initializeBackgroundServices() async {
   configureGlobalErrorHandlers();
   try {
-    TamperDetectionService.runSecurityAudit().catchError((e) {
-      debugPrint('[BackgroundServicesInit] Audit notice: $e');
-    });
+    unawaited(
+      TamperDetectionService.runSecurityAudit().catchError((e) {
+        debugPrint('[BackgroundServicesInit] Audit notice: $e');
+        return const TamperAuditResult(
+          isCompromised: false,
+          status: SecurityIntegrityStatus.unknown,
+          detectedThreats: [],
+        );
+      }),
+    );
     await dotenv.load(fileName: '.env').timeout(const Duration(seconds: 1));
   } catch (_) {}
   try {

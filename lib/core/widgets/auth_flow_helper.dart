@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../../features/agent_dashboard/agent_dashboard_shell.dart';
 import '../../features/dashboard/dashboard_shell.dart';
 import '../../features/registration/registration_type_selection_screen.dart';
 import '../../features/registration/widgets/account_rejected_screen.dart';

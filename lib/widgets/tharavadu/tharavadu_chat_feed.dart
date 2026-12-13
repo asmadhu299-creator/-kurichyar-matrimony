@@ -56,8 +56,7 @@ class TharavaduChatFeed extends StatelessWidget {
     final userTharavadStr = (me.motherTharavadu ??
             me.motherTharavadName ??
             me.mothersTarawad ??
-            me.tharavaduName ??
-            '')
+            me.tharavaduName)
         .trim();
 
     final normUser = _normalizeTharavad(userTharavadStr);

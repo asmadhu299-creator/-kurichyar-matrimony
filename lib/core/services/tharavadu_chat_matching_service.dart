@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import '../data/tharavadu_data.dart';
-import '../models/enums.dart';
 import '../models/user_profile.dart';
 import '../utils/mock_data.dart';
 import '../utils/photo_helper.dart';

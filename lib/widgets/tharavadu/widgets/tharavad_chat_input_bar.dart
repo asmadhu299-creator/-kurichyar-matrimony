@@ -142,8 +142,7 @@ class _TharavadChatInputBarState extends State<TharavadChatInputBar> {
     final String userTharavadStr = (user.motherTharavadu ??
             user.motherTharavadName ??
             user.mothersTarawad ??
-            user.tharavaduName ??
-            '')
+            user.tharavaduName)
         .trim();
 
     final normUser = _normalizeTharavad(userTharavadStr);

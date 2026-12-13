@@ -4,8 +4,6 @@ import '../../../core/widgets/photo_options_sheet.dart';
 import '../controllers/family_tree_controller.dart';
 import '../family_tree_constants.dart';
 import 'family_tree_node_card.dart';
-import '../../clan_feed/tharavadu_list.dart';
-import '../../../core/models/models.dart';
 import 'tharavadu_approval_request_dialog.dart';
 
 /// ── തിരുത്തൽ ഷീറ്റ് (Self & Deceased Ancestor Custodian Handling) ──────────

@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import '../../../core/models/models.dart';
-import '../../../core/utils/mock_data.dart';
-import '../../../widgets/profile/locked_phone_number_widget.dart';
 import '../../../widgets/profile/paywall_privacy_lock_card.dart';
 import '../../../core/widgets/navigate_to_house_button.dart';
 

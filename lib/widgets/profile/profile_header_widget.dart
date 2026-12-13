@@ -457,7 +457,7 @@ class _ProfileHeaderWidgetState extends State<ProfileHeaderWidget> {
   Widget _buildAddPhotoButton(BuildContext context, UserProfile me) {
     return GestureDetector(
       onTap: () async {
-        final result = await FilePicker.pickFiles(type: FileType.image);
+        final result = await FilePicker.platform.pickFiles(type: FileType.image);
         if (result != null && result.files.single.path != null) {
           final path = result.files.single.path!;
           setState(() {

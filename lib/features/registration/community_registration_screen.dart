@@ -25,7 +25,6 @@ class _CommunityRegistrationScreenState
   String? selectedSelfClan; // അമ്മയുടെ തറവാട് (Maternal)
   String? selectedFatherClan; // അച്ഛന്റെ തറവാട് (Paternal)
   bool _isSubmitting = false;
-  bool _isLoading = false;
 
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _houseController = TextEditingController();
@@ -167,12 +166,12 @@ class _CommunityRegistrationScreenState
       // any local loading states (_isLoading = false) are properly reset inside a setState.
       if (mounted) {
         setState(() {
-          _isLoading = false;
           _isSubmitting = false;
         });
       }
 
       HapticHelper.success();
+      if (!mounted) return;
       AppToast.showSuccess(
         context,
         'രജിസ്ട്രേഷൻ വിജയകരമായി അഡ്മിൻ പാനലിലേക്ക് അയച്ചു!',
@@ -191,7 +190,6 @@ class _CommunityRegistrationScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _isLoading = false;
         _isSubmitting = false;
       });
       HapticHelper.error();

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/widgets/animated_gradient_avatar_ring.dart';
-import '../chat/tharavad_community_chat_screen.dart';
 import 'tharavadu_list.dart';
 import 'tharavadu_details_page.dart';
 
@@ -93,42 +92,6 @@ class ClanFeedStories extends StatelessWidget {
     }
 
     return false;
-  }
-
-  void _openTharavaduChat(BuildContext context, String tharavaduId) {
-    Clan? targetClan;
-    final intId = int.tryParse(tharavaduId);
-    if (intId != null && intId > 0) {
-      targetClan = allClans.where((c) => c.id == intId).firstOrNull;
-    }
-    if (targetClan == null) {
-      final clean = tharavaduId.trim().toLowerCase();
-      targetClan = allClans.where((c) {
-        return c.name.toLowerCase().contains(clean) ||
-            c.nameMl.toLowerCase().contains(clean) ||
-            c.nameEn.toLowerCase().contains(clean);
-      }).firstOrNull;
-    }
-
-    if (targetClan != null) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => TharavaduDetailsPage(clan: targetClan!, currentUser: currentUser),
-        ),
-      );
-    } else {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => TharavadCommunityChatScreen(
-            tharavadId: tharavaduId,
-            tharavadName: currentUser.motherTharavadu ?? 'തറവാട്',
-            moiety: 'PANTHI',
-          ),
-        ),
-      );
-    }
   }
 
   @override

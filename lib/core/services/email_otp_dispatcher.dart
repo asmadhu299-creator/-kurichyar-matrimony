@@ -51,7 +51,6 @@ class EmailOtpDispatcher {
     }
 
     bool sentSuccessfully = false;
-    bool firestoreSaved = false;
     String lastError = '';
 
     // 1. Try Vercel Serverless Function & Cloud Function HTTP Nodemailer APIs
@@ -94,7 +93,6 @@ class EmailOtpDispatcher {
         'createdAt': FieldValue.serverTimestamp(),
         'expiresAt': DateTime.now().add(const Duration(minutes: 15)).millisecondsSinceEpoch,
       });
-      firestoreSaved = true;
     } catch (e) {
       debugPrint('⚠️ [EmailOtpDispatcher] Failed to store OTP in email_otps: $e');
     }

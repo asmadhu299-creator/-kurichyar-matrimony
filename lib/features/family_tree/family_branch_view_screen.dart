@@ -130,7 +130,8 @@ class _FamilyBranchViewScreenState extends State<FamilyBranchViewScreen> {
               "${targetNode.personName} ഇവരുടെ കുടുംബ വിവരങ്ങൾ കാണാൻ നേരിട്ട് അനുവാദമില്ല.\n\nഅവരുടെ ക്യുആർ കോഡ് നേരിട്ട് സ്കാൻ ചെയ്തോ അല്ലെങ്കിൽ അനുമതി (Link Request) വഴിയോ മാത്രമേ ഈ ശാഖയിലേക്ക് പ്രവേശിക്കാൻ സാധിക്കൂ.",
               style: const TextStyle(fontSize: 13.5, height: 1.4),
             ),
-          ],
+            ],
+          ),
         ),
         actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         actions: [

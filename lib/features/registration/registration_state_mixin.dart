@@ -108,6 +108,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('picker_pending_target', isProfile ? 'profile' : 'id');
 
+      if (!mounted) return;
       final img = await AppImagePicker.pickImage(
         context: context,
         source: source,
@@ -151,6 +152,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       if (isProfile) {
         final valResult = await PhotoQualityValidatorService.instance.validateProfilePhoto(compressedFile);
         if (!valResult.isValid) {
+          if (!mounted) return;
           final errMsg = valResult.getLocalizedMessage(context);
           if (mounted) {
             setState(() {
@@ -1086,6 +1088,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         setState(() => _isUploadingProfile = true);
         try {
           final prefs = await SharedPreferences.getInstance();
+          if (!mounted) return;
           final canProceed = await Step1EmailCheckHelper.canProceedToStep2(
             context: context,
             prefs: prefs,
@@ -1868,7 +1871,6 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         // any local loading states (_isLoading = false) are properly reset inside a setState.
         if (mounted) {
           setState(() {
-            _isLoading = false;
             _isSubmitting = false;
           });
         }
@@ -2013,78 +2015,6 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
     } finally {
       if (mounted) {
         setState(() {
-          _isLoading = false;
-          _isSubmitting = false;
-        });
-      }
-    }
-  }
-
-  // രജിസ്ട്രേഷൻ സബ്മിറ്റ് ചെയ്ത് വെയിറ്റിംഗ് സ്ക്രീനിലേക്ക് മാറ്റുന്ന കോഡ് ഭാഗം:
-  Future<void> _submitRegistrationForm() async {
-    try {
-      setState(() {
-        _isLoading = true;
-        _isSubmitting = true;
-      });
-
-      final uid = FirebaseAuth.instance.currentUser?.uid;
-      if (uid == null) return;
-
-      final submissionData = {
-        'status': 'PENDING',
-        'approval_status': 'pending',
-        'is_approved': false,
-        'is_submitted': true,
-        'updated_at': FieldValue.serverTimestamp(),
-      };
-
-      // 1. ഡാറ്റ ഫയർസ്റ്റോറിലേക്ക് ബാച്ച് ആയി സേവ് ചെയ്യുന്നു
-      final batch = FirebaseFirestore.instance.batch();
-      batch.set(
-        FirebaseFirestore.instance.collection('users').doc(uid),
-        submissionData,
-        SetOptions(merge: true),
-      );
-      batch.set(
-        FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(uid),
-        submissionData,
-        SetOptions(merge: true),
-      );
-      await batch.commit();
-
-      // 1. In the registration form submit function, ensure that after await batch.commit(),
-      // any local loading states (_isLoading = false) are properly reset inside a setState.
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _isSubmitting = false;
-        });
-      }
-
-      // 2. Directly force the navigation using:
-      // Navigator.pushNamedAndRemoveUntil(context, '/verification_pending', (route) => false);
-      if (mounted) {
-        Navigator.pushNamedAndRemoveUntil(
-          context,
-          '/verification_pending',
-          (route) => false,
-        );
-      }
-    } catch (e) {
-      debugPrint('Registration submit error: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('സബ്മിഷൻ പരാജയപ്പെട്ടു: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
           _isSubmitting = false;
         });
       }
@@ -2249,7 +2179,6 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
   // Submission state flag (used by BottomBar) — mutated, cannot be final
   // ignore: prefer_final_fields
   bool _isSubmitting = false;
-  bool _isLoading = false;
 
   bool get hasSelectedPhoto =>
       _profilePhotoBytes != null ||

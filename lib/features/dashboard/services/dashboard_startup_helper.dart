@@ -66,6 +66,10 @@ class DashboardStartupHelper {
             debugPrint('[DashboardStartupHelper] Birthday notice: $e');
           });
         }
+        if (!context.mounted) return;
+        showDashboardBirthdayIfDue(context).catchError((e) {
+          debugPrint('[DashboardStartupHelper] Birthday notice: $e');
+        });
         PredictiveCacheService.instance.prewarmApp(context);
         if (me != null) {
           triggerMainPageWelcomeOnce(context, me.id, me.email).catchError((e) {

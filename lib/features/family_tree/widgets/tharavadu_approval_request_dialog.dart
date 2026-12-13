@@ -73,7 +73,7 @@ class _TharavaduApprovalRequestDialogState
 
                 return DropdownButtonFormField<String>(
                   isExpanded: true,
-                  value: _selectedProposedTharavadu,
+                  initialValue: _selectedProposedTharavadu,
                   hint: const Text(
                     '57 അംഗീകൃത തറവാടുകളിൽ ഒന്ന് തിരഞ്ഞെടുക്കുക',
                     style: TextStyle(fontSize: 12, color: Colors.grey),
@@ -212,7 +212,7 @@ class CustodianTharavaduSelector extends StatelessWidget {
           key: ValueKey(
               'custodian_tharavadu_${safeValue ?? "none"}_${clans.length}'),
           isExpanded: true,
-          value: safeValue,
+          initialValue: safeValue,
           hint: const Text(
             '57 അംഗീകൃത തറവാടുകളിൽ ഒന്ന് തിരഞ്ഞെടുക്കുക',
             style: TextStyle(fontSize: 12, color: Colors.grey),

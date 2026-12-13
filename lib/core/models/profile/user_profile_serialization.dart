@@ -1,6 +1,5 @@
 import 'dart:typed_data';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../enums.dart';
 import '../user_profile.dart';
 import '../../utils/photo_helper.dart';
 import 'user_profile_parse_helpers.dart';

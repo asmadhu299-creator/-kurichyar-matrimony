@@ -70,7 +70,7 @@ class _KurichiyarMatrimonyAppState extends State<KurichiyarMatrimonyApp> {
         GlobalFeaturesService.instance,
         FeatureToggleService.instance,
       ]),
-      builder: (_, _) => MaterialApp(
+      builder: (_, __) => MaterialApp(
         navigatorKey: appNavigatorKey,
         title: 'Kurichiyar Matrimony',
         debugShowCheckedModeBanner: false,

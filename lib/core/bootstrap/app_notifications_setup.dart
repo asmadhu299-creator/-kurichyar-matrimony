@@ -90,6 +90,10 @@ Future<void> setupLocalNotifications() async {
         android: androidSettings,
         iOS: iosSettings,
       ),
+      onDidReceiveNotificationResponse: (NotificationResponse response) {
+        debugPrint('[NotificationTap] Local notification response: ${response.payload}');
+        NotificationManager.handleNotificationTapPayload(response.payload);
+      },
     );
     final androidPlugin = flutterLocalNotificationsPlugin
         .resolvePlatformSpecificImplementation<

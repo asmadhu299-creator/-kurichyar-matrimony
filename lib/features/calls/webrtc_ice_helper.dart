@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter_webrtc/flutter_webrtc.dart';
+// Temporarily disabled while flutter_webrtc is removed from pubspec.yaml.
+// import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 /// Shared WebRTC STUN/TURN config and Firestore answer/candidate writers.
 class WebRtcIceHelper {
@@ -33,12 +34,7 @@ class WebRtcIceHelper {
     await batch.commit();
   }
 
-  static void writeCalleeCandidate(FirebaseFirestore firestore, String callId, RTCIceCandidate c) {
-    final map = {'candidate': c.candidate, 'sdpMid': c.sdpMid ?? '0', 'sdpMLineIndex': c.sdpMLineIndex ?? 0};
-    for (final col in collections) {
-      final ref = firestore.collection(col).doc(callId);
-      ref.collection('calleeCandidates').add(map);
-      ref.set({'callee_candidates': FieldValue.arrayUnion([map])}, SetOptions(merge: true));
-    }
+  static void writeCalleeCandidate(FirebaseFirestore firestore, String callId, Object? candidate) {
+    // Temporarily stubbed while flutter_webrtc (RTCIceCandidate) is removed from pubspec.yaml.
   }
 }

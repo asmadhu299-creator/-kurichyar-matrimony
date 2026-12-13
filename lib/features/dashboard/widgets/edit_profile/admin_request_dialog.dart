@@ -572,7 +572,7 @@ class AdminRequestDialog {
 
                               setModalState(() => isSubmitting = true);
                               try {
-                                final currentUserId = (FirebaseAuth.instance.currentUser?.uid?.trim().isNotEmpty == true)
+                                final currentUserId = (FirebaseAuth.instance.currentUser?.uid.trim().isNotEmpty == true)
                                     ? FirebaseAuth.instance.currentUser!.uid.trim()
                                     : (user.id.trim().isNotEmpty ? user.id.trim() : '');
                                 if (currentUserId.isEmpty) {
@@ -585,9 +585,6 @@ class AdminRequestDialog {
                                 }
 
                                 // Write to Firestore for Admin Approval Panel
-                                final isDob = selectedField == 'Date of Birth & Age';
-                                final isTharavadu = selectedField.contains('Tharavad') ||
-                                    selectedField.contains('Clan');
                                 final payload = {
                                   'user_id': currentUserId,
                                   'userId': currentUserId,

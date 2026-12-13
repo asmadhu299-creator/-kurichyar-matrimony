@@ -47,6 +47,7 @@ class FamilyTreeLoginController {
       onSwitchToRegister();
       return;
     }
+    if (!context.mounted) return;
     final sentOtp = await FamilyTreeEmailOtpService.sendEmailOtp(email, context: context);
     isSendingOtp = false;
     if (sentOtp != null) {
@@ -86,8 +87,9 @@ class FamilyTreeLoginController {
         password: passwordController.text,
         onError: (err) => throw err,
       );
-      if (cred?.user != null && context.mounted) {
+      if (cred?.user != null) {
         final m = await FamilyTreeEmailOtpService.findRegisteredMember(email);
+        if (!context.mounted) return;
         m != null
             ? await FamilyTreeEmailOtpService.saveSessionAndNavigate(context, m)
             : onSwitchToRegister();

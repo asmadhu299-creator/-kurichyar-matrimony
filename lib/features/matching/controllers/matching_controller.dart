@@ -119,16 +119,14 @@ class MatchingController extends ChangeNotifier {
       }).toList();
     }
 
-    if (me != null) {
-      final candidatesMaps = filtered.map((e) => e.toMap()).toList();
-      final filteredMaps = _filterStrictMatches(
-        currentUser: me.toMap(),
-        candidates: candidatesMaps,
-        category: _poolCategory,
-      );
-      final filteredIds = filteredMaps.map((e) => e['id']?.toString()).toSet();
-      filtered = filtered.where((e) => filteredIds.contains(e.id)).toList();
-    }
+    final candidatesMaps = filtered.map((e) => e.toMap()).toList();
+    final filteredMaps = _filterStrictMatches(
+      currentUser: me.toMap(),
+      candidates: candidatesMaps,
+      category: _poolCategory,
+    );
+    final filteredIds = filteredMaps.map((e) => e['id']?.toString()).toSet();
+    filtered = filtered.where((e) => filteredIds.contains(e.id)).toList();
 
     return filtered;
   }

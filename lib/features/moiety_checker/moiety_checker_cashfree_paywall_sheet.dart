@@ -61,6 +61,7 @@ class _MoietyCheckerCashfreePaywallSheetState
     final cleanEmail = email.isNotEmpty ? email : '${phone.replaceAll(RegExp(r'\D'), '')}@kurichiyarmatrimony.in';
 
     try {
+      if (!mounted) return;
       await CashfreeService().startPayment(
         context: context,
         orderId: orderId,

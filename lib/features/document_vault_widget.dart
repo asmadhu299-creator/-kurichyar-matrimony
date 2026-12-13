@@ -25,7 +25,7 @@ class _DocumentVaultWidgetState extends State<DocumentVaultWidget> {
 
   Future<void> _pickAndUploadFile(String documentType) async {
     try {
-      FilePickerResult? result = await FilePicker.pickFiles(
+      FilePickerResult? result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['jpg', 'jpeg', 'png', 'pdf'],
         allowMultiple: false,

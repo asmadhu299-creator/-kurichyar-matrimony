@@ -11,7 +11,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../../../core/models/models.dart';
 import '../../../../core/models/status_category.dart';
-import '../../../../core/services/tharavadu_stories_service.dart';
 import '../../../../core/services/status_service.dart';
 import '../../../../core/services/supabase_story_service.dart';
 import '../../../../core/services/app_image_picker.dart';
@@ -410,7 +409,7 @@ class _CreateTharavaduStatusSheetState extends State<CreateTharavaduStatusSheet>
         'views': <String>[],
         if (pollData != null) 'poll': pollData,
         if (locationTag != null) 'location': locationTag,
-        if (countdownEnd != null) 'countdown_end': countdownEnd?.toIso8601String(),
+        if (countdownEnd != null) 'countdown_end': countdownEnd.toIso8601String(),
         if (countdownTitle != null) 'countdown_title': countdownTitle,
       };
 
@@ -549,7 +548,7 @@ class _CreateTharavaduStatusSheetState extends State<CreateTharavaduStatusSheet>
                           onChanged: (val) {
                             setState(() => _isPublicBroadcast = val);
                           },
-                          activeColor: const Color(0xFF1E40AF),
+                          activeThumbColor: const Color(0xFF1E40AF),
                         ),
                       ],
                     ),

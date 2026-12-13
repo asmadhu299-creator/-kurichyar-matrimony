@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:io';
 import 'dart:math';
-import 'package:image_picker/image_picker.dart';
 import 'package:kurichiyar_matrimony/core/services/app_image_picker.dart';
 import 'agent_qr_scanner_screen.dart';
 

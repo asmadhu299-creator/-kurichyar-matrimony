@@ -220,7 +220,7 @@ class _VideoEditingScreenState extends State<VideoEditingScreen> {
                     child: ListView.separated(
                       shrinkWrap: true,
                       itemCount: _trendingSongs.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      separatorBuilder: (_, __) => const Divider(height: 1),
                       itemBuilder: (context, index) {
                         final song = _trendingSongs[index];
                         final isPreviewing =

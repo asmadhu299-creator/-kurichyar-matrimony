@@ -5,9 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/config/admin_config.dart';
 import '../../../core/services/biometric_auth_service.dart';
 import '../../../core/services/registration_route_helper.dart';
-import '../../registration/registration_wizard.dart';
 import '../../settings/guest_settings_screen.dart';
-import 'guest_auth_bottom_sheet.dart';
 
 /// Session, maintenance, and auth-sheet helper for GuestScreen.
 class GuestSessionHelper {

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'in_app_update/remote_update_resolver.dart';
 import 'in_app_update_service.dart';
 import 'version_service.dart';
 import '../widgets/update_dialog.dart';
@@ -86,8 +86,8 @@ class UpdateChecker {
       );
     }
 
-    final remoteData = await _fetchRemoteVersionData();
-    if (remoteData == null) {
+    final remoteInfo = await RemoteUpdateResolver.fetchActiveVersionInfo();
+    if (remoteInfo == null || !remoteInfo.isEligibleForDelivery) {
       return UpdateDetails(
         hasUpdate: false,
         currentVersion: currentVersion,
@@ -100,47 +100,13 @@ class UpdateChecker {
       );
     }
 
-    final latestVersion = (remoteData['version_name'] ??
-            remoteData['latest_version'] ??
-            remoteData['versionName'] ??
-            remoteData['version'] ??
-            currentVersion)
-        .toString()
-        .trim();
-
-    final rawCode = remoteData['version_code'] ??
-        remoteData['latest_version_code'] ??
-        remoteData['versionCode'] ??
-        remoteData['build_number'] ??
-        0;
-
-    int latestCode = 0;
-    if (rawCode is num) {
-      latestCode = rawCode.toInt();
-    } else if (rawCode != null) {
-      latestCode = int.tryParse(rawCode.toString()) ?? 0;
-    }
-
-    final isForce = remoteData['forceUpdate'] == true ||
-        remoteData['is_critical'] == true ||
-        remoteData['isCritical'] == true ||
-        remoteData['force_update'] == true;
-
-    final releaseNotes = (remoteData['release_notes'] ??
-            remoteData['releaseNotes'] ??
-            remoteData['notes'] ??
-            remoteData['changelog'] ??
-            'കൂടുതൽ സുരക്ഷിതത്വത്തിനും മികച്ച സേവനത്തിനുമായി പുതിയ അപ്‌ഡേറ്റ് ഇപ്പോൾ ലഭ്യമാണ്.')
-        .toString()
-        .trim();
-
-    final apkUrl = (remoteData['apk_url'] ??
-            remoteData['apkDownloadUrl'] ??
-            remoteData['download_url'] ??
-            remoteData['url'] ??
-            defaultStoreUrl)
-        .toString()
-        .trim();
+    final latestVersion = remoteInfo.versionName.isNotEmpty
+        ? remoteInfo.versionName
+        : currentVersion;
+    final latestCode = remoteInfo.versionCode;
+    final isForce = remoteInfo.forceUpdate;
+    final releaseNotes = remoteInfo.releaseNotes;
+    final apkUrl = remoteInfo.apkUrl;
 
     final isNewer = isVersionNewer(
       latestVersion: latestVersion,
@@ -159,47 +125,6 @@ class UpdateChecker {
       releaseNotes: releaseNotes,
       apkDownloadUrl: apkUrl.isNotEmpty ? apkUrl : defaultStoreUrl,
     );
-  }
-
-  /// Checks Firestore collections:
-  /// 1. `app_updates/latest`
-  /// 2. `app_config/version_control`
-  /// 3. `app_config/version_info`
-  static Future<Map<String, dynamic>?> _fetchRemoteVersionData() async {
-    try {
-      // 1. Primary: app_updates/latest
-      final doc1 = await FirebaseFirestore.instance
-          .collection('app_updates')
-          .doc('latest')
-          .get(const GetOptions(source: Source.serverAndCache));
-      if (doc1.exists && doc1.data() != null) {
-        return doc1.data();
-      }
-    } catch (_) {}
-
-    try {
-      // 2. Secondary: app_config/version_control
-      final doc2 = await FirebaseFirestore.instance
-          .collection('app_config')
-          .doc('version_control')
-          .get(const GetOptions(source: Source.serverAndCache));
-      if (doc2.exists && doc2.data() != null) {
-        return doc2.data();
-      }
-    } catch (_) {}
-
-    try {
-      // 3. Fallback: app_config/version_info
-      final doc3 = await FirebaseFirestore.instance
-          .collection('app_config')
-          .doc('version_info')
-          .get(const GetOptions(source: Source.serverAndCache));
-      if (doc3.exists && doc3.data() != null) {
-        return doc3.data();
-      }
-    } catch (_) {}
-
-    return null;
   }
 
   /// Compares version code and semantic version parts (e.g. 1.0.2 vs 1.0.1)
@@ -221,6 +146,9 @@ class UpdateChecker {
     try {
       final cleanLatest = latestVersion.split('+').first.trim();
       final cleanCurrent = currentVersion.split('+').first.trim();
+
+      if (cleanLatest.isEmpty || cleanCurrent.isEmpty) return false;
+      if (cleanLatest == cleanCurrent) return false;
 
       final latestParts = cleanLatest
           .split('.')

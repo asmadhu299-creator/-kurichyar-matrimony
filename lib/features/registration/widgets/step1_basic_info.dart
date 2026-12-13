@@ -1,6 +1,4 @@
 // ignore_for_file: library_private_types_in_public_api, deprecated_member_use
-import 'dart:convert';
-import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,8 +8,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:mobile_number/mobile_number.dart';
 import 'package:kurichiyar_matrimony/l10n/app_localizations.dart';
 import 'package:kurichiyar_matrimony/core/models/models.dart';
-import 'package:pinput/pinput.dart';
-import 'registration_qr_scanner_screen.dart';
 import 'package:kurichiyar_matrimony/core/utils/email_helper.dart';
 import 'package:kurichiyar_matrimony/core/services/email_otp_dispatcher.dart';
 import 'package:kurichiyar_matrimony/core/services/canonical_email_routing_helper.dart';
@@ -99,7 +95,6 @@ class Step1BasicInfo extends StatefulWidget {
 }
 
 class _Step1BasicInfoState extends State<Step1BasicInfo> {
-  bool _isQrScanPopulated = false;
   bool _isLoadingGoogle = false;
   bool _isEmailOtpSent = false;
   bool _isVerifyingOtp = false;
@@ -186,7 +181,7 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
       shouldNavigateOnUnregistered: false,
     );
 
-    if (dest != CanonicalRouteDestination.unregistered) {
+    if (dest != CanonicalRouteDestination.unregistered || !mounted) {
       return;
     }
 
@@ -242,7 +237,8 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
             if (cred.user!.email != null && cred.user!.email!.isNotEmpty) {
               final selEmail = cred.user!.email!.trim().toLowerCase();
               widget.emailController.text = selEmail;
-              
+              if (!mounted) return;
+
               final dest = await CanonicalEmailRoutingHelper.handleEmailAuthenticated(
                 context: context,
                 rawEmail: selEmail,
@@ -274,6 +270,7 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
         }
         final selEmail = googleUser.email.trim().toLowerCase();
         widget.emailController.text = selEmail;
+        if (!mounted) return;
 
         final dest = await CanonicalEmailRoutingHelper.handleEmailAuthenticated(
           context: context,
@@ -994,18 +991,10 @@ class _Step1BasicInfoState extends State<Step1BasicInfo> {
 class _PasswordInputField extends StatefulWidget {
   final TextEditingController controller;
   final String labelText;
-  final FormFieldValidator<String>? validator;
-  final ValueChanged<String>? onChanged;
-  final bool readOnly;
-  final bool hideVisibilityToggle;
 
   const _PasswordInputField({
     required this.controller,
     required this.labelText,
-    this.validator,
-    this.onChanged,
-    this.readOnly = false,
-    this.hideVisibilityToggle = false,
   });
 
   @override
@@ -1017,36 +1006,24 @@ class _PasswordInputFieldState extends State<_PasswordInputField> {
 
   @override
   Widget build(BuildContext context) {
-    final bool isLocked = widget.readOnly || widget.hideVisibilityToggle;
-    final bool effectiveObscure = isLocked ? true : _obscureText;
-
     return TextFormField(
       controller: widget.controller,
-      obscureText: effectiveObscure,
-      readOnly: isLocked,
-      enableInteractiveSelection: !isLocked,
-      onChanged: widget.onChanged,
+      obscureText: _obscureText,
       autovalidateMode: AutovalidateMode.onUserInteraction,
       decoration: InputDecoration(
         labelText: widget.labelText,
         border: const OutlineInputBorder(),
-        suffixIcon: isLocked
-            ? const Padding(
-                padding: EdgeInsets.all(12.0),
-                child: Icon(Icons.lock, color: Colors.green),
-              )
-            : IconButton(
-                icon: Icon(
-                  _obscureText ? Icons.visibility : Icons.visibility_off,
-                ),
-                onPressed: () {
-                  setState(() {
-                    _obscureText = !_obscureText;
-                  });
-                },
-              ),
+        suffixIcon: IconButton(
+          icon: Icon(
+            _obscureText ? Icons.visibility : Icons.visibility_off,
+          ),
+          onPressed: () {
+            setState(() {
+              _obscureText = !_obscureText;
+            });
+          },
+        ),
       ),
-      validator: widget.validator,
     );
   }
 }

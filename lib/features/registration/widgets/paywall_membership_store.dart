@@ -29,7 +29,7 @@ class PaywallMembershipStore {
     'plan_tier': 'Lifetime',
     'plan_name': 'കുറിച്ച്യർ പബ്ലിക് ഹബ് ലൈഫ്ടൈം മെമ്പർഷിപ്പ്',
     'membership_type': 'public_hub_lifetime',
-    'failure_reason': ?failureReason,
+    if (failureReason != null) 'failure_reason': failureReason,
   };
 
   static Future<void> saveRecord(

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kurichiyar_matrimony/models/person_model.dart';
 import 'package:kurichiyar_matrimony/screens/scan_result_screen.dart';
 import 'package:kurichiyar_matrimony/core/services/kinship_service.dart';
 import 'package:kurichiyar_matrimony/core/services/kinship_match_resolver.dart';

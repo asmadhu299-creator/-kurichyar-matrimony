@@ -779,20 +779,6 @@ class Step2PersonalDetails extends StatelessWidget {
 
                   builder: (context, snapshot) {
                     final docData = snapshot.data?.data();
-                    final dynamic rawOptions = docData?['options'];
-                    final List<String> options = (rawOptions is List)
-                        ? rawOptions.map((e) => e.toString()).toList()
-                        : const [
-                            '1 മുതൽ 9 വരെ ക്ലാസ്സ് (പത്താം ക്ലാസിനു താഴെ)',
-                            'ഹൈസ്കൂൾ / എസ്.എസ്.എൽ.സി',
-                            'ഹയർ സെക്കൻഡറി / പ്ലസ് ടൂ',
-                            'ഡിപ്ലോമ',
-                            'ബിരുദം',
-                            'ബിരുദാനന്തര ബിരുദം',
-                            'ഡോക്ടറേറ്റ്',
-                            'മറ്റുള്ളവ',
-                          ];
-
                     final dynamic rawSubClasses =
                         docData?['subClasses'] ?? docData?['sub_classes'];
                     final List<String> subClasses = (rawSubClasses is List)

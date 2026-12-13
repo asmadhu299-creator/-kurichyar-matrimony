@@ -16,8 +16,17 @@
   "sonarlint.analyzerProperties": {
     "sonar.exclusions": "**/GeneratedPluginRegistrant.java,**/build/**"
   },
-  "cmake.sourceDirectory": "E:/kurichiyar matrimony/linux",
+  "cmake.sourceDirectory": "C:/kurichiyar matrimony/linux",
   "files.associations": {
     "*.sql": "postgres"
-  }
+  },
+  "editor.allowVariableFontsInAccessibilityMode": true,
+  "editor.experimental.treeSitterTelemetry": true,
+  "editor.foldingImportsByDefault": true,
+  "workbench.experimental.cloudChanges.autoStore": "onShutdown",
+  "workbench.experimental.cloudChanges.partialMatches.enabled": true,
+  "workbench.list.scrollByPage": true,
+  "workbench.list.smoothScrolling": true,
+  "files.autoSave": "onWindowChange",
+  "editor.wordWrap": "on"
 }

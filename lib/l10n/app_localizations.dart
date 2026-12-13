@@ -64,7 +64,7 @@ import 'app_localizations_ml.dart';
 /// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
-    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -87,17 +87,17 @@ abstract class AppLocalizations {
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
-        delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-      ];
+    delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+  ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
     Locale('en'),
     Locale('hi'),
-    Locale('ml'),
+    Locale('ml')
   ];
 
   /// No description provided for @step1BasicInfo.
@@ -747,7 +747,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Upload a valid Government ID (Aadhaar/Voter ID) to verify your identity. This is strictly kept secure and only visible to authorized Agents.'**
   String
-  get uploadAValidGovernmentIdAadhaarVoterIdToVerifyYourIdentityThisIsStrictlyKeptSecureAndOnlyVisibleToAuthorizedAgents;
+      get uploadAValidGovernmentIdAadhaarVoterIdToVerifyYourIdentityThisIsStrictlyKeptSecureAndOnlyVisibleToAuthorizedAgents;
 
   /// No description provided for @openToAdopt.
   ///
@@ -796,7 +796,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'We are sorry, but your profile has been rejected by the administrator. Please contact support if you believe this is a mistake.'**
   String
-  get weAreSorryButYourProfileHasBeenRejectedByTheAdministratorPleaseContactSupportIfYouBelieveThisIsAMistake;
+      get weAreSorryButYourProfileHasBeenRejectedByTheAdministratorPleaseContactSupportIfYouBelieveThisIsAMistake;
 
   /// No description provided for @independentHouseNuclearFamily.
   ///
@@ -1211,7 +1211,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'If you are guided by a local Agent, enter their Reference Code below. Profiles with an Agent Code are processed faster through the local Agent Dashboard.'**
   String
-  get ifYouAreGuidedByALocalAgentEnterTheirReferenceCodeBelowProfilesWithAnAgentCodeAreProcessedFasterThroughTheLocalAgentDashboard;
+      get ifYouAreGuidedByALocalAgentEnterTheirReferenceCodeBelowProfilesWithAnAgentCodeAreProcessedFasterThroughTheLocalAgentDashboard;
 
   /// No description provided for @physicalStatus.
   ///
@@ -2245,9 +2245,8 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-    'an issue with the localizations generation tool. Please file an issue '
-    'on GitHub with a reproducible sample app and the gen-l10n configuration '
-    'that was used.',
-  );
+      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+      'an issue with the localizations generation tool. Please file an issue '
+      'on GitHub with a reproducible sample app and the gen-l10n configuration '
+      'that was used.');
 }

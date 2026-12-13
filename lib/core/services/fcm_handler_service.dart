@@ -126,7 +126,14 @@ class FcmHandlerService {
 
   void _handlePushNavigation(RemoteMessage message) {
     debugPrint('[FcmHandlerService] Navigating from push tap payload: ${message.data}');
-    // Payloads handled via route generator or notification center
+    NotificationManager.handleNotificationTapPayload(
+      message.data['type'] ?? message.data['payload'],
+      data: <String, dynamic>{
+        if (message.notification?.title != null) 'title': message.notification!.title,
+        if (message.notification?.body != null) 'body': message.notification!.body,
+        ...message.data,
+      },
+    );
   }
 
   /// Cleanly disposes and cancels all FCM stream subscriptions.

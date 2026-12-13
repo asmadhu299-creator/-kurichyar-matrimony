@@ -3,16 +3,17 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'in_app_update/in_app_update_models.dart';
 import 'in_app_update/in_app_update_sheet.dart';
-import 'notification_manager.dart';
+import 'in_app_update/remote_update_resolver.dart';
 
 /// Centralized Realtime In-App Update Service
 ///
 /// Listens to real-time `snapshots()` from `app_config/version_control` (and `version_info` / `app_updates/latest`)
-/// updated from the Admin App (`D:\ADMIN APP`).
+/// plus `app_config/version_releases` tombstones updated from the Admin panel.
 ///
-/// Compares against `package_info_plus` (`pubspec.yaml` version) and immediately updates real-time notifier state.
+/// Compares strictly against `package_info_plus` (`pubspec.yaml` version) and immediately updates real-time notifier state.
 class InAppUpdateService {
   static final InAppUpdateService instance = InAppUpdateService._internal();
   InAppUpdateService._internal();
@@ -24,84 +25,100 @@ class InAppUpdateService {
   static final ValueNotifier<Map<String, dynamic>?> latestUpdateDataNotifier =
       ValueNotifier<Map<String, dynamic>?>(null);
 
-  StreamSubscription<DocumentSnapshot>? _versionControlSubscription;
-  StreamSubscription<DocumentSnapshot>? _versionInfoSubscription;
-  StreamSubscription<DocumentSnapshot>? _latestDocSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _versionControlSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _versionInfoSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _latestDocSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _releasesBlocklistSubscription;
+
+  final Map<String, DocumentSnapshot<Map<String, dynamic>>?> _snapshotCache = {};
+  DeletedReleaseBlocklist _cachedBlocklist = DeletedReleaseBlocklist.empty;
+  int _currentVersionCode = 1;
+  String _currentVersionName = '1.0.3';
 
   int? _dismissedVersionCode;
   String? _dismissedVersionName;
 
-  /// Initializes real-time Firestore listeners for `app_config/version_control`.
+  Future<void> _loadDismissedState() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _dismissedVersionCode = prefs.getInt('dismissed_update_version_code');
+      _dismissedVersionName = prefs.getString('dismissed_update_version_name');
+    } catch (_) {}
+  }
+
+  Future<void> markVersionDismissed(int code, String name) async {
+    _dismissedVersionCode = code;
+    _dismissedVersionName = name;
+    hasUpdateNotifier.value = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (code > 0) await prefs.setInt('dismissed_update_version_code', code);
+      if (name.isNotEmpty) await prefs.setString('dismissed_update_version_name', name);
+    } catch (_) {}
+  }
+
+  /// Initializes real-time Firestore listeners for version control & deletion tombstones.
   void initRealtimeUpdateListener() async {
     if (Firebase.apps.isEmpty) return;
     try {
+      await _loadDismissedState();
       final packageInfo = await _getPackageInfo();
-      final currentCode = int.tryParse(packageInfo.buildNumber) ?? 1;
-      final currentName = packageInfo.version;
+      _currentVersionCode = int.tryParse(packageInfo.buildNumber) ?? 1;
+      _currentVersionName = packageInfo.version;
 
       debugPrint(
-        'InAppUpdateService: Realtime listener initialized -> Current App: v$currentName ($currentCode)',
+        'InAppUpdateService: Realtime listener initialized -> Current App: v$_currentVersionName ($_currentVersionCode)',
       );
 
       dispose();
 
-      // 1. Primary: collection 'app_config' -> doc 'version_control'
+      final db = FirebaseFirestore.instance;
+
+      // 0. Tombstone / deleted releases blocklist (`app_config/version_releases`)
       try {
-        _versionControlSubscription = FirebaseFirestore.instance
+        _releasesBlocklistSubscription = db
             .collection('app_config')
-            .doc('version_control')
+            .doc('version_releases')
             .snapshots()
             .listen((docSnap) {
-          if (docSnap.exists && docSnap.data() != null) {
-            _processUpdateDoc(
-              docSnap.data()!,
-              currentVersionCode: currentCode,
-              currentVersionName: currentName,
-              source: 'app_config/version_control',
-            );
-          }
-        }, onError: (e) {
-          debugPrint('InAppUpdateService: version_control stream notice: $e');
-        });
-      } catch (e) {
-        debugPrint('InAppUpdateService: version_control listener notice: $e');
+          _cachedBlocklist = docSnap.exists
+              ? DeletedReleaseBlocklist.fromMap(docSnap.data())
+              : DeletedReleaseBlocklist.empty;
+          _recomputeRealtimeState();
+        }, onError: (_) {});
+      } catch (_) {}
+
+      StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? listenToSlot(
+        String collection,
+        String docId,
+      ) {
+        final key = RemoteUpdateResolver.slotKey(collection, docId);
+        try {
+          return db.collection(collection).doc(docId).snapshots().listen(
+            (docSnap) {
+              _snapshotCache[key] = docSnap;
+              _recomputeRealtimeState();
+            },
+            onError: (e) {
+              debugPrint('InAppUpdateService [$key] stream notice: $e');
+              _snapshotCache[key] = null;
+              _recomputeRealtimeState();
+            },
+          );
+        } catch (e) {
+          debugPrint('InAppUpdateService [$key] listener notice: $e');
+          return null;
+        }
       }
 
-      // 2. Secondary fallback: collection 'app_config' -> doc 'version_info'
-      try {
-        _versionInfoSubscription = FirebaseFirestore.instance
-            .collection('app_config')
-            .doc('version_info')
-            .snapshots()
-            .listen((docSnap) {
-          if (docSnap.exists && docSnap.data() != null) {
-            _processUpdateDoc(
-              docSnap.data()!,
-              currentVersionCode: currentCode,
-              currentVersionName: currentName,
-              source: 'app_config/version_info',
-            );
-          }
-        }, onError: (_) {});
-      } catch (_) {}
+      // 1. Primary: collection 'app_config' -> doc 'version_control'
+      _versionControlSubscription = listenToSlot('app_config', 'version_control');
 
-      // 3. Fallback: collection 'app_updates' -> doc 'latest'
-      try {
-        _latestDocSubscription = FirebaseFirestore.instance
-            .collection('app_updates')
-            .doc('latest')
-            .snapshots()
-            .listen((docSnap) {
-          if (docSnap.exists && docSnap.data() != null) {
-            _processUpdateDoc(
-              docSnap.data()!,
-              currentVersionCode: currentCode,
-              currentVersionName: currentName,
-              source: 'app_updates/latest',
-            );
-          }
-        }, onError: (_) {});
-      } catch (_) {}
+      // 2. Secondary fallback: collection 'app_config' -> doc 'version_info'
+      _versionInfoSubscription = listenToSlot('app_config', 'version_info');
+
+      // 3. Legacy fallback: collection 'app_updates' -> doc 'latest'
+      _latestDocSubscription = listenToSlot('app_updates', 'latest');
     } catch (e) {
       debugPrint('InAppUpdateService: initRealtimeUpdateListener failed: $e');
     }
@@ -111,16 +128,32 @@ class InAppUpdateService {
     _versionControlSubscription?.cancel();
     _versionInfoSubscription?.cancel();
     _latestDocSubscription?.cancel();
+    _releasesBlocklistSubscription?.cancel();
+    _snapshotCache.clear();
   }
 
-  void _processUpdateDoc(
-    Map<String, dynamic> data, {
+  void _recomputeRealtimeState() {
+    final info = RemoteUpdateResolver.selectActiveFromSnapshots(
+      _snapshotCache,
+      blocklist: _cachedBlocklist,
+    );
+    if (info == null) {
+      hasUpdateNotifier.value = false;
+      latestUpdateDataNotifier.value = null;
+      return;
+    }
+    _applyEvaluatedInfo(
+      info,
+      currentVersionCode: _currentVersionCode,
+      currentVersionName: _currentVersionName,
+    );
+  }
+
+  void _applyEvaluatedInfo(
+    AppVersionInfo info, {
     required int currentVersionCode,
     required String currentVersionName,
-    required String source,
   }) {
-    final info = AppVersionInfo.fromMap(data, source: source);
-
     final isNewer = AppVersionInfo.isVersionNewer(
       remoteVersionName: info.versionName,
       remoteVersionCode: info.versionCode,
@@ -129,16 +162,47 @@ class InAppUpdateService {
     );
 
     debugPrint(
-      'InAppUpdateService [$source]: Received -> v${info.versionName} (${info.versionCode}), '
+      'InAppUpdateService [${info.source}]: Evaluated -> v${info.versionName} (${info.versionCode}), '
       'ForceUpdate: ${info.forceUpdate}, IsNewer: $isNewer',
     );
 
-    if (isNewer) {
-      hasUpdateNotifier.value = true;
+    if (isNewer && info.isEligibleForDelivery) {
+      final isDismissed = !info.forceUpdate &&
+          ((info.versionCode > 0 && info.versionCode == _dismissedVersionCode) ||
+              (info.versionName.isNotEmpty && info.versionName == _dismissedVersionName));
+
       latestUpdateDataNotifier.value = info.toMap();
+      hasUpdateNotifier.value = !isDismissed;
     } else {
       hasUpdateNotifier.value = false;
+      latestUpdateDataNotifier.value = null;
     }
+  }
+
+  /// Refreshes local notifier state immediately from the server (used after Admin publish/delete).
+  Future<void> refreshUpdateState() async {
+    if (Firebase.apps.isEmpty) {
+      hasUpdateNotifier.value = false;
+      latestUpdateDataNotifier.value = null;
+      return;
+    }
+    try {
+      await _loadDismissedState();
+      final info = await fetchRemoteVersionInfo();
+      final packageInfo = await _getPackageInfo();
+      final currentName = packageInfo.version;
+      final currentCode = int.tryParse(packageInfo.buildNumber) ?? 1;
+      if (info == null) {
+        hasUpdateNotifier.value = false;
+        latestUpdateDataNotifier.value = null;
+        return;
+      }
+      _applyEvaluatedInfo(
+        info,
+        currentVersionCode: currentCode,
+        currentVersionName: currentName,
+      );
+    } catch (_) {}
   }
 
   /// One-off manual check triggered from Settings or startup.
@@ -149,12 +213,15 @@ class InAppUpdateService {
   }) async {
     if (Firebase.apps.isEmpty) return;
     try {
+      await _loadDismissedState();
       final info = await fetchRemoteVersionInfo();
       final packageInfo = await _getPackageInfo();
       final currentName = packageInfo.version;
       final currentCode = int.tryParse(packageInfo.buildNumber) ?? 0;
 
       if (info == null) {
+        hasUpdateNotifier.value = false;
+        latestUpdateDataNotifier.value = null;
         if (showNoUpdateToast && context.mounted) {
           _showSnackBar(context, 'നിലവിൽ അപ്ഡേറ്റുകൾ ലഭ്യമല്ല.');
         }
@@ -168,22 +235,18 @@ class InAppUpdateService {
         currentVersionCode: currentCode,
       );
 
-      hasUpdateNotifier.value = isNewer;
       if (isNewer) {
         latestUpdateDataNotifier.value = info.toMap();
 
-        if (!forceCheck &&
-            (_dismissedVersionCode == info.versionCode ||
-                _dismissedVersionName == info.versionName) &&
-            !info.forceUpdate) {
+        final isDismissed = !info.forceUpdate &&
+            ((info.versionCode > 0 && info.versionCode == _dismissedVersionCode) ||
+                (info.versionName.isNotEmpty && info.versionName == _dismissedVersionName));
+
+        hasUpdateNotifier.value = !isDismissed;
+
+        if (!forceCheck && isDismissed) {
           return;
         }
-
-        await NotificationManager.showUpdateNotification(
-          latestVersion: info.versionName.isNotEmpty ? info.versionName : 'v${info.versionCode}',
-          apkUrl: info.apkUrl,
-          releaseNotes: info.releaseNotes,
-        );
 
         if (context.mounted) {
           InAppUpdateSheet.showUpdateSheet(
@@ -191,13 +254,16 @@ class InAppUpdateService {
             versionInfo: info,
             currentVersion: currentName,
             onDismiss: (code, name) {
-              _dismissedVersionCode = code;
-              _dismissedVersionName = name;
+              markVersionDismissed(code, name);
             },
           );
         }
-      } else if (showNoUpdateToast && context.mounted) {
-        _showSnackBar(context, 'നിങ്ങൾ ഏറ്റവും പുതിയ പതിപ്പാണ് ഉപയോഗിക്കുന്നത് (v$currentName).');
+      } else {
+        hasUpdateNotifier.value = false;
+        latestUpdateDataNotifier.value = null;
+        if (showNoUpdateToast && context.mounted) {
+          _showSnackBar(context, 'നിങ്ങൾ ഏറ്റവും പുതിയ പതിപ്പാണ് ഉപയോഗിക്കുന്നത് (v$currentName).');
+        }
       }
     } catch (e) {
       debugPrint('InAppUpdateService: checkForUpdates error: $e');
@@ -205,21 +271,7 @@ class InAppUpdateService {
   }
 
   void showUpdateDialogFromSettings(BuildContext context) {
-    final updateData = latestUpdateDataNotifier.value;
-    if (updateData != null && context.mounted) {
-      final info = AppVersionInfo.fromMap(updateData);
-      InAppUpdateSheet.showUpdateSheet(
-        context,
-        versionInfo: info,
-        currentVersion: '',
-        onDismiss: (code, name) {
-          _dismissedVersionCode = code;
-          _dismissedVersionName = name;
-        },
-      );
-    } else {
-      checkForUpdates(context, forceCheck: true, showNoUpdateToast: true);
-    }
+    checkForUpdates(context, forceCheck: true, showNoUpdateToast: true);
   }
 
   void showTelegramStyleUpdateSheet(
@@ -360,27 +412,7 @@ class InAppUpdateService {
   }
 
   Future<AppVersionInfo?> fetchRemoteVersionInfo() async {
-    if (Firebase.apps.isEmpty) return null;
-
-    final docsToCheck = [
-      {'col': 'app_config', 'doc': 'version_control'},
-      {'col': 'app_config', 'doc': 'version_info'},
-      {'col': 'app_updates', 'doc': 'latest'},
-    ];
-
-    for (final ref in docsToCheck) {
-      try {
-        final doc = await FirebaseFirestore.instance
-            .collection(ref['col']!)
-            .doc(ref['doc']!)
-            .get(const GetOptions(source: Source.serverAndCache));
-
-        if (doc.exists && doc.data() != null) {
-          return AppVersionInfo.fromMap(doc.data()!, source: '${ref['col']}/${ref['doc']}');
-        }
-      } catch (_) {}
-    }
-    return null;
+    return RemoteUpdateResolver.fetchActiveVersionInfo();
   }
 
   Future<PackageInfo> _getPackageInfo() async {

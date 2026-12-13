@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -11,7 +9,6 @@ import '../../../core/services/profile_approval_filter_helper.dart';
 import '../../../core/utils/mock_data.dart';
 import '../../../core/utils/photo_helper.dart';
 import '../../../core/widgets/watermarked_image.dart';
-import '../../../core/widgets/fullscreen_image_viewer.dart';
 import '../../../core/widgets/responsive_feed_photo_card.dart';
 import '../../../core/widgets/app_footer.dart';
 import '../../clan_feed/admin_custom_ad_widget.dart';
@@ -19,17 +16,14 @@ import '../../clan_feed/audio_player_widget.dart';
 import '../../../core/widgets/native_ad_card.dart';
 import '../../../core/widgets/logo_widget.dart';
 import '../../clan_feed/tharavadu_list.dart';
-import 'guest_auth_bottom_sheet.dart';
 import 'guest_profiles_fetcher.dart';
 import '../../../core/services/local_cache_service.dart';
 import '../../../core/services/profile_email_lookup_helper.dart';
 import '../../../core/services/registration_route_helper.dart';
-import '../../../core/kurichiyar_logic_engine.dart';
 import '../../../core/widgets/universal_profile_card.dart';
 import '../../../core/services/personalized_feed_service.dart';
 import '../../../core/widgets/sponsored_banner_card.dart';
 import '../../clan_feed/widgets/tharavadu_story_tray.dart';
-import '../../tharavadu_status/ui/screens/guest_status_page.dart';
 
 class GuestPublicHubFeedTab extends StatefulWidget {
   final VoidCallback? onNavigateToChecker;
@@ -65,19 +59,10 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
   bool _hasMoreProfiles = true;
   bool _isFetchingMore = false;
   StreamSubscription<QuerySnapshot>? _postsStreamSub;
-  Stream<QuerySnapshot>? _memberPostsStream;
 
   @override
   void initState() {
     super.initState();
-    try {
-      if (Firebase.apps.isNotEmpty) {
-        _memberPostsStream = FirebaseFirestore.instance
-            .collection('tharavadu_posts')
-            .limit(15)
-            .snapshots();
-      }
-    } catch (_) {}
     _scrollController.addListener(_onScroll);
     _loadCachedProfiles();
     _fetchProfilesPage(refresh: true);
@@ -86,7 +71,7 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
     _subscribeToGuestProfilesRealtime();
   }
 
-  StreamSubscription<QuerySnapshot>? _guestProfilesSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _guestProfilesSub;
 
   void _subscribeToGuestProfilesRealtime() {
     try {
@@ -99,7 +84,7 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
             .listen((snap) {
           for (final change in snap.docChanges) {
             final docId = change.doc.id;
-            final docData = change.doc.data() as Map<String, dynamic>?;
+            final docData = change.doc.data();
             final cleanEmail = docData != null
                 ? ProfileEmailLookupHelper.normalizeEmail(docData['email']?.toString())
                 : '';
@@ -1313,8 +1298,6 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
           );
         }
 
-        int profileIdx = 0;
-        int statusIdx = 0;
         int cardCounter = 0;
 
         List<Widget> streamCards = [];

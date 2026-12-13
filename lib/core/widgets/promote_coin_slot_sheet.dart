@@ -19,7 +19,6 @@ class _PromoteCoinSlotSheetState extends State<PromoteCoinSlotSheet> {
   String _selectedPosition = 'front'; // 'front' | 'back'
   File? _selectedImage;
   bool _isProcessing = false;
-  final ImagePicker _picker = ImagePicker();
 
   @override
   void initState() {

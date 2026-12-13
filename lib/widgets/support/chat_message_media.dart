@@ -30,8 +30,8 @@ class ChatMessageMedia extends StatelessWidget {
                 child: CachedNetworkImage(
                   imageUrl: url,
                   fit: BoxFit.contain,
-                  placeholder: (_, _) => const CircularProgressIndicator(color: Colors.white),
-                  errorWidget: (_, _, _) => const Icon(Icons.broken_image, color: Colors.white54, size: 48),
+                  placeholder: (_, __) => const CircularProgressIndicator(color: Colors.white),
+                  errorWidget: (_, __, ___) => const Icon(Icons.broken_image, color: Colors.white54, size: 48),
                 ),
               ),
             ),
@@ -66,12 +66,12 @@ class ChatMessageMedia extends StatelessWidget {
             child: CachedNetworkImage(
               imageUrl: url,
               fit: BoxFit.cover,
-              placeholder: (_, _) => Container(
+              placeholder: (_, __) => Container(
                 height: 140,
                 color: Colors.grey.shade200,
                 child: const Center(child: CircularProgressIndicator(strokeWidth: 2)),
               ),
-              errorWidget: (_, _, _) => Container(
+              errorWidget: (_, __, ___) => Container(
                 height: 90,
                 color: Colors.grey.shade200,
                 alignment: Alignment.center,

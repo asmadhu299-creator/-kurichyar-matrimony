@@ -63,6 +63,40 @@ class NotificationManager {
     }
   }
 
+  /// Navigates directly to Notification Center when a notification is tapped.
+  /// If it is an update notification, passes `trigger_update: true` to present update sheet right away.
+  static void handleNotificationTapPayload(dynamic payload, {Map<String, dynamic>? data}) {
+    final Map<String, dynamic> combinedData = {};
+    if (data != null) combinedData.addAll(data);
+
+    final String rawStr = (payload ?? '').toString();
+    final String type = (combinedData['type'] ?? rawStr).toString().toLowerCase();
+    final String title = (combinedData['title'] ?? '').toString().toLowerCase();
+    final String body = (combinedData['body'] ?? '').toString().toLowerCase();
+
+    final bool isUpdate = type.contains('update') ||
+        type.contains('app_update') ||
+        type.contains('version_update') ||
+        title.contains('update') ||
+        title.contains('അപ്ഡേറ്റ്') ||
+        body.contains('update') ||
+        body.contains('അപ്ഡേറ്റ്') ||
+        rawStr.contains('app_update') ||
+        rawStr.contains('update');
+
+    final navState = appNavigatorKey.currentState;
+    if (navState != null) {
+      navState.pushNamed(
+        '/notification_center',
+        arguments: <String, dynamic>{
+          'trigger_update': isUpdate,
+          'payload': rawStr,
+          ...combinedData,
+        },
+      );
+    }
+  }
+
   /// Initialize FCM permissions, Android Notification Channel, and foreground listener.
   Future<void> init() async {
     try {
@@ -331,12 +365,14 @@ class NotificationManager {
       // Listen for messages opened from background (when user taps notification)
       FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
         debugPrint('FCM_NOTIFICATION_TAP: ${message.notification?.title}');
-        final title =
-            message.notification?.title ??
-            message.data['title'] ??
-            'Notification';
-        final body = message.notification?.body ?? message.data['body'] ?? '';
-        showNotification(title: title, body: body);
+        handleNotificationTapPayload(
+          message.data['type'] ?? message.data['payload'] ?? message.data['sender_id'],
+          data: <String, dynamic>{
+            if (message.notification?.title != null) 'title': message.notification!.title,
+            if (message.notification?.body != null) 'body': message.notification!.body,
+            ...message.data,
+          },
+        );
       }, onError: (e) {
         debugPrint('FCM_NOTIFICATION_TAP error: $e');
       });

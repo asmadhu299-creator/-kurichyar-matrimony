@@ -45,7 +45,7 @@ class DashboardAppBar extends StatelessWidget implements PreferredSizeWidget {
         const NotificationBellIcon(),
         ValueListenableBuilder<int>(
           valueListenable: SupportUnreadService.instance.unreadCount,
-          builder: (_, unread, _) => Badge(
+          builder: (_, unread, __) => Badge(
             isLabelVisible: unread > 0,
             label: Text(unread > 99 ? '99+' : '$unread'),
             backgroundColor: Colors.red,

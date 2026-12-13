@@ -5,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kurichiyar_matrimony/core/services/first_use_helper_service.dart';
 import 'package:kurichiyar_matrimony/core/services/malayalam_speech_service.dart';
 import 'package:kurichiyar_matrimony/core/widgets/one_time_malayalam_helper_card.dart';
-import 'package:kurichiyar_matrimony/core/utils/gemini_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

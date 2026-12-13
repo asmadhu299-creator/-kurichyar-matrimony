@@ -114,7 +114,7 @@ class TharavaduMembersStatusSheet extends StatelessWidget {
               shrinkWrap: true,
               padding: const EdgeInsets.only(left: 20, right: 20, bottom: 24),
               itemCount: trays.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 16),
+              separatorBuilder: (_, __) => const SizedBox(height: 16),
               itemBuilder: (context, index) {
                 final tray = trays[index];
                 final timeText = _formatTimeAgo(tray.latestStoryTime);

@@ -4,7 +4,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'dart:io';
-import 'package:image_picker/image_picker.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:mobile_number/mobile_number.dart';
 import 'package:kurichiyar_matrimony/core/services/app_image_picker.dart';
@@ -15,7 +14,6 @@ import '../../core/widgets/logo_widget.dart';
 import '../../core/utils/email_helper.dart';
 import '../../core/services/firebase_auth_service.dart';
 import '../../core/services/registration_route_helper.dart';
-import '../auth/forgot_password_screen.dart';
 import 'widgets/agent_login_view.dart';
 
 class AgentRegistrationScreen extends StatefulWidget {
@@ -65,7 +63,6 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
   bool _obscurePassword = true;
 
   File? _profileImageFile;
-  final ImagePicker _picker = ImagePicker();
   final FaceDetector _faceDetector = FaceDetector(
     options: FaceDetectorOptions(
       enableContours: false,
@@ -1190,11 +1187,6 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
                               decoration: InputDecoration(
                                 labelText: 'YYYY',
                                 labelStyle: const TextStyle(fontSize: 12),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                              textAlign: TextAlign.center,
-                              decoration: InputDecoration(
-                                labelText: 'YYYY',
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(16),
                                 ),

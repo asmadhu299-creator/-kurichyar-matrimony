@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'compatibility_checker_widget.dart';
 
 class LineageCheckerCard extends StatelessWidget {
   const LineageCheckerCard({super.key});

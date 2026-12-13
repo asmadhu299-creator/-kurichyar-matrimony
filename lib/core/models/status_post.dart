@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import 'enums.dart';
 import 'user_profile.dart';
 import '../utils/photo_helper.dart';
 

@@ -227,10 +227,10 @@ class _AppLoadingViewState extends State<AppLoadingView>
           Image.asset(
             'assets/wedding_loading_bg.png',
             fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => Image.asset(
+            errorBuilder: (_, __, ___) => Image.asset(
               'assets/images/wedding_loading_bg.png',
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Container(
+              errorBuilder: (_, __, ___) => Container(
                 color: const Color(0xFFFBF6EB),
               ),
             ),

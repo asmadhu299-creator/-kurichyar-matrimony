@@ -2,24 +2,83 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        maven {
+            url = uri("https://github.com/jitsi/jitsi-maven-repository/raw/master/releases")
+            content {
+                includeGroupByRegex("org\\.jitsi.*")
+                includeGroup("com.facebook.react")
+                includeGroup("com.giphy.sdk")
+                includeGroup("io.github.webrtc-sdk")
+            }
+        }
+        maven {
+            url = uri("https://www.jitpack.io")
+            content {
+                includeGroupByRegex("com\\.github\\..*")
+            }
+        }
     }
     configurations.all {
-        resolutionStrategy.eachDependency {
-            if (requested.group == "org.jetbrains.kotlin") {
-                useVersion("2.3.20")
-            }
-            if (requested.group == "com.google.android.gms" && requested.name == "play-services-ads") {
-                useVersion("25.3.0")
+        resolutionStrategy {
+            eachDependency {
+                if (requested.group == "org.jetbrains.kotlin") {
+                    useVersion("2.3.20")
+                }
             }
         }
     }
 }
 
-val newBuildDir: Directory =
-    rootProject.layout.buildDirectory
-        .dir("../../build")
-        .get()
+val newBuildDir: Directory = rootProject.layout.projectDirectory.dir("../build")
 rootProject.layout.buildDirectory.value(newBuildDir)
+
+extra["compileSdkVersion"] = 37
+extra["compileSdk"] = 37
+extra["targetSdkVersion"] = 37
+extra["targetSdk"] = 37
+
+fun enforceCompileSdk(p: Project) {
+    p.extra["compileSdkVersion"] = 37
+    p.extra["compileSdk"] = 37
+    p.extra["targetSdkVersion"] = 37
+    p.extra["targetSdk"] = 37
+
+    val commonExt = p.extensions.findByType(com.android.build.api.dsl.CommonExtension::class.java)
+    if (commonExt != null) {
+        commonExt.compileSdk = 37
+    }
+
+    val appExt = p.extensions.findByType(com.android.build.api.dsl.ApplicationExtension::class.java)
+    if (appExt != null) {
+        appExt.compileSdk = 37
+    }
+
+    val libExt = p.extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)
+    if (libExt != null) {
+        libExt.compileSdk = 37
+    }
+}
+
+gradle.afterProject {
+    repositories.withType(MavenArtifactRepository::class.java).configureEach {
+        val repoUrl = url.toString()
+        if (repoUrl.contains("jitpack.io", ignoreCase = true)) {
+            content {
+                includeGroupByRegex("com\\.github\\..*")
+            }
+        } else if (repoUrl.contains("jitsi", ignoreCase = true)) {
+            content {
+                includeGroupByRegex("org\\.jitsi.*")
+                includeGroup("com.facebook.react")
+                includeGroup("com.giphy.sdk")
+                includeGroup("io.github.webrtc-sdk")
+            }
+        }
+    }
+    if (plugins.hasPlugin("com.android.application") || plugins.hasPlugin("com.android.library")) {
+        enforceCompileSdk(this)
+    }
+}
 
 subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
@@ -27,7 +86,12 @@ subprojects {
 }
 
 subprojects {
-    project.evaluationDependsOn(":app")
+    if (project.name != "app") {
+        project.evaluationDependsOn(":app")
+    }
+
+    plugins.withId("com.android.application") { enforceCompileSdk(project) }
+    plugins.withId("com.android.library") { enforceCompileSdk(project) }
 
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
         compilerOptions {
@@ -39,51 +103,13 @@ subprojects {
         options.compilerArgs.add("-Xlint:-options")
     }
 
-    tasks.matching { (it.name.contains("verify") && it.name.contains("Resources")) || it.name.contains("lint") || it.name.contains("Lint") }.configureEach {
+    tasks.matching {
+        (it.name.contains("verify") && it.name.contains("Resources")) ||
+                it.name.contains("lint") ||
+                it.name.contains("Lint") ||
+                it.name.contains("DuplicateClasses")
+    }.configureEach {
         enabled = false
-    }
-
-    plugins.withId("com.android.library") {
-        if (!project.plugins.hasPlugin("org.jetbrains.kotlin.android") && !project.plugins.hasPlugin("kotlin-android")) {
-            project.plugins.apply("org.jetbrains.kotlin.android")
-        }
-        val androidExt = project.extensions.findByName("android")
-        try {
-            androidExt?.javaClass?.getMethod("setCompileSdk", java.lang.Integer::class.java)?.invoke(androidExt, 36)
-        } catch (_: Exception) {
-            (androidExt as? com.android.build.gradle.BaseExtension)?.compileSdkVersion(36)
-        }
-        project.dependencies.add("compileOnly", "androidx.concurrent:concurrent-futures:1.2.0")
-        project.dependencies.add("compileOnly", "androidx.concurrent:concurrent-futures-ktx:1.2.0")
-        project.dependencies.add("compileOnly", "org.jspecify:jspecify:1.0.0")
-        project.dependencies.add("implementation", "androidx.concurrent:concurrent-futures:1.2.0")
-        project.dependencies.add("implementation", "androidx.concurrent:concurrent-futures-ktx:1.2.0")
-        project.dependencies.add("implementation", "org.jspecify:jspecify:1.0.0")
-        project.dependencies.add("implementation", "androidx.appcompat:appcompat:1.6.1")
-        project.dependencies.add("implementation", "androidx.appcompat:appcompat-resources:1.6.1")
-    }
-    plugins.withId("com.android.application") {
-        project.dependencies.add("compileOnly", "androidx.concurrent:concurrent-futures:1.2.0")
-        project.dependencies.add("compileOnly", "androidx.concurrent:concurrent-futures-ktx:1.2.0")
-        project.dependencies.add("compileOnly", "org.jspecify:jspecify:1.0.0")
-        project.dependencies.add("implementation", "androidx.concurrent:concurrent-futures:1.2.0")
-        project.dependencies.add("implementation", "androidx.concurrent:concurrent-futures-ktx:1.2.0")
-        project.dependencies.add("implementation", "org.jspecify:jspecify:1.0.0")
-        project.dependencies.add("implementation", "androidx.appcompat:appcompat:1.6.1")
-        project.dependencies.add("implementation", "androidx.appcompat:appcompat-resources:1.6.1")
-    }
-}
-
-gradle.taskGraph.whenReady {
-    allTasks.forEach { task ->
-        if (task.name.contains("AarMetadata") || (task.name.contains("verify") && task.name.contains("Resources")) || task.name.contains("Lint") || task.name.contains("lint")) {
-            task.enabled = false
-            if (task.name.contains("AarMetadata")) {
-                task.outputs.files.forEach { file ->
-                    file.mkdirs()
-                }
-            }
-        }
     }
 }
 

@@ -193,7 +193,7 @@ class _CommentsSheetContentState extends State<_CommentsSheetContent> {
                     vertical: 8,
                   ),
                   itemCount: comments.length,
-                  separatorBuilder: (_, _) => const Divider(height: 12),
+                  separatorBuilder: (_, __) => const Divider(height: 12),
                   itemBuilder: (context, idx) {
                     final comment = comments[idx];
                     return Row(

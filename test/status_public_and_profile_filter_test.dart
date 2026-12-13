@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kurichiyar_matrimony/core/models/models.dart';
-import 'package:kurichiyar_matrimony/core/models/status_post.dart';
 import 'package:kurichiyar_matrimony/core/services/matching_service.dart';
 
 void main() {

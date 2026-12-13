@@ -12,7 +12,6 @@ list(APPEND FLUTTER_PLUGIN_LIST
   firebase_core
   firebase_storage
   flutter_tts
-  flutter_webrtc
   gal
   geolocator_windows
   iris_method_channel

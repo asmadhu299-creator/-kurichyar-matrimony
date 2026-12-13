@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
-import 'package:image_picker/image_picker.dart';
+import '../../core/services/app_image_picker.dart';
 
 class CorrectionRequiredScreen extends StatefulWidget {
   final Map<String, dynamic> profile;
@@ -72,8 +72,6 @@ class _CorrectionRequiredScreenState extends State<CorrectionRequiredScreen> {
       }
     }
   }
-
-import '../../core/services/app_image_picker.dart';
 
   Future<void> _pickImage(String field) async {
     final pickedFile = await AppImagePicker.pickFromGallery(context: context);

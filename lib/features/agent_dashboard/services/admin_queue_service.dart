@@ -88,6 +88,7 @@ class AdminQueueService {
     unawaited(emitLatest());
     controller.onCancel = () async {
       for (final s in subs) { await s.cancel(); }
+      await controller.close();
     };
     yield* controller.stream;
   }

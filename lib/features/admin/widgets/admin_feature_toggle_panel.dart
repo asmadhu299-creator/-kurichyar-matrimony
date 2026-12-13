@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../../../core/services/feature_toggle_service.dart';
 import '../public_hub_memberships_page.dart';
+import 'admin_app_update_tab.dart';
 import 'admin_data_reset_card.dart';
 import 'admin_toggle_card.dart';
 import 'admin_toggle_sheet_helper.dart';
@@ -72,24 +73,31 @@ class _AdminFeatureTogglePanelState extends State<AdminFeatureTogglePanel> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Column(
         children: [
           const Material(
             color: Color(0xFFF8FAFC),
             child: TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
               labelColor: Color(0xFF000080),
               unselectedLabelColor: Colors.black54,
               indicatorColor: Color(0xFF000080),
               tabs: [
                 Tab(icon: Icon(Icons.tune, size: 18), text: 'ഫീച്ചർ കൺട്രോൾ'),
+                Tab(icon: Icon(Icons.system_update_alt_rounded, size: 18), text: 'ആപ്പ് അപ്‌ഡേറ്റ്'),
                 Tab(icon: Icon(Icons.workspace_premium_rounded, size: 18), text: '₹29 മെമ്പർഷിപ്പ്'),
               ],
             ),
           ),
           Expanded(
             child: TabBarView(
-              children: [_buildFeatureControls(), const PublicHubMembershipsPage(embedded: true)],
+              children: [
+                _buildFeatureControls(),
+                const AdminAppUpdateTab(),
+                const PublicHubMembershipsPage(embedded: true),
+              ],
             ),
           ),
         ],

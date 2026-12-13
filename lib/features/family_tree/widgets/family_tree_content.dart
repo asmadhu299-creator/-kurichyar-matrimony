@@ -490,7 +490,7 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                                   (!isSibFemale && (storedTitle == 'ചേച്ചി' || storedTitle == 'അനിയത്തി' || storedTitle == 'പെങ്ങൾ'));
 
                               if (!isInvalidTitle) {
-                                sibKinship = storedTitle!;
+                                sibKinship = storedTitle;
                               } else {
                                 sibKinship = FamilyLinkService.resolveExactSiblingLabel(
                                   isSiblingFemale: isSibFemale,

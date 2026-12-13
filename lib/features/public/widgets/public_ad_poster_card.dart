@@ -30,7 +30,7 @@ class PublicAdPosterCard extends StatelessWidget {
               height: 190,
               width: double.infinity,
               fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
             ),
           Padding(
             padding: const EdgeInsets.all(14),

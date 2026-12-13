@@ -8,7 +8,6 @@ import '../utils/mock_data.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:io';
 import 'local_cache_service.dart';
-import 'profile_approval_filter_helper.dart';
 import 'image_compression_service.dart';
 
 class StatusService extends ChangeNotifier {

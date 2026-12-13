@@ -1,4 +1,3 @@
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -14,21 +13,15 @@ import '../../core/widgets/one_time_malayalam_helper_card.dart';
 import '../moiety_checker/checker_screen.dart';
 import '../../core/models/models.dart';
 import '../../core/widgets/universal_profile_card.dart';
-import '../../core/widgets/responsive_feed_photo_card.dart';
 import '../../core/widgets/notification_bell_icon.dart';
 import '../settings/guest_settings_screen.dart';
 import '../../core/services/biometric_auth_service.dart';
 import '../../core/services/personalized_feed_service.dart';
-import '../../core/kurichiyar_logic_engine.dart';
-import '../../core/services/local_cache_service.dart';
 import '../../core/widgets/sponsored_banner_card.dart';
 import '../clan_feed/widgets/tharavadu_story_tray.dart';
 import '../../core/widgets/watermarked_image.dart';
-import '../../core/widgets/fullscreen_image_viewer.dart';
-import '../../core/utils/mock_data.dart';
 import '../../core/utils/photo_helper.dart';
 import '../auth_splash/widgets/guest_profiles_fetcher.dart';
-import '../tharavadu_status/ui/screens/guest_status_page.dart';
 
 class PublicHubScreen extends StatefulWidget {
   const PublicHubScreen({super.key});
@@ -44,19 +37,10 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
   bool _isLoadingMore = false;
   bool _hasMore = true;
   final ScrollController _scrollController = ScrollController();
-  Stream<QuerySnapshot>? _publicFeedPostsStream;
 
   @override
   void initState() {
     super.initState();
-    try {
-      if (Firebase.apps.isNotEmpty) {
-        _publicFeedPostsStream = FirebaseFirestore.instance
-            .collection('tharavadu_posts')
-            .limit(15)
-            .snapshots();
-      }
-    } catch (_) {}
     _scrollController.addListener(_onScroll);
     _fetchProfilesPage(refresh: true);
   }
@@ -465,7 +449,6 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
                   final pName = (first['full_name'] ?? first['name'] ?? 'അംഗം').toString();
                   final pAge = first['age']?.toString() ?? '';
                   final pDistrict = (first['district'] ?? first['native_place'] ?? '').toString();
-                  final pClan = (first['mother_tharavadu'] ?? first['tharavadu_name'] ?? '').toString();
                   final photoStr = getSafePhotoUrl(first);
                   final photoBytes = getSafePhotoBytes(first);
 

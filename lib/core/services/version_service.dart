@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'in_app_update/in_app_update_models.dart';
+import 'in_app_update/remote_update_resolver.dart';
 import '../widgets/update_dialog.dart';
 
 enum UpdateStatus { none, soft, critical }
@@ -71,18 +73,19 @@ class VersionService {
 
   final ValueNotifier<double> downloadProgress = ValueNotifier<double>(0.0);
 
-  /// Fetch remote configuration for version control from Cloud Firestore
-  /// Document: app_config/version_control
+  /// Fetch remote configuration for version control from Cloud Firestore,
+  /// ignoring any deleted/inactive/blocklisted update records.
   Future<AppUpdateInfo?> fetchVersionControl() async {
     try {
-      final doc = await FirebaseFirestore.instance
-          .collection('app_config')
-          .doc('version_control')
-          .get(const GetOptions(source: Source.serverAndCache));
-
-      if (doc.exists && doc.data() != null) {
-        return AppUpdateInfo.fromFirestore(doc.data()!);
-      }
+      final info = await RemoteUpdateResolver.fetchActiveVersionInfo();
+      if (info == null || !info.isEligibleForDelivery) return null;
+      return AppUpdateInfo(
+        latestVersionCode: info.versionCode,
+        latestVersionName: info.versionName,
+        forceUpdate: info.forceUpdate,
+        releaseNotes: info.releaseNotes,
+        apkDownloadUrl: info.apkUrl,
+      );
     } catch (e) {
       debugPrint('VersionService: Firestore version_control fetch error: $e');
     }
@@ -155,7 +158,13 @@ class VersionService {
       final currentVersionName = packageInfo.version;
 
       // 5. വെർഷൻ താരതമ്യം ചെയ്യുന്നു
-      if (updateInfo.latestVersionCode > currentVersionCode) {
+      final isNewer = AppVersionInfo.isVersionNewer(
+        remoteVersionName: updateInfo.latestVersionName,
+        remoteVersionCode: updateInfo.latestVersionCode,
+        currentVersionName: currentVersionName,
+        currentVersionCode: currentVersionCode,
+      );
+      if (isNewer) {
         if (context.mounted) {
           UpdateDialog.show(
             context,
@@ -226,7 +235,13 @@ class VersionService {
         'VersionService Check -> Current: Build $currentVersionCode (v$currentVersionName), Latest: Build ${updateInfo.latestVersionCode} (v${updateInfo.latestVersionName})',
       );
 
-      if (updateInfo.latestVersionCode > currentVersionCode) {
+      final isNewer = AppVersionInfo.isVersionNewer(
+        remoteVersionName: updateInfo.latestVersionName,
+        remoteVersionCode: updateInfo.latestVersionCode,
+        currentVersionName: currentVersionName,
+        currentVersionCode: currentVersionCode,
+      );
+      if (isNewer) {
         if (context != null && context.mounted) {
           UpdateDialog.show(
             context,
@@ -307,8 +322,16 @@ class VersionService {
 
     final packageInfo = await PackageInfo.fromPlatform();
     final currentCode = int.tryParse(packageInfo.buildNumber) ?? 1;
+    final currentName = packageInfo.version;
 
-    if (updateInfo.latestVersionCode > currentCode) {
+    final isNewer = AppVersionInfo.isVersionNewer(
+      remoteVersionName: updateInfo.latestVersionName,
+      remoteVersionCode: updateInfo.latestVersionCode,
+      currentVersionName: currentName,
+      currentVersionCode: currentCode,
+    );
+
+    if (isNewer) {
       return updateInfo.forceUpdate
           ? UpdateStatus.critical
           : UpdateStatus.soft;

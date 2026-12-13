@@ -3,7 +3,6 @@ import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/services/photo_quality_validator_service.dart';
 import '../../core/services/app_image_picker.dart';
-import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 
 class CorrectionScreen extends StatefulWidget {
@@ -17,7 +16,6 @@ class CorrectionScreen extends StatefulWidget {
 
 class _CorrectionScreenState extends State<CorrectionScreen> {
   final _responseController = TextEditingController();
-  final ImagePicker _picker = ImagePicker();
 
   File? _newIdDocument;
   File? _newProfilePhoto;

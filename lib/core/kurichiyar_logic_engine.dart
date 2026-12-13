@@ -1,5 +1,4 @@
 // ignore_for_file: constant_identifier_names
-import 'package:flutter/foundation.dart';
 import '../features/clan_feed/tharavadu_list.dart';
 
 /// Kurichiyar Kinship & Moiety Logic Engine.

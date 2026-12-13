@@ -3,7 +3,6 @@ import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/utils/photo_helper.dart';
 import 'dart:async';
-import 'dart:io';
 
 class StatusCircle extends StatelessWidget {
   final List<StatusPost> userStatuses;
