@@ -95,6 +95,22 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // Crash-safe speech privacy monitor channel for live calls
+        val callSpeechChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CALL_SPEECH_CHANNEL)
+        speechHelper?.destroy()
+        speechHelper = CallSpeechRecognizerHelper(this, callSpeechChannel)
+        callSpeechChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isAvailable" -> result.success(speechHelper?.isAvailable() == true)
+                "startListening" -> result.success(speechHelper?.start() == true)
+                "stopListening" -> {
+                    speechHelper?.stop()
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private fun getSignatureHash(): String {

@@ -13,6 +13,8 @@ import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import '../utils/mock_data.dart';
 import '../widgets/voiceover_player.dart';
+import 'call_privacy_patterns.dart';
+import 'call_session_signaling_helper.dart';
 import 'call_signal_guard.dart';
 import 'incoming_call_listener_helper.dart';
 import 'notification_manager.dart';
@@ -39,7 +41,7 @@ class CallService {
 
   void stopListeningForIncomingCalls() => _incomingCallHelper.stop();
 
-  /// 1. Create Call Session in Firestore `call_sessions` collection with status 'calling'
+  /// 1. Create Call Session in Firestore `call_sessions` collection with status 'ringing'
   /// and send high-priority incoming call notification payload to target user.
   Future<String?> initiateCallSession({
     required String callerId,
@@ -47,40 +49,41 @@ class CallService {
     required String targetUserId,
     required String targetUserName,
     required String callType, // 'audio' or 'video'
-    int durationMinutes = 15,
+    int durationMinutes = 5,
+    int maxDurationSeconds = 300,
+    bool paidAccessVerified = true,
   }) async {
     final String fallbackCallId =
         'call_${DateTime.now().millisecondsSinceEpoch}';
     String callId = fallbackCallId;
+    final safeCallerName = CallPrivacyPatterns.redactPhoneFromName(callerName);
+    final safeTargetName = CallPrivacyPatterns.redactPhoneFromName(targetUserName);
 
     try {
-      final docRef = await _firestore.collection('call_sessions').add({
-        'caller_id': callerId,
-        'caller_name': callerName,
-        'receiver_id': targetUserId,
-        'target_user_id': targetUserId,
-        'target_user_name': targetUserName,
-        'call_type': callType,
-        'status': 'calling', // 'calling' -> 'connected' -> 'ended' / 'rejected' / 'timeout'
-        'created_at': FieldValue.serverTimestamp(),
-        'duration_minutes': durationMinutes,
-      });
+      final basePayload = CallSessionSignalingHelper.buildInitialSessionPayload(
+        callerId: callerId,
+        callerName: safeCallerName,
+        targetUserId: targetUserId,
+        targetUserName: safeTargetName,
+        callType: callType,
+        durationMinutes: durationMinutes,
+        maxDurationSeconds: maxDurationSeconds,
+        paidAccessVerified: paidAccessVerified,
+      );
+      final docRef = await _firestore.collection('call_sessions').add(basePayload);
       callId = docRef.id;
+      final generatedRoomId = CallSessionSignalingHelper.buildGeneratedRoomId(
+        callerId,
+        targetUserId,
+        callId,
+      );
 
       // 2. Broadcast High-Priority Realtime VoIP / Incoming Call Payload Signal via Firestore room
       try {
         await _firestore.collection('call_rooms').doc(callId).set({
+          ...basePayload,
           'call_id': callId,
-          'caller_id': callerId,
-          'caller_name': callerName,
-          'target_user_id': targetUserId,
-          'target_user_name': targetUserName,
-          'call_type': callType,
-          'channel_name': callId,
-          'status': 'calling',
-          'priority': 'high',
-          'duration_minutes': durationMinutes,
-          'created_at': FieldValue.serverTimestamp(),
+          'channel_name': generatedRoomId,
         });
       } catch (rtErr) {
         debugPrint('[CALL_SERVICE] Realtime signal notice: $rtErr');
@@ -99,15 +102,18 @@ class CallService {
             await _firestore.collection('incoming_call_signals').doc(docId).set({
               'call_id': callId,
               'caller_id': callerId,
-              'caller_name': callerName,
+              'caller_name': safeCallerName,
               'target_user_id': targetUserId,
               'target_user_email': cleanEmail,
-              'target_user_name': targetUserName,
+              'target_user_name': safeTargetName,
               'call_type': callType,
-              'channel_name': callId,
-              'status': 'calling',
+              'channel_name': generatedRoomId,
+              'status': 'ringing',
               'priority': 'high',
+              'hide_phone_numbers': true,
+              'paid_access_verified': paidAccessVerified,
               'duration_minutes': durationMinutes,
+              'max_duration_seconds': maxDurationSeconds,
               'timestamp': FieldValue.serverTimestamp(),
             });
           } catch (_) {}
@@ -125,14 +131,14 @@ class CallService {
           'title': callType == 'video'
               ? '📹 ഇൻകമിംഗ് വീഡിയോ കോൾ'
               : '📞 ഇൻകമിംഗ് ഓഡിയോ കോൾ',
-          'body': '$callerName നിങ്ങളെ $callType കോൾ ചെയ്യുന്നു...',
+          'body': '$safeCallerName നിങ്ങളെ $callType കോൾ ചെയ്യുന്നു...',
           'data': {
             'call_id': callId,
             'caller_id': callerId,
-            'caller_name': callerName,
+            'caller_name': safeCallerName,
             'call_type': callType,
-            'channel_name': callId,
-            'status': 'calling',
+            'channel_name': generatedRoomId,
+            'status': 'ringing',
             'priority': 'high',
           },
           'created_at': FieldValue.serverTimestamp(),
@@ -154,17 +160,17 @@ class CallService {
             title: callType == 'video'
                 ? '📹 ഇൻകമിംഗ് വീഡിയോ കോൾ'
                 : '📞 ഇൻകമിംഗ് ഓഡിയോ കോൾ',
-            body: '$callerName നിങ്ങളെ വിളിക്കുന്നു...',
+            body: '$safeCallerName നിങ്ങളെ വിളിക്കുന്നു...',
             data: {
               'type': 'INCOMING_CALL',
               'call_id': callId,
               'caller_id': callerId,
-              'caller_name': callerName,
+              'caller_name': safeCallerName,
               'target_user_id': targetUserId,
-              'target_user_name': targetUserName,
+              'target_user_name': safeTargetName,
               'call_type': callType,
-              'channel_name': callId,
-              'status': 'calling',
+              'channel_name': generatedRoomId,
+              'status': 'ringing',
               'priority': 'high',
               'click_action': 'FLUTTER_NOTIFICATION_CLICK',
             },
@@ -258,8 +264,29 @@ class CallService {
     } catch (_) {}
   }
 
+  /// Receiver explicitly accepts a ringing call session before media connects.
+  Future<bool> acceptCallSession(String callId, String acceptedBy) =>
+      CallSessionSignalingHelper.acceptCallSession(
+        firestore: _firestore,
+        incomingHelper: _incomingCallHelper,
+        callId: callId,
+        acceptedBy: acceptedBy,
+      );
+
+  /// Caller cancels before receiver accepts so receiver cannot connect afterwards.
+  Future<void> cancelCallSession(String callId, String callerId, String targetUserId) async {
+    await CallSessionSignalingHelper.sendRoomSignal(_firestore, callId, 'end_call', callerId);
+    await updateCallSessionStatus(
+      callId,
+      'cancelled',
+      endReason: 'Caller Cancelled Call',
+      targetUserId: targetUserId,
+    );
+  }
+
   /// Handle Call Rejection
   Future<void> rejectCallSession(String callId, String targetUserId) async {
+    await CallSessionSignalingHelper.sendRoomSignal(_firestore, callId, 'call_rejected', targetUserId);
     await updateCallSessionStatus(
       callId,
       'rejected',
@@ -270,6 +297,7 @@ class CallService {
 
   /// Handle 30-Second Ringing Timeout
   Future<void> timeoutCallSession(String callId, String targetUserId) async {
+    await CallSessionSignalingHelper.sendRoomSignal(_firestore, callId, 'call_timeout', targetUserId);
     await updateCallSessionStatus(
       callId,
       'timeout',
