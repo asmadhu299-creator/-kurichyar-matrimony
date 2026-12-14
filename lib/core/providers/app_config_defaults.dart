@@ -19,9 +19,10 @@ class AppConfigDefaults {
   };
 
   static final Map<String, dynamic> defaultContactInfo = {
-    'support_phone': '+919876543210',
-    'support_whatsapp': '+919876543210',
-    'help_email': 'support@kurichiyarmatrimony.com',
+    'support_phone': '+91 81290 57934',
+    'support_whatsapp': '+918129057934',
+    'help_email': 'Kurichar8@gmail.com',
+    'website_url': 'https://kurichiyarmatrimony.app',
   };
 
   static final Map<String, dynamic> defaultPricingTiers = {

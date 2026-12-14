@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../../firebase_options.dart';
+import '../services/support_contact_service.dart';
 
 class GeminiHelper {
   static const String _model = 'gemini-2.0-flash';
@@ -222,7 +223,12 @@ You are the official Kurichiyar Matrimony AI Customer Support Assistant.
         language.toLowerCase() == 'malayalam' ||
         RegExp(r'[\u0D00-\u0D7F]').hasMatch(userQuery);
 
-    final sysPrompt = isMalayalam ? malayalamSystemPrompt : englishSystemPrompt;
+    final contact = SupportContactService.instance.current;
+    final liveContactNote = isMalayalam
+        ? '\nനിലവിലെ ഔദ്യോഗിക സപ്പോർട്ട് വിവരങ്ങൾ: ഫോൺ ${contact.phone}, ഇമെയിൽ ${contact.email}, വെബ്സൈറ്റ് ${contact.websiteDisplay}.'
+        : '\nCurrent official support contacts: Phone ${contact.phone}, Email ${contact.email}, Website ${contact.websiteDisplay}.';
+    final sysPrompt =
+        '${isMalayalam ? malayalamSystemPrompt : englishSystemPrompt}$liveContactNote';
 
     String historyContext = '';
     if (conversationHistory != null && conversationHistory.isNotEmpty) {

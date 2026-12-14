@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'in_app_update/remote_update_resolver.dart';
 import 'in_app_update_service.dart';
+import 'support_contact_service.dart';
 import 'version_service.dart';
+import '../config/admin_config.dart';
 import '../widgets/update_dialog.dart';
 
 /// Data class representing version update details
@@ -44,7 +46,7 @@ class UpdateChecker {
 
   /// Default fallback store / download URL
   static const String defaultStoreUrl =
-      'https://kurichiyamatrimony.app/download/app.apk';
+      '${AdminConfig.websiteUrl}/download/app.apk';
 
   /// ഫയർസ്റ്റോറിലെ ഏറ്റവും പുതിയ വേർഷനും നിലവിലെ ആപ്പ് വേർഷനും (v1.0.1) 
   /// തമ്മിൽ താരതമ്യം ചെയ്ത് പുതിയ പതിപ്പ് ലഭ്യമാണോ എന്ന് പരിശോധിക്കുന്നു.
@@ -82,7 +84,7 @@ class UpdateChecker {
         latestVersionCode: currentBuild + 1,
         isForceUpdate: false,
         releaseNotes: 'ടെസ്റ്റ് അപ്‌ഡേറ്റ്: പുതിയ മാറ്റങ്ങളും സുരക്ഷാ ഫീച്ചറുകളും ലഭ്യമാണ്.',
-        apkDownloadUrl: defaultStoreUrl,
+        apkDownloadUrl: SupportContactService.instance.current.buildUrl('/download/app.apk'),
       );
     }
 
@@ -96,7 +98,7 @@ class UpdateChecker {
         latestVersionCode: currentBuild,
         isForceUpdate: false,
         releaseNotes: '',
-        apkDownloadUrl: defaultStoreUrl,
+        apkDownloadUrl: SupportContactService.instance.current.buildUrl('/download/app.apk'),
       );
     }
 
@@ -123,7 +125,9 @@ class UpdateChecker {
       latestVersionCode: latestCode,
       isForceUpdate: isForce,
       releaseNotes: releaseNotes,
-      apkDownloadUrl: apkUrl.isNotEmpty ? apkUrl : defaultStoreUrl,
+      apkDownloadUrl: apkUrl.isNotEmpty
+          ? apkUrl
+          : SupportContactService.instance.current.buildUrl('/download/app.apk'),
     );
   }
 

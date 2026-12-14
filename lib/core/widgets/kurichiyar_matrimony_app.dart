@@ -17,6 +17,7 @@ import '../services/in_app_update_service.dart';
 import '../services/notification_manager.dart';
 import '../services/registration_route_helper.dart';
 import '../services/status_service.dart';
+import '../services/support_contact_service.dart';
 import '../utils/mock_data.dart';
 import 'app_viewport_wrapper.dart';
 
@@ -48,6 +49,7 @@ class _KurichiyarMatrimonyAppState extends State<KurichiyarMatrimonyApp> {
     }, onError: (_) {});
     CommunityService.instance.subscribeToUpdates();
     StatusService.instance.subscribeToStatuses();
+    SupportContactService.instance.startListening();
     unawaited(TharavaduService.instance.syncClans(maxRetries: 1, retryDelay: const Duration(seconds: 1)));
     InAppUpdateService.instance.initRealtimeUpdateListener();
   }

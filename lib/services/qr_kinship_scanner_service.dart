@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/person_model.dart';
 import '../screens/scan_result_screen.dart';
+import '../core/services/support_contact_service.dart';
 
 /// 🔍 QR സ്കാനിംഗും കുടുംബവൃക്ഷ പരിശോധനയും (QR Kinship Scanner Service)
 class QrKinshipScannerService {
@@ -73,7 +74,7 @@ class QrKinshipScannerService {
     final message =
         "നമസ്കാരം! കുറിച്ച്യർ മാട്രിമോണി & കുടുംബവൃക്ഷം ആപ്പിൽ നിങ്ങളുടെ തറവാടും കുടുംബവും രജിസ്റ്റർ ചെയ്യൂ.\n"
         "തറവാട്ടു ബന്ധങ്ങളും മുറവിളികളും തത്സമയം അറിയാൻ താഴെയുള്ള ലിങ്ക് സന്ദർശിക്കുക:\n"
-        "https://kurichiyamatrimony.app/#/register?invite=$inviteId";
+        "${SupportContactService.instance.current.buildUrl('#/register?invite=$inviteId')}";
 
     try {
       final whatsappUrl = Uri.parse("whatsapp://send?text=${Uri.encodeComponent(message)}");

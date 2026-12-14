@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/models/models.dart';
@@ -268,9 +269,26 @@ class _ProfileActionsWidgetState extends State<ProfileActionsWidget> {
                     color: Colors.red,
                   ),
                 ),
-                subtitle: Text(
-                  kGrievanceDescription,
-                  style: const TextStyle(fontSize: 11, height: 1.4),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      kGrievanceDescription,
+                      style: const TextStyle(fontSize: 11, height: 1.4),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      widget.grievanceEmail,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.red.shade800,
+                      ),
+                    ),
+                  ],
                 ),
                 trailing: const Icon(
                   Icons.email_outlined,
@@ -278,14 +296,24 @@ class _ProfileActionsWidgetState extends State<ProfileActionsWidget> {
                   size: 18,
                 ),
                 onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  final messenger = ScaffoldMessenger.of(context);
+                  messenger.showSnackBar(
                     SnackBar(
                       content: Text('ഇ-മെയിൽ: ${widget.grievanceEmail}'),
                       backgroundColor: Colors.red.shade700,
                       action: SnackBarAction(
                         label: 'Copy',
                         textColor: Colors.white,
-                        onPressed: () {},
+                        onPressed: () {
+                          Clipboard.setData(
+                            ClipboardData(text: widget.grievanceEmail),
+                          );
+                          messenger.showSnackBar(
+                            const SnackBar(
+                              content: Text('ഇ-മെയിൽ കോപ്പി ചെയ്തു!'),
+                            ),
+                          );
+                        },
                       ),
                     ),
                   );

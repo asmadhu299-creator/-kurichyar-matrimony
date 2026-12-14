@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../services/support_contact_service.dart';
 
 class SocialMediaPromoCard extends StatelessWidget {
   final GlobalKey cardKey;
@@ -9,7 +10,7 @@ class SocialMediaPromoCard extends StatelessWidget {
   final int age; // വയസ്സ്
   final String job; // ജോലി
   final String district; // ജില്ല
-  final String websiteUrl; // വെബ്സൈറ്റ് ലിങ്ക് (ക്യുആർ കോഡിനായി)
+  final String? websiteUrl; // വെബ്സൈറ്റ് ലിങ്ക് (ക്യുആർ കോഡിനായി)
 
   const SocialMediaPromoCard({
     super.key,
@@ -19,7 +20,7 @@ class SocialMediaPromoCard extends StatelessWidget {
     required this.age,
     required this.job,
     required this.district,
-    this.websiteUrl = "https://pcmwayanad.com", // നിങ്ങളുടെ വെബ്സൈറ്റ്
+    this.websiteUrl, // ഡിഫോൾട്ട്: Admin Support & Contact Settings വെബ്സൈറ്റ്
   });
 
   @override
@@ -152,18 +153,26 @@ class SocialMediaPromoCard extends StatelessWidget {
             const SizedBox(height: 18),
 
             // 5. വെബ്സൈറ്റ് ക്യുആർ കോഡ് (QR Code)
-            QrImageView(
-              data: websiteUrl,
-              version: QrVersions.auto,
-              size: 80.0,
-              eyeStyle: const QrEyeStyle(
-                eyeShape: QrEyeShape.square,
-                color: Color(0xFF000080),
-              ),
-              dataModuleStyle: const QrDataModuleStyle(
-                dataModuleShape: QrDataModuleShape.square,
-                color: Color(0xFF000080),
-              ),
+            ListenableBuilder(
+              listenable: SupportContactService.instance,
+              builder: (context, _) {
+                final effectiveWebsite = (websiteUrl != null && websiteUrl!.trim().isNotEmpty)
+                    ? websiteUrl!.trim()
+                    : SupportContactService.instance.websiteUrl;
+                return QrImageView(
+                  data: effectiveWebsite,
+                  version: QrVersions.auto,
+                  size: 80.0,
+                  eyeStyle: const QrEyeStyle(
+                    eyeShape: QrEyeShape.square,
+                    color: Color(0xFF000080),
+                  ),
+                  dataModuleStyle: const QrDataModuleStyle(
+                    dataModuleShape: QrDataModuleShape.square,
+                    color: Color(0xFF000080),
+                  ),
+                );
+              },
             ),
 
             const SizedBox(height: 8),

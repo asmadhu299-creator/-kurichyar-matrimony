@@ -89,18 +89,104 @@ class CloudApkDeleteResult {
 class CloudApkBatchDeleteSummary {
   final int deletedCount;
   final int attemptedCount;
+  final List<String> deletedUrls;
+  final List<String> failedUrls;
   final List<String> warnings;
 
   const CloudApkBatchDeleteSummary({
     required this.deletedCount,
     required this.attemptedCount,
+    this.deletedUrls = const [],
+    this.failedUrls = const [],
     required this.warnings,
   });
+}
+
+/// Represents a stored APK binary discovered in Firebase or Supabase Storage.
+class StoredApkArtifact {
+  final ApkStorageProvider provider;
+  final String name;
+  final String storageLocation;
+  final String downloadUrl;
+  final int sizeBytes;
+  final String formattedSize;
+  final String updatedAtIso;
+  final bool isActiveLive;
+
+  const StoredApkArtifact({
+    required this.provider,
+    required this.name,
+    required this.storageLocation,
+    required this.downloadUrl,
+    this.sizeBytes = 0,
+    this.formattedSize = '',
+    this.updatedAtIso = '',
+    this.isActiveLive = false,
+  });
+
+  StoredApkArtifact copyWith({bool? isActiveLive}) {
+    return StoredApkArtifact(
+      provider: provider,
+      name: name,
+      storageLocation: storageLocation,
+      downloadUrl: downloadUrl,
+      sizeBytes: sizeBytes,
+      formattedSize: formattedSize,
+      updatedAtIso: updatedAtIso,
+      isActiveLive: isActiveLive ?? this.isActiveLive,
+    );
+  }
 }
 
 /// Deletes APK files hosted on Firebase Storage or Supabase Storage using their
 /// download URLs so deleted or superseded updates leave no orphaned APKs behind.
 class CloudStorageApkService {
+  static const List<String> _apkBuckets = [
+    'app_releases',
+    'apks',
+    'releases',
+    'public',
+  ];
+
+  static String? canonicalStorageObjectKey(String rawUrl) {
+    final clean = rawUrl.trim();
+    if (clean.isEmpty) return null;
+    final provider = detectProvider(clean);
+    if (provider == ApkStorageProvider.firebaseStorage) {
+      if (clean.toLowerCase().startsWith('gs://')) {
+        return 'firebase:${clean.substring(5).toLowerCase()}';
+      }
+      final uri = Uri.tryParse(clean);
+      if (uri != null) {
+        final segments = uri.pathSegments;
+        final oIdx = segments.indexOf('o');
+        if (oIdx != -1 && oIdx + 1 < segments.length) {
+          final encoded = segments.sublist(oIdx + 1).join('/');
+          final decoded = Uri.decodeComponent(encoded).trim().toLowerCase();
+          if (decoded.isNotEmpty) return 'firebase:$decoded';
+        }
+      }
+    } else if (provider == ApkStorageProvider.supabaseStorage) {
+      final uri = Uri.tryParse(clean);
+      if (uri != null) {
+        final parsed = _extractSupabaseBucketAndPath(uri);
+        if (parsed != null) {
+          return 'supabase:${parsed.bucket.toLowerCase()}/${parsed.objectPath.toLowerCase()}';
+        }
+      }
+    }
+    return 'url:${clean.toLowerCase()}';
+  }
+
+  static bool isSameStorageObject(String urlA, String urlB) {
+    final a = urlA.trim();
+    final b = urlB.trim();
+    if (a.isEmpty || b.isEmpty) return false;
+    if (a == b) return true;
+    final keyA = canonicalStorageObjectKey(a);
+    final keyB = canonicalStorageObjectKey(b);
+    return keyA != null && keyB != null && keyA == keyB;
+  }
   static ApkStorageProvider detectProvider(String rawUrl) {
     final clean = rawUrl.trim();
     if (clean.isEmpty) return ApkStorageProvider.none;
@@ -510,19 +596,40 @@ class CloudStorageApkService {
         .where((e) => e.isNotEmpty)
         .toSet();
 
-    final uniqueTargets = rawUrls
-        .map((e) => e.trim())
-        .where((e) => e.isNotEmpty && !normalizedExcludes.contains(e))
-        .toSet();
+    bool isExcluded(String candidate) {
+      if (normalizedExcludes.contains(candidate)) return true;
+      for (final ex in normalizedExcludes) {
+        if (isSameStorageObject(candidate, ex)) return true;
+      }
+      return false;
+    }
+
+    final seenKeys = <String>{};
+    final uniqueTargets = <String>[];
+    for (final raw in rawUrls) {
+      final candidate = raw.trim();
+      if (candidate.isEmpty || isExcluded(candidate)) continue;
+      final key = canonicalStorageObjectKey(candidate) ?? candidate;
+      if (seenKeys.add(key)) {
+        uniqueTargets.add(candidate);
+      }
+    }
 
     int deletedCount = 0;
     int attemptedCount = 0;
+    final deletedUrls = <String>[];
+    final failedUrls = <String>[];
     final warnings = <String>[];
 
     for (final url in uniqueTargets) {
       final res = await deleteApkByUrl(url);
       if (res.attempted) attemptedCount++;
-      if (res.deleted) deletedCount++;
+      if (res.deleted) {
+        deletedCount++;
+        deletedUrls.add(url);
+      } else if (res.attempted) {
+        failedUrls.add(url);
+      }
       if (res.warning != null && res.warning!.isNotEmpty) {
         warnings.add(res.warning!);
       }
@@ -531,8 +638,133 @@ class CloudStorageApkService {
     return CloudApkBatchDeleteSummary(
       deletedCount: deletedCount,
       attemptedCount: attemptedCount,
+      deletedUrls: deletedUrls,
+      failedUrls: failedUrls,
       warnings: warnings,
     );
+  }
+
+  /// Lists APK files stored in Firebase (`app_releases/`) and Supabase storage
+  /// buckets so admins can inspect or manually clean up orphaned APK files.
+  static Future<({List<StoredApkArtifact> items, List<String> warnings})>
+      listStoredApkArtifacts() async {
+    final items = <StoredApkArtifact>[];
+    final warnings = <String>[];
+
+    if (Firebase.apps.isNotEmpty) {
+      try {
+        final listResult =
+            await FirebaseStorage.instance.ref('app_releases').listAll();
+        for (final ref in listResult.items) {
+          if (!ref.name.toLowerCase().endsWith('.apk')) continue;
+          try {
+            final url = await ref.getDownloadURL();
+            int sizeBytes = 0;
+            String updatedIso = '';
+            try {
+              final meta = await ref.getMetadata();
+              sizeBytes = meta.size ?? 0;
+              updatedIso =
+                  (meta.updated ?? meta.timeCreated)?.toIso8601String() ?? '';
+            } catch (_) {}
+            items.add(
+              StoredApkArtifact(
+                provider: ApkStorageProvider.firebaseStorage,
+                name: ref.name,
+                storageLocation: ref.fullPath,
+                downloadUrl: url,
+                sizeBytes: sizeBytes,
+                formattedSize: formatByteSize(sizeBytes),
+                updatedAtIso: updatedIso,
+              ),
+            );
+          } catch (_) {}
+        }
+      } on FirebaseException catch (e) {
+        if (e.code != 'object-not-found') {
+          warnings.add('Firebase Storage APK ലിസ്റ്റ് ചെയ്യുന്നതിൽ പരിമിതി: ${e.code}');
+        }
+      } catch (e) {
+        warnings.add('Firebase Storage ലിസ്റ്റ് പിശക്: $e');
+      }
+    }
+
+    final sbItems = await _listSupabaseApkArtifacts();
+    items.addAll(sbItems);
+
+    items.sort((a, b) => b.updatedAtIso.compareTo(a.updatedAtIso));
+    return (items: items, warnings: warnings);
+  }
+
+  static Future<List<StoredApkArtifact>> _listSupabaseApkArtifacts() async {
+    final origin = _resolveSupabaseUrl();
+    if (origin == null) return const [];
+    final token = await _resolveSupabaseUploadToken(origin);
+    if (token == null) return const [];
+    final anonKey =
+        (dotenv.isInitialized ? dotenv.env['SUPABASE_ANON_KEY'] : null)
+                ?.trim() ??
+            '';
+    final apikeyHeader = anonKey.isNotEmpty ? anonKey : token;
+
+    final results = <StoredApkArtifact>[];
+    for (final bucket in _apkBuckets) {
+      try {
+        final uri = Uri.parse(
+          '$origin/storage/v1/object/list/${Uri.encodeComponent(bucket)}',
+        );
+        final resp = await http
+            .post(
+              uri,
+              headers: {
+                'apikey': apikeyHeader,
+                'Authorization': 'Bearer $token',
+                'Content-Type': 'application/json',
+              },
+              body: jsonEncode({
+                'prefix': '',
+                'limit': 100,
+                'offset': 0,
+                'sortBy': {'column': 'created_at', 'order': 'desc'},
+              }),
+            )
+            .timeout(const Duration(seconds: 6));
+        if (resp.statusCode < 200 || resp.statusCode >= 300) continue;
+        final decoded = jsonDecode(resp.body);
+        if (decoded is! List) continue;
+        for (final raw in decoded) {
+          if (raw is! Map) continue;
+          final name = (raw['name'] ?? '').toString().trim();
+          if (!name.toLowerCase().endsWith('.apk')) continue;
+          final meta = raw['metadata'];
+          int sizeBytes = 0;
+          if (meta is Map && meta['size'] is num) {
+            sizeBytes = (meta['size'] as num).toInt();
+          }
+          final updatedAt =
+              (raw['updated_at'] ?? raw['created_at'] ?? '').toString().trim();
+          final encodedName = name
+              .split('/')
+              .where((s) => s.isNotEmpty)
+              .map(Uri.encodeComponent)
+              .join('/');
+          final publicUrl =
+              '$origin/storage/v1/object/public/${Uri.encodeComponent(bucket)}/$encodedName';
+          results.add(
+            StoredApkArtifact(
+              provider: ApkStorageProvider.supabaseStorage,
+              name: name,
+              storageLocation: '$bucket/$name',
+              downloadUrl: publicUrl,
+              sizeBytes: sizeBytes,
+              formattedSize: formatByteSize(sizeBytes),
+              updatedAtIso: updatedAt,
+            ),
+          );
+        }
+      } catch (_) {}
+    }
+    return results;
   }
 
   static Future<CloudApkDeleteResult> deleteApkByUrl(String rawUrl) async {

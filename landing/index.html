@@ -8,7 +8,7 @@
   <meta name="keywords" content="Kurichiyar Matrimony, കുറിച്ച്യർ മാട്രിമോണി, PCM WAYANAD, Premium Ceiling Masters, ബന്ധു പന്തി, Wayanad Matrimony, Tharavadu">
   <meta name="robots" content="index, follow">
   <meta name="theme-color" content="#0a1128">
-  <link id="canonicalUrl" rel="canonical" href="https://kurichiyamatrimony.app/">
+  <link id="canonicalUrl" rel="canonical" href="https://kurichiyarmatrimony.app/">
 
   <!-- Icons -->
   <link rel="icon" type="image/png" href="/favicon.png">
@@ -18,14 +18,14 @@
   <meta property="og:title" content="Kurichiyar Matrimony — കുറിച്ച്യർ മാട്രിമോണി | PCM WAYANAD">
   <meta property="og:description" content="കുറിച്ച്യർ സമൂഹത്തിനായുള്ള വിശ്വസ്ത മാട്രിമോണി പ്ലാറ്റ്‌ഫോം. PCM WAYANAD (Premium Ceiling Masters) — റിനീഷും ടീമും നയിക്കുന്ന രണ്ട് സേവന വിഭാഗങ്ങൾ.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://kurichiyamatrimony.app/">
-  <meta property="og:image" content="https://kurichiyamatrimony.app/assets/kurichiyar_logo.png">
+  <meta property="og:url" content="https://kurichiyarmatrimony.app/">
+  <meta property="og:image" content="https://kurichiyarmatrimony.app/assets/kurichiyar_logo.png">
 
   <!-- Twitter -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Kurichiyar Matrimony — Official Website &amp; App">
   <meta name="twitter:description" content="Trusted Kurichiyar community matrimony portal with ബന്ധു – പന്തി rules, Android APK downloads &amp; web registration.">
-  <meta name="twitter:image" content="https://kurichiyamatrimony.app/assets/kurichiyar_logo.png">
+  <meta name="twitter:image" content="https://kurichiyarmatrimony.app/assets/kurichiyar_logo.png">
 
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -952,6 +952,11 @@
               </p>
             </article>
           </div>
+          <p class="section-sub" id="aboutSupportContactLine" style="margin-top:14px;overflow-wrap:anywhere;">
+            ബന്ധപ്പെടുക: <a id="aboutSupportPhone" href="tel:+918129057934" style="color:var(--gold-soft);">+91 81290 57934</a> &bull;
+            <a id="aboutSupportEmail" href="mailto:Kurichar8@gmail.com" style="color:var(--gold-soft);">Kurichar8@gmail.com</a> &bull;
+            <a id="aboutSupportWebsite" href="https://kurichiyarmatrimony.app" target="_blank" rel="noopener" style="color:var(--gold-soft);">kurichiyarmatrimony.app</a>
+          </p>
         </div>
       </section>
 
@@ -987,7 +992,7 @@
     <div class="footer-inner">
       <div>
         <div>&copy; 2026 Kurichiyar Matrimony &amp; PCM WAYANAD — റിനീഷും ടീമും</div>
-        <div id="supportContactLine" style="margin-top:4px;">Support: <a href="tel:+918589892221">+91 8589 89 2221</a> &bull; <a href="mailto:support@kurichiyarmatrimony.com">support@kurichiyarmatrimony.com</a></div>
+        <div id="supportContactLine" style="margin-top:4px;">Support: <a href="tel:+918129057934">+91 81290 57934</a> &bull; <a href="mailto:Kurichar8@gmail.com">Kurichar8@gmail.com</a> &bull; <a href="https://kurichiyarmatrimony.app">kurichiyarmatrimony.app</a></div>
       </div>
       <div class="footer-links">
         <a href="/app/#/registration_type_selection">Register</a>
@@ -1297,22 +1302,101 @@
       adsSection.classList.add('visible');
     }
 
+    function cleanSupportValue(value, legacySet) {
+      const text = value ? String(value).trim() : '';
+      if (!text) return '';
+      if (legacySet && legacySet.has(text.toLowerCase())) return '';
+      return text;
+    }
+
     async function fetchSupportContactInfo() {
-      const info = await fetchFirestoreDoc('app_config', 'support_info');
-      const phone = (info && info.phone && String(info.phone).trim()) || '+91 8589 89 2221';
-      const email = (info && info.email && String(info.email).trim()) || 'support@kurichiyarmatrimony.com';
-      const el = document.getElementById('supportContactLine');
-      if (!el) return;
-      el.textContent = 'Support: ';
-      const telA = document.createElement('a');
-      telA.href = `tel:${phone.replace(/[^+\d]/g, '')}`;
-      telA.textContent = phone;
-      const mailA = document.createElement('a');
-      mailA.href = `mailto:${email}`;
-      mailA.textContent = email;
-      el.appendChild(telA);
-      el.appendChild(document.createTextNode(' • '));
-      el.appendChild(mailA);
+      const legacyPhones = new Set(['+91 8589 89 2221', '+918589892221', '8589892221']);
+      const legacyEmails = new Set([
+        'support@kurichiyarmatrimony.com',
+        'admin@kurichiyarmatrimony.in',
+        'guest@kurichiyarmatrimony.com'
+      ]);
+      const legacySites = new Set([
+        'kurichiyamatrimony.app',
+        'pcmwayanad.com',
+        'pcm-wayanad-portal.surge.sh',
+        'kurichiyarmatrimony.web.app'
+      ]);
+
+      const [supportInfo, footerConfig, globalConfig] = await Promise.all([
+        fetchFirestoreDoc('app_config', 'support_info'),
+        fetchFirestoreDoc('app_settings', 'footer_config'),
+        fetchFirestoreDoc('app_configs', 'global'),
+      ]);
+      const globalContact = (globalConfig && globalConfig.contact_info) || globalConfig;
+
+      const phone =
+        cleanSupportValue(supportInfo && supportInfo.phone, legacyPhones) ||
+        cleanSupportValue(footerConfig && (footerConfig.phone || footerConfig.support_phone), legacyPhones) ||
+        cleanSupportValue(globalContact && (globalContact.support_phone || globalContact.support_whatsapp || globalContact.phone), legacyPhones) ||
+        '+91 81290 57934';
+
+      const email =
+        cleanSupportValue(supportInfo && supportInfo.email, legacyEmails) ||
+        cleanSupportValue(footerConfig && (footerConfig.email || footerConfig.support_email), legacyEmails) ||
+        cleanSupportValue(globalContact && (globalContact.help_email || globalContact.support_email || globalContact.email), legacyEmails) ||
+        'Kurichar8@gmail.com';
+
+      const rawSite =
+        (supportInfo && supportInfo.website) ||
+        (footerConfig && (footerConfig.website || footerConfig.website_url)) ||
+        (globalContact && (globalContact.website_url || globalContact.website)) ||
+        '';
+      const normalizedSite = rawSite ? String(rawSite).trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '') : '';
+      const websiteDisplay =
+        (normalizedSite && !legacySites.has(normalizedSite.toLowerCase()))
+          ? normalizedSite
+          : 'kurichiyarmatrimony.app';
+      const websiteHref = /^https?:\/\//i.test(String(rawSite || '').trim()) && !legacySites.has(normalizedSite.toLowerCase())
+        ? String(rawSite).trim().replace(/\/+$/, '')
+        : `https://${websiteDisplay}`;
+
+      const dialHref = `tel:${phone.replace(/[^+\d]/g, '') || '+918129057934'}`;
+      const mailHref = `mailto:${email}`;
+
+      // Update footer contact line
+      const footerEl = document.getElementById('supportContactLine');
+      if (footerEl) {
+        footerEl.textContent = 'Support: ';
+        const telA = document.createElement('a');
+        telA.href = dialHref;
+        telA.textContent = phone;
+        const mailA = document.createElement('a');
+        mailA.href = mailHref;
+        mailA.textContent = email;
+        const webA = document.createElement('a');
+        webA.href = websiteHref;
+        webA.target = '_blank';
+        webA.rel = 'noopener';
+        webA.textContent = websiteDisplay;
+        footerEl.appendChild(telA);
+        footerEl.appendChild(document.createTextNode(' • '));
+        footerEl.appendChild(mailA);
+        footerEl.appendChild(document.createTextNode(' • '));
+        footerEl.appendChild(webA);
+      }
+
+      // Update About PCM section contact line
+      const aboutPhone = document.getElementById('aboutSupportPhone');
+      if (aboutPhone) {
+        aboutPhone.href = dialHref;
+        aboutPhone.textContent = phone;
+      }
+      const aboutEmail = document.getElementById('aboutSupportEmail');
+      if (aboutEmail) {
+        aboutEmail.href = mailHref;
+        aboutEmail.textContent = email;
+      }
+      const aboutWebsite = document.getElementById('aboutSupportWebsite');
+      if (aboutWebsite) {
+        aboutWebsite.href = websiteHref;
+        aboutWebsite.textContent = websiteDisplay;
+      }
     }
 
     function getProfileIdFromUrl() {

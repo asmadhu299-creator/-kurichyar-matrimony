@@ -119,6 +119,9 @@ void main() {
 
       expect(find.text('ഫോൺ സഹായം'), findsOneWidget);
       expect(find.text('ഇമെയിൽ സഹായം'), findsOneWidget);
+      expect(find.text('+91 81290 57934'), findsOneWidget);
+      expect(find.text('Kurichar8@gmail.com'), findsOneWidget);
+      expect(find.text('kurichiyarmatrimony.app'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

@@ -23,6 +23,7 @@ import '../widgets/kurichiyar_matrimony_app.dart';
 import '../bootstrap/app_notifications_setup.dart';
 import '../bootstrap/notification_channels_data.dart';
 import 'call_privacy_patterns.dart';
+import 'support_contact_service.dart';
 import 'call_service.dart';
 import 'call_signal_guard.dart';
 import 'fcm_call_guard_helper.dart';
@@ -1329,7 +1330,8 @@ class NotificationManager {
       title: title,
       body: body,
       type: 'app_update',
-      payload: apkUrl ?? 'https://play.google.com/store/apps/details?id=com.example.kurichiyar_matrimony',
+      payload: apkUrl ??
+          SupportContactService.instance.current.buildUrl('/download/app.apk'),
     );
   }
 }

@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_cashfree_pg_sdk/api/cfsession/cfsession.dart';
 import 'package:flutter_cashfree_pg_sdk/api/cftheme/cftheme.dart';
 import 'package:flutter_cashfree_pg_sdk/api/cfpaymentgateway/cfpaymentgatewayservice.dart';
@@ -20,6 +19,8 @@ import 'package:provider/provider.dart';
 import '../providers/unlocked_contacts_provider.dart';
 import '../../features/premium_packages/payment_celebration_dialog.dart';
 import '../utils/mock_data.dart';
+import 'cashfree_payment_helper.dart';
+import 'support_contact_service.dart';
 
 /// Result object returned by [PaymentService] containing transaction status & metadata.
 class PaymentResult {
@@ -203,15 +204,19 @@ class PaymentService {
   /// Stores the most recent error message for troubleshooting.
   String? lastError;
 
-  /// Safely retrieves an environment variable without throwing if dotenv is uninitialized.
-  String? _getEnv(String key) {
-    try {
-      if (dotenv.isInitialized) {
-        return dotenv.env[key];
-      }
-    } catch (_) {}
-    return null;
+  /// Secret-free diagnostic detail (stage, HTTP status, error code/type/message).
+  String? lastDebugDetail;
+
+  final List<String> _debugTraces = <String>[];
+
+  void _recordDebugDiagnostic(String trace) {
+    _debugTraces.add(trace);
+    lastDebugDetail = _debugTraces.join(' ; ');
+    debugPrint('[PaymentService] $trace');
   }
+
+  /// Safely retrieves an environment variable without throwing if dotenv is uninitialized.
+  String? _getEnv(String key) => CashfreePaymentHelper.safeGetEnv(key);
 
   // Active transaction state
   Completer<PaymentResult>? _activePaymentCompleter;
@@ -338,9 +343,8 @@ class PaymentService {
         );
       }
 
-      // 4. Launch Gateway Checkout
-      final envSetting = (_getEnv('CASHFREE_ENVIRONMENT') ?? 'SANDBOX').trim().toUpperCase();
-      final bool isProd = (envSetting == 'PROD' || envSetting == 'PRODUCTION');
+      // 4. Launch Gateway Checkout (honor backend order environment first)
+      final bool isProd = CashfreePaymentHelper.resolveOrderIsProduction(orderData);
       final cfEnv = isProd ? CFEnvironment.PRODUCTION : CFEnvironment.SANDBOX;
 
       final dynamicLink = (orderData['payment_link'] ?? orderData['payments']?['url'])?.toString();
@@ -616,16 +620,30 @@ class PaymentService {
     bool? isProduction,
   }) async {
     lastError = null;
+    lastDebugDetail = null;
+    _debugTraces.clear();
+    await CashfreePaymentHelper.ensureEnvLoaded();
     final client = httpClient ?? http.Client();
 
     final envSetting = (_getEnv('CASHFREE_ENVIRONMENT') ?? 'SANDBOX').trim();
-    final bool isProd = isProduction ??
-        (envSetting.toLowerCase() == 'prod' || envSetting.toLowerCase() == 'production');
+    final appId = (_getEnv('CASHFREE_APP_ID') ?? '').trim();
+    final secretKey = (_getEnv('CASHFREE_SECRET_KEY') ?? '').trim();
+    final bool isProd = CashfreePaymentHelper.resolveIsProduction(
+      explicitIsProduction: isProduction,
+      envSetting: envSetting,
+      appId: appId,
+      secretKey: secretKey,
+    );
+    debugPrint(
+      '[PaymentService] Config: ${CashfreePaymentHelper.redactConfigDiagnostic(envSetting: envSetting, appId: appId, secretKey: secretKey, isProd: isProd)}',
+    );
 
-    final cleanId = customerId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
-    final shortId = cleanId.length > 14 ? cleanId.substring(0, 14) : (cleanId.isNotEmpty ? cleanId : 'cust');
-    final generatedOrderId = (orderId ?? 'ORD_${shortId}_${DateTime.now().millisecondsSinceEpoch}')
-        .replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final cleanId = CashfreePaymentHelper.sanitizeOrderId(customerId, 'cust');
+    final shortId = cleanId.length > 14 ? cleanId.substring(0, 14) : cleanId;
+    final generatedOrderId = CashfreePaymentHelper.sanitizeOrderId(
+      orderId,
+      'ORD_${shortId}_${DateTime.now().millisecondsSinceEpoch}',
+    );
 
     String cleanPhone = customerPhone.replaceAll(RegExp(r'\D'), '');
     if (cleanPhone.length > 10) cleanPhone = cleanPhone.substring(cleanPhone.length - 10);
@@ -633,21 +651,43 @@ class PaymentService {
 
     final validAmount = double.parse((orderAmount <= 0 ? 1.0 : orderAmount).toStringAsFixed(2));
     final resolvedCustomerName = (customerName != null && customerName.trim().isNotEmpty) ? customerName.trim() : 'Customer';
-    final resolvedCustomerEmail = (customerEmail != null && customerEmail.trim().isNotEmpty)
-        ? customerEmail.trim()
-        : '$cleanId@kurichiyarmatrimony.in';
+    final resolvedCustomerEmail = CashfreePaymentHelper.sanitizeCustomerEmail(
+      customerEmail,
+      cleanId,
+    );
     final resolvedPlanName = (planName != null && planName.trim().isNotEmpty) ? planName.trim() : 'Payment Order';
 
     final supabaseUrl = (_getEnv('SUPABASE_URL') ?? 'https://noidreeslytswkmsnmcn.supabase.co').trim();
     final supabaseAnonKey = (_getEnv('SUPABASE_ANON_KEY') ?? '').trim();
-    final appId = (_getEnv('CASHFREE_APP_ID') ?? '').trim();
-    final secretKey = (_getEnv('CASHFREE_SECRET_KEY') ?? '').trim();
 
-    // Strategy 1: Supabase Backend Proxy Function (Primary for Web, CORS-safe)
+    // Strategy 1: Supabase Backend Proxy Function (Primary for Web, keeps secrets server-side)
     if (supabaseUrl.isNotEmpty) {
       try {
         final proxyUrl = '${supabaseUrl.replaceAll(RegExp(r'/+$'), '')}/functions/v1/create-cashfree-order';
-        debugPrint('[PaymentService] Calling Supabase Proxy: $proxyUrl (Prod: $isProd)');
+        debugPrint('[PaymentService] Calling Supabase Proxy: $proxyUrl');
+
+        final proxyPayload = <String, dynamic>{
+          'amount': validAmount,
+          'orderAmount': validAmount,
+          'order_amount': validAmount,
+          'userId': cleanId,
+          'customerId': cleanId,
+          'customer_id': cleanId,
+          'userName': resolvedCustomerName,
+          'customerName': resolvedCustomerName,
+          'userEmail': resolvedCustomerEmail,
+          'customerEmail': resolvedCustomerEmail,
+          'userPhone': cleanPhone,
+          'customerPhone': cleanPhone,
+          'orderId': generatedOrderId,
+          'order_id': generatedOrderId,
+          'planName': resolvedPlanName,
+          'tierName': tierName,
+          'durationMonths': durationMonths,
+          if (returnUrl != null && returnUrl.trim().isNotEmpty) 'returnUrl': returnUrl.trim(),
+          if (isProduction != null) 'isProduction': isProduction,
+          if (isProduction != null) 'environment': isProduction ? 'PRODUCTION' : 'SANDBOX',
+        };
 
         final response = await client.post(
           Uri.parse(proxyUrl),
@@ -656,75 +696,75 @@ class PaymentService {
             if (supabaseAnonKey.isNotEmpty) 'apikey': supabaseAnonKey,
             if (supabaseAnonKey.isNotEmpty) 'Authorization': 'Bearer $supabaseAnonKey',
           },
-          body: jsonEncode({
-            'amount': validAmount,
-            'orderAmount': validAmount,
-            'order_amount': validAmount,
-            'userId': cleanId,
-            'customerId': cleanId,
-            'customer_id': cleanId,
-            'userName': resolvedCustomerName,
-            'customerName': resolvedCustomerName,
-            'userEmail': resolvedCustomerEmail,
-            'customerEmail': resolvedCustomerEmail,
-            'userPhone': cleanPhone,
-            'customerPhone': cleanPhone,
-            'orderId': generatedOrderId,
-            'order_id': generatedOrderId,
-            'planName': resolvedPlanName,
-            'tierName': tierName,
-            'durationMonths': durationMonths,
-            'isProduction': isProd,
-            'appId': appId,
-            'secretKey': secretKey,
-            'environment': isProd ? 'PRODUCTION' : 'SANDBOX',
-          }),
+          body: jsonEncode(proxyPayload),
         ).timeout(const Duration(seconds: 15));
 
-        debugPrint('[PaymentService] Supabase Proxy HTTP ${response.statusCode}: ${response.body}');
+        dynamic resData;
+        try {
+          resData = jsonDecode(response.body);
+        } catch (_) {
+          resData = null;
+        }
 
-        if (response.statusCode == 200 || response.statusCode == 201) {
-          final resData = jsonDecode(response.body);
-          if (resData is Map) {
-            final map = Map<String, dynamic>.from(resData);
-            final sessionId = (map['payment_session_id'] ?? map['paymentSessionId'] ?? map['data']?['payment_session_id'])?.toString();
-            if (sessionId != null && sessionId.trim().isNotEmpty && sessionId != 'null') {
-              map['payment_session_id'] = sessionId.trim();
-              map['order_id'] = map['order_id'] ?? generatedOrderId;
-              map['environment'] = isProd ? 'PRODUCTION' : 'SANDBOX';
-              final dynamicLink = (map['payment_link'] ?? map['payments']?['url'])?.toString();
-              map['payment_link'] = (dynamicLink != null && !dynamicLink.contains('/pg/view/sessions/')) ? dynamicLink : null;
-              map['checkout_url'] = (dynamicLink != null && dynamicLink.isNotEmpty && !dynamicLink.contains('/pg/view/sessions/'))
-                  ? dynamicLink
-                  : (isProd
-                      ? 'https://payments.cashfree.com/order/#/payment-session?payment_session_id=$sessionId'
-                      : 'https://payments-test.cashfree.com/order/#/payment-session?payment_session_id=$sessionId');
-              return map;
-            }
+        if ((response.statusCode == 200 || response.statusCode == 201) && resData is Map) {
+          final map = Map<String, dynamic>.from(resData);
+          final sessionId = (map['payment_session_id'] ?? map['paymentSessionId'] ?? map['data']?['payment_session_id'])?.toString();
+          if (sessionId != null && sessionId.trim().isNotEmpty && sessionId != 'null') {
+            final resolvedProd = CashfreePaymentHelper.resolveOrderIsProduction(
+              map,
+              fallbackIsProduction: isProd,
+            );
+            map['payment_session_id'] = sessionId.trim();
+            map['order_id'] = map['order_id'] ?? generatedOrderId;
+            map['environment'] = resolvedProd ? 'PRODUCTION' : 'SANDBOX';
+            final dynamicLink = (map['payment_link'] ?? map['payments']?['url'])?.toString();
+            map['payment_link'] = (dynamicLink != null && !dynamicLink.contains('/pg/view/sessions/')) ? dynamicLink : null;
+            map['checkout_url'] = (dynamicLink != null && dynamicLink.isNotEmpty && !dynamicLink.contains('/pg/view/sessions/'))
+                ? dynamicLink
+                : (resolvedProd
+                    ? 'https://payments.cashfree.com/order/#/payment-session?payment_session_id=$sessionId'
+                    : 'https://payments-test.cashfree.com/order/#/payment-session?payment_session_id=$sessionId');
+            return map;
           }
+          lastError = CashfreePaymentHelper.extractErrorFromBody(resData) ??
+              lastError ??
+              'Payment proxy did not return a payment session.';
+          _recordDebugDiagnostic(
+            CashfreePaymentHelper.buildDebugDiagnostic(
+              stage: 'Proxy',
+              statusCode: response.statusCode,
+              decoded: resData,
+              fallbackMessage: lastError,
+            ),
+          );
         } else {
-          try {
-            final errorBody = jsonDecode(response.body);
-            lastError = errorBody['error'] ?? errorBody['message'] ?? 'Payment proxy rejected request (${response.statusCode})';
-          } catch (_) {
-            lastError = 'Payment proxy returned HTTP ${response.statusCode}';
-          }
+          lastError = CashfreePaymentHelper.extractErrorFromBody(resData) ??
+              'Payment proxy returned HTTP ${response.statusCode}';
+          _recordDebugDiagnostic(
+            CashfreePaymentHelper.buildDebugDiagnostic(
+              stage: 'Proxy',
+              statusCode: response.statusCode,
+              decoded: resData,
+              fallbackMessage: lastError,
+            ),
+          );
         }
       } on http.ClientException catch (ce) {
-        debugPrint('[PaymentService] Proxy ClientException: $ce');
         lastError = 'Network error communicating with payment server: ${ce.message}';
+        _recordDebugDiagnostic('Proxy | ClientException | ${ce.message}');
       } on TimeoutException {
-        debugPrint('[PaymentService] Proxy TimeoutException');
         lastError = 'Payment server request timed out. Please try again.';
+        _recordDebugDiagnostic('Proxy | TimeoutException');
       } catch (e) {
-        debugPrint('[PaymentService] Proxy Exception: $e');
         lastError = e.toString();
+        _recordDebugDiagnostic('Proxy | Exception | $e');
       }
     }
 
-    // Strategy 2: Direct Cashfree API (Mobile only, !kIsWeb)
-    if (!kIsWeb) {
+    // Strategy 2: Direct Cashfree API (Mobile only, !kIsWeb) when local keys are present
+    if (!kIsWeb && appId.isNotEmpty && secretKey.isNotEmpty) {
       try {
+        final envLabel = isProd ? 'PRODUCTION' : 'SANDBOX';
         final baseUrl = isProd
             ? 'https://api.cashfree.com/pg/orders'
             : 'https://sandbox.cashfree.com/pg/orders';
@@ -733,6 +773,7 @@ class PaymentService {
           Uri.parse(baseUrl),
           headers: {
             'Content-Type': 'application/json',
+            'Accept': 'application/json',
             'x-client-id': appId,
             'x-client-secret': secretKey,
             'x-api-version': '2023-08-01',
@@ -749,32 +790,68 @@ class PaymentService {
               'customer_name': resolvedCustomerName,
             },
             'order_meta': {
-              'return_url': returnUrl ?? 'https://kurichiyamatrimony.app/#/payment-status?order_id={order_id}',
+              'return_url': returnUrl ??
+                  SupportContactService.instance.current.buildUrl(
+                    '/#/payment-status?order_id={order_id}',
+                  ),
             },
           }),
         ).timeout(const Duration(seconds: 15));
 
-        final responseBody = jsonDecode(response.body);
+        dynamic responseBody;
+        try {
+          responseBody = jsonDecode(response.body);
+        } catch (_) {
+          responseBody = null;
+        }
         if ((response.statusCode == 200 || response.statusCode == 201) && responseBody is Map) {
           final map = Map<String, dynamic>.from(responseBody);
-          final dynamicLink = (map['payment_link'] ?? map['payments']?['url'])?.toString();
-          map['payment_link'] = dynamicLink;
-          map['order_id'] = generatedOrderId;
-          map['checkout_url'] = (dynamicLink != null && dynamicLink.isNotEmpty)
-              ? dynamicLink
-              : (isProd
-                  ? 'https://payments.cashfree.com/order/#/payment-session?payment_session_id=${map['payment_session_id']}'
-                  : 'https://payments-test.cashfree.com/order/#/payment-session?payment_session_id=${map['payment_session_id']}');
-          return map;
+          final sessionId = map['payment_session_id']?.toString().trim();
+          if (sessionId != null && sessionId.isNotEmpty && sessionId != 'null') {
+            final dynamicLink = (map['payment_link'] ?? map['payments']?['url'])?.toString();
+            map['payment_link'] = dynamicLink;
+            map['order_id'] = generatedOrderId;
+            map['environment'] = envLabel;
+            map['checkout_url'] = (dynamicLink != null && dynamicLink.isNotEmpty)
+                ? dynamicLink
+                : (isProd
+                    ? 'https://payments.cashfree.com/order/#/payment-session?payment_session_id=$sessionId'
+                    : 'https://payments-test.cashfree.com/order/#/payment-session?payment_session_id=$sessionId');
+            lastError = null;
+            lastDebugDetail = null;
+            _debugTraces.clear();
+            return map;
+          }
+          lastError = CashfreePaymentHelper.extractErrorFromBody(responseBody) ?? lastError;
+          _recordDebugDiagnostic(
+            CashfreePaymentHelper.buildDebugDiagnostic(
+              stage: 'Direct $envLabel',
+              statusCode: response.statusCode,
+              decoded: responseBody,
+              fallbackMessage: lastError,
+            ),
+          );
         } else {
-          lastError = responseBody['message'] ?? responseBody['error'] ?? 'Cashfree API rejected request';
+          lastError = CashfreePaymentHelper.extractErrorFromBody(responseBody) ??
+              'Cashfree API rejected request (${response.statusCode})';
+          _recordDebugDiagnostic(
+            CashfreePaymentHelper.buildDebugDiagnostic(
+              stage: 'Direct $envLabel',
+              statusCode: response.statusCode,
+              decoded: responseBody,
+              fallbackMessage: lastError,
+            ),
+          );
         }
       } catch (e) {
-        debugPrint('[PaymentService] Direct API Exception: $e');
-        lastError = e.toString();
+        lastError ??= e.toString();
+        _recordDebugDiagnostic('Direct API | Exception | $e');
       }
     } else {
-      lastError ??= 'Unable to reach payment gateway. Please check network connection.';
+      if (!kIsWeb && (appId.isEmpty || secretKey.isEmpty)) {
+        _recordDebugDiagnostic('Direct API skipped | missing CASHFREE_APP_ID or CASHFREE_SECRET_KEY in .env');
+      }
+      lastError ??= 'Unable to reach payment gateway. Please check payment configuration.';
     }
 
     return null;
@@ -787,14 +864,18 @@ class PaymentService {
 
     final client = httpClient ?? http.Client();
     final envSetting = (_getEnv('CASHFREE_ENVIRONMENT') ?? 'SANDBOX').trim();
-    final bool isProd = (envSetting.toLowerCase() == 'prod' || envSetting.toLowerCase() == 'production');
     final appId = (_getEnv('CASHFREE_APP_ID') ?? '').trim();
     final secretKey = (_getEnv('CASHFREE_SECRET_KEY') ?? '').trim();
+    final bool isProd = CashfreePaymentHelper.resolveIsProduction(
+      envSetting: envSetting,
+      appId: appId,
+      secretKey: secretKey,
+    );
 
     final supabaseUrl = (_getEnv('SUPABASE_URL') ?? 'https://noidreeslytswkmsnmcn.supabase.co').trim();
     final supabaseAnonKey = (_getEnv('SUPABASE_ANON_KEY') ?? '').trim();
 
-    // 1. Backend Proxy Verification
+    // 1. Backend Proxy Verification (keeps Cashfree secrets server-side)
     if (supabaseUrl.isNotEmpty) {
       try {
         final verifyEndpoint = '${supabaseUrl.replaceAll(RegExp(r'/+$'), '')}/functions/v1/verify-cashfree-order';
@@ -809,10 +890,6 @@ class PaymentService {
             'orderId': cleanOrderId,
             'userId': userId ?? '',
             'planType': planType ?? 'Payment Order',
-            'isProduction': isProd,
-            'environment': isProd ? 'PRODUCTION' : 'SANDBOX',
-            'appId': appId,
-            'secretKey': secretKey,
           }),
         ).timeout(const Duration(seconds: 12));
 
@@ -828,7 +905,7 @@ class PaymentService {
     }
 
     // 2. Direct PG API Verification (Mobile only)
-    if (!kIsWeb) {
+    if (!kIsWeb && appId.isNotEmpty && secretKey.isNotEmpty) {
       try {
         final baseUrl = isProd
             ? 'https://api.cashfree.com/pg/orders/$cleanOrderId'
@@ -1122,9 +1199,10 @@ class PaymentService {
     }
   }
 
-  /// Standardized branded error feedback snackbar.
+  /// Standardized branded error feedback snackbar in clear Malayalam.
   void _showErrorFeedback(BuildContext context, String message) {
     if (!context.mounted) return;
+    final displayMsg = CashfreePaymentHelper.toMalayalamErrorMessage(message);
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -1134,7 +1212,7 @@ class PaymentService {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                message,
+                displayMsg,
                 style: const TextStyle(fontWeight: FontWeight.w500),
               ),
             ),
@@ -1143,7 +1221,7 @@ class PaymentService {
         backgroundColor: Colors.red.shade800,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        duration: const Duration(seconds: 4),
+        duration: const Duration(seconds: 5),
       ),
     );
   }
@@ -1429,6 +1507,7 @@ class PaymentService {
     required String paymentSessionId,
     required Function(String) onVerify,
     required Function(dynamic) onError,
+    bool? isProduction,
   }) {
     try {
       if (paymentSessionId.trim().isEmpty || paymentSessionId == 'null') {
@@ -1441,8 +1520,9 @@ class PaymentService {
         (errorResponse, failedOrderId) => onError(errorResponse),
       );
 
-      final envSetting = (_getEnv('CASHFREE_ENVIRONMENT') ?? 'SANDBOX').trim().toUpperCase();
-      final isProd = envSetting == 'PROD' || envSetting == 'PRODUCTION';
+      final isProd = CashfreePaymentHelper.resolveIsProduction(
+        explicitIsProduction: isProduction,
+      );
       final cfEnv = isProd ? CFEnvironment.PRODUCTION : CFEnvironment.SANDBOX;
 
       final session = CFSessionBuilder()
@@ -1465,16 +1545,21 @@ class PaymentService {
     required double refundAmount,
     String? refundNote,
   }) async {
-    final appId = _getEnv('CASHFREE_APP_ID');
-    final secretKey = _getEnv('CASHFREE_SECRET_KEY');
+    final appId = (_getEnv('CASHFREE_APP_ID') ?? '').trim();
+    final secretKey = (_getEnv('CASHFREE_SECRET_KEY') ?? '').trim();
     final environment = _getEnv('CASHFREE_ENVIRONMENT') ?? 'SANDBOX';
 
-    if (appId == null || secretKey == null) {
+    if (appId.isEmpty || secretKey.isEmpty) {
       debugPrint('[PaymentService] Cashfree credentials not found in .env for refund');
       return false;
     }
 
-    final baseUrl = (environment.toUpperCase() == 'PROD' || environment.toUpperCase() == 'PRODUCTION')
+    final isProd = CashfreePaymentHelper.resolveIsProduction(
+      envSetting: environment,
+      appId: appId,
+      secretKey: secretKey,
+    );
+    final baseUrl = isProd
         ? 'https://api.cashfree.com/pg/orders/$orderId/refunds'
         : 'https://sandbox.cashfree.com/pg/orders/$orderId/refunds';
 

@@ -3,9 +3,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../services/admin_website_ads_service.dart';
 import '../services/cloud_storage_apk_service.dart';
+import '../../../core/services/support_contact_service.dart';
 
 /// Admin panel tab to upload, manage, pause, and delete Photo & Video ads for
-/// the public website (`kurichiyamatrimony.app`) and in-app notice banners
+/// the public website (`kurichiyarmatrimony.app`) and in-app notice banners
 /// (kept completely separate from mobile AdMob ads).
 class AdminWebsiteAdsTab extends StatefulWidget {
   const AdminWebsiteAdsTab({super.key});
@@ -309,9 +310,12 @@ class _AdminWebsiteAdsTabState extends State<AdminWebsiteAdsTab>
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15.5),
               ),
               const SizedBox(height: 4),
-              Text(
-                'മൊബൈൽ AdMob-ൽ നിന്ന് വേറിട്ട് വെബ്സൈറ്റ് സന്ദർശകർക്ക് (kurichiyamatrimony.app) കാണിക്കേണ്ട സ്വന്തം ഫോട്ടോ/വീഡിയോ പരസ്യങ്ങൾ ഇവിടെ അപ്‌ലോഡ് ചെയ്യാം.',
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+              ListenableBuilder(
+                listenable: SupportContactService.instance,
+                builder: (context, _) => Text(
+                  'മൊബൈൽ AdMob-ൽ നിന്ന് വേറിട്ട് വെബ്സൈറ്റ് സന്ദർശകർക്ക് (${SupportContactService.instance.current.websiteDisplay}) കാണിക്കേണ്ട സ്വന്തം ഫോട്ടോ/വീഡിയോ പരസ്യങ്ങൾ ഇവിടെ അപ്‌ലോഡ് ചെയ്യാം.',
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+                ),
               ),
               const SizedBox(height: 12),
               Wrap(

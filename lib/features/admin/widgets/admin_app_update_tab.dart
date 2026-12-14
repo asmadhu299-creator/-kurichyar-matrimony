@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/admin_app_update_service.dart';
 import '../services/cloud_storage_apk_service.dart';
+import '../../../core/services/support_contact_service.dart';
 
 /// Admin panel tab for publishing new app updates and safely deleting
 /// old or broken update entries with confirmation dialogs.
@@ -217,7 +218,9 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
       _apkUrlController.text =
           _overview.activeLiveRelease?.apkUrl.isNotEmpty == true
               ? _overview.activeLiveRelease!.apkUrl
-              : 'https://kurichiyamatrimony.app/download/app.apk';
+              : SupportContactService.instance.current.buildUrl(
+                  '/download/app.apk',
+                );
     }
     _isRestoringDraft = false;
     _persistFormDraft();

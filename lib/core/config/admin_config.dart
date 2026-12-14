@@ -11,6 +11,9 @@ class AdminConfig {
   static const String superAdminPhoneWithCode = '+918129057934';
   static const String adminPhoneNumber = '+918129057934';
   static const String formattedAdminPhone = '+91 81290 57934';
+  static const String supportEmail = 'Kurichar8@gmail.com';
+  static const String websiteDomain = 'kurichiyarmatrimony.app';
+  static const String websiteUrl = 'https://kurichiyarmatrimony.app';
   static const String adminEmail = 'support@kurichiyar.com';
 
   static const List<String> superAdminPhones = [

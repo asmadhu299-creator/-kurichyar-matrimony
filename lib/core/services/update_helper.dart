@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../config/admin_config.dart';
 import 'update_checker.dart';
 
 class UpdateHelper {
-  /// Default play store / download URL
+  /// Default store / download URL
   static const String defaultStoreUrl =
-      'https://play.google.com/store/apps/details?id=com.example.kurichiyar_matrimony';
+      '${AdminConfig.websiteUrl}/download/app.apk';
 
   /// ആപ്പ് തുറക്കുമ്പോൾ അപ്ഡേറ്റ് ഡയലോഗ് കാണിക്കണമോ എന്ന് പരിശോധിക്കുന്ന ഫങ്ഷൻ
   /// 

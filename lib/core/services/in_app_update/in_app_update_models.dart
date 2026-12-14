@@ -94,7 +94,7 @@ class AppVersionInfo {
   final bool isActive;
 
   static const String defaultStoreUrl =
-      'https://kurichiyamatrimony.app/download/app.apk';
+      'https://kurichiyarmatrimony.app/download/app.apk';
 
   const AppVersionInfo({
     required this.versionName,

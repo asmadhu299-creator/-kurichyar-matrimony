@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/services/cashfree_payment_helper.dart';
 import '../../core/services/payment_service.dart';
 
 export '../../core/services/payment_service.dart';
@@ -97,6 +98,7 @@ class CashfreeService {
       _paymentService.openCheckout(
         orderId: orderId,
         paymentSessionId: sessionId,
+        isProduction: CashfreePaymentHelper.resolveOrderIsProduction(orderData),
         onVerify: (verifiedOrderId) async {
           final isPaid = await _paymentService.verifyOrderStatus(verifiedOrderId, customerId, tierName);
           if (isPaid) {

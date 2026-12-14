@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/data/tharavadu_data.dart';
+import '../../../core/services/support_contact_service.dart';
 
 /// 👨‍👩‍👧‍👦 കുടുംബ ലിങ്കിംഗ് അഭ്യർത്ഥന മോഡൽ (Family Link Request Model with Strict Lineage Fields)
 class FamilyLinkRequest {
@@ -1926,7 +1927,8 @@ class FamilyLinkService {
     required String receiverPhone,
     String? cachedPhone,
   }) async {
-    const appDownloadLink = 'https://kurichiyarmatrimony.web.app/download';
+    final appDownloadLink =
+        SupportContactService.instance.current.buildUrl('/download');
     final cleanPhone = _cleanPhone(receiverPhone);
 
     if (cleanPhone.length < 10 || isDummyPhone(cleanPhone)) {

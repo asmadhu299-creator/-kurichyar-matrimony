@@ -29,7 +29,12 @@ class Step8MediaSecurity extends StatelessWidget {
                 AppLocalizations.of(context)!.stepTitleMedia,
                 style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 14),
+              Step8PhotoAuthenticityNotice(
+                reviewStatus: state._photoReviewStatus,
+                hasUploadedPhoto: state.hasSelectedPhoto,
+              ),
+              const SizedBox(height: 10),
               if (state._profilePhotoError != null) ...[
                 Container(
                   margin: const EdgeInsets.only(bottom: 16),
@@ -123,12 +128,92 @@ class Step8MediaSecurity extends StatelessWidget {
               const SizedBox(height: 12),
               Center(
                 child: Text(
-                  AppLocalizations.of(context)!.tapToUploadPrimaryPhoto,
-                  style: const TextStyle(
+                  state._isUploadingProfile
+                      ? 'ക്രോപ്പ് ചെയ്ത ഫോട്ടോ പ്രോസസ്സ് & അപ്‌ലോഡ് ചെയ്യുന്നു...'
+                      : AppLocalizations.of(context)!.tapToUploadPrimaryPhoto,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+                    color: state._isUploadingProfile
+                        ? const Color(0xFF1D4ED8)
+                        : const Color(0xFF0F172A),
                   ),
+                ),
+              ),
+              if (state._profilePhotoBytes != null) ...[
+                const SizedBox(height: 8),
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0xFFA7F3D0)),
+                    ),
+                    child: Text(
+                      'പാസ്പോർട്ട് സൈസ്: ${(state._profilePhotoBytes!.length / 1024).toStringAsFixed(0)} KB (≤ 200 KB) ✓',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF065F46),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              Center(
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: state._isUploadingProfile
+                          ? null
+                          : () => state._showImageSourceActionSheet(true),
+                      icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                      label: Text(
+                        state.hasSelectedPhoto
+                            ? 'ഫോട്ടോ മാറ്റുക'
+                            : 'ഫോട്ടോ എടുക്കുക',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF0A1128),
+                        side: const BorderSide(color: Color(0xFFCBD5E1)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    ElevatedButton.icon(
+                      onPressed: state._isUploadingProfile
+                          ? null
+                          : state._openStep8Cropper,
+                      icon: const Icon(Icons.crop_rounded, size: 18),
+                      label: const Text('മുഖം ക്രോപ്പ് ചെയ്യുക (Crop)'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF0A1128),
+                        foregroundColor: const Color(0xFFFFD700),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
 
@@ -418,43 +503,58 @@ class Step8MediaSecurity extends StatelessWidget {
                       const SizedBox(height: 18),
 
                       // 6. QR Code & Website Link
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: Colors.grey.shade300),
-                            ),
-                            child: QrImageView(
-                              data: "https://kurichiyamatrimony.app",
-                              version: QrVersions.auto,
-                              size: 64,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          const Expanded(
-                            child: Text(
-                              "സ്കാൻ ചെയ്ത്\nഡൗൺലോഡ് ചെയ്യുക",
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFF37474F),
+                      ListenableBuilder(
+                        listenable: SupportContactService.instance,
+                        builder: (context, _) {
+                          final contact = SupportContactService.instance.current;
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: Colors.grey.shade300,
+                                      ),
+                                    ),
+                                    child: QrImageView(
+                                      data: contact.websiteUrl,
+                                      version: QrVersions.auto,
+                                      size: 64,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  const Expanded(
+                                    child: Text(
+                                      "സ്കാൻ ചെയ്ത്\nഡൗൺലോഡ് ചെയ്യുക",
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF37474F),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        "സന്ദർശിക്കുക: kurichiyamatrimony.app",
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFF616161),
-                          fontWeight: FontWeight.w500,
-                        ),
+                              const SizedBox(height: 8),
+                              Text(
+                                "സന്ദർശിക്കുക: ${contact.websiteDisplay}",
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF616161),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: 22),
 

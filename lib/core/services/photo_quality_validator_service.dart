@@ -77,18 +77,21 @@ class PhotoQualityValidatorService {
   static const String kPoseErrorEn =
       'Please upload a clear front-facing portrait photo.';
 
-  /// Validates a photo for multi-person, text/vehicle overlays, and face clarity/pose before upload
+  /// Validates a photo for multi-person, optional text/vehicle OCR, and face clarity/pose before upload
   Future<PhotoValidationResult> validateProfilePhoto(
     File file, {
     bool isFullLength = false,
+    bool checkTextOcr = true,
   }) async {
     try {
       final inputImage = InputImage.fromFile(file);
 
-      // 1. Text, Vehicle & Contact Details Blocker (OCR)
-      final textCheck = await _checkTextAndContacts(inputImage);
-      if (!textCheck.isValid) {
-        return textCheck;
+      // 1. Optional Text, Vehicle & Contact Details Blocker (OCR)
+      if (checkTextOcr) {
+        final textCheck = await _checkTextAndContacts(inputImage);
+        if (!textCheck.isValid) {
+          return textCheck;
+        }
       }
 
       if (isFullLength) {

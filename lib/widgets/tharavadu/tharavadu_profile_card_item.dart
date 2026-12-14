@@ -10,6 +10,7 @@ import '../../core/services/profile_email_lookup_helper.dart';
 import '../../core/utils/photo_helper.dart';
 import '../../core/widgets/kinship_compatibility_badge.dart';
 import '../../core/widgets/clan_display_widget.dart';
+import '../../core/services/support_contact_service.dart';
 
 class TharavaduProfileCardItem extends StatelessWidget {
   final Map<String, dynamic> msg;
@@ -90,9 +91,10 @@ class TharavaduProfileCardItem extends StatelessWidget {
       fallback: clan.displayName,
     );
 
+    final supportContact = SupportContactService.instance.current;
     final String deepLinkUrl = profile.id.isNotEmpty
-        ? 'https://kurichiyamatrimony.app/profile/${profile.id}'
-        : 'https://kurichiyamatrimony.app';
+        ? supportContact.buildUrl('/profile/${profile.id}')
+        : supportContact.websiteUrl;
 
     return Container(
       width: double.infinity,

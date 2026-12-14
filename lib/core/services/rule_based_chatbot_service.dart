@@ -1,5 +1,6 @@
 import '../../features/clan_feed/tharavadu_list.dart';
 import '../models/models.dart';
+import 'support_contact_service.dart';
 
 /// Local, offline rule-based Support Chatbot engine for Kurichiyar Matrimony
 /// supporting dynamic language localization (Malayalam & English).
@@ -262,13 +263,13 @@ class RuleBasedChatbotService {
             "• New profiles are reviewed and approved by the Admin within 2 to 24 hours.\n"
             "• Ensure your Government ID and both Maternal & Paternal Tharavadu are submitted.\n"
             "• Tap 'Check Status' in the Matches screen to view real-time verification.\n\n"
-            "For urgent assistance, tap 'Talk to Live Admin' or call +91 81290 57934.";
+            "For urgent assistance, tap 'Talk to Live Admin' or call ${SupportContactService.instance.phone}.";
       }
       return "📌 **പ്രൊഫൈൽ അപ്രൂവൽ വിവരങ്ങൾ**:\n\n"
           "• പുതിയ പ്രൊഫൈലുകൾ 2 മുതൽ 24 മണിക്കൂറിനുള്ളിൽ അഡ്മിൻ പരിശോധിച്ച് അപ്രൂവ് ചെയ്യുന്നതാണ്.\n"
           "• നിങ്ങളുടെ തിരിച്ചറിയൽ രേഖയും (ID) തറവാട് വിവരങ്ങളും അപ്‌ലോഡ് ചെയ്തിട്ടുണ്ടെന്ന് ഉറപ്പുവരുത്തുക.\n"
           "• ഏറ്റവും പുതിയ വിവരങ്ങൾ അറിയാൻ Matches സ്ക്രീനിലെ 'Check Status' ബട്ടൺ അമർത്തുക.\n\n"
-          "അടിയന്തര സഹായത്തിന് താഴെയുള്ള 'ലൈവ് അഡ്മിനെ വിളിക്കുക' അമർത്തുകയോ +91 81290 57934 എന്ന നമ്പറിൽ വിളിക്കുകയോ ചെയ്യുക.";
+          "അടിയന്തര സഹായത്തിന് താഴെയുള്ള 'ലൈവ് അഡ്മിനെ വിളിക്കുക' അമർത്തുകയോ ${SupportContactService.instance.phone} എന്ന നമ്പറിൽ വിളിക്കുകയോ ചെയ്യുക.";
     }
 
     // 2. Contact Unlock / Payment
@@ -294,14 +295,14 @@ class RuleBasedChatbotService {
             "• **₹25**: 1-Year Pass for Unlimited Daily Moiety Compatibility Checks (365 Days).\n"
             "• **₹99 Offer (Regular ₹349)**: 1-Year Pass for Ad-Free Guest Page + Unlimited Moiety Compatibility Checks (365 Days).\n"
             "• **How to Pay**: Securely via Cashfree Payment Gateway using GPay, PhonePe, Paytm, UPI, Cards, or Netbanking.\n\n"
-            "Need help with payment? Tap 'Talk to Live Admin' or call +91 81290 57934.";
+            "Need help with payment? Tap 'Talk to Live Admin' or call ${SupportContactService.instance.phone}.";
       }
       return "💳 **പ്ലാറ്റ്‌ഫോം പേയ്‌മെന്റ് & ഓഫർ ഫീസ് വിവരങ്ങൾ**:\n\n"
           "• **ഫോൺ നമ്പർ അൺലോക്ക് (₹49)**: ഒരു അംഗത്തിന്റെ ഫോൺ നമ്പർ കാണാൻ ₹49 ഒറ്റത്തവണ ഫീസ് നൽകേണ്ടതാണ്.\n"
           "• **പൊരുത്ത ചെക്കർ പാസ്സ് (₹25)**: ഒരു വർഷത്തേക്ക് (365 ദിവസങ്ങൾ) ദിനംപ്രതി പരിധിയില്ലാതെ പൊരുത്തം പരിശോധിക്കാൻ ₹25 പാസ്സ് സ്വീകരിക്കാം.\n"
           "• **പരസ്യരഹിത ഗെസ്റ്റ് + പൊരുത്ത പാസ്സ് (സാധാരണ ₹349 -> ഓഫർ വില ₹99)**: സാധാരണ നിരക്ക് ₹349 ആണ്. എന്നാൽ ഓഫർ പ്രകാരം ഇപ്പോൾ **₹99 മാത്രം** അടച്ച് 1 വർഷത്തേക്ക് (365 ദിവസങ്ങൾ) ഗെസ്റ്റ് പേജിൽ പരസ്യങ്ങൾ ഇല്ലാതെ കാണാനും ദിനംപ്രതി പരിധിയില്ലാതെ പൊരുത്ത പരിശോധന നടത്താനും സാധിക്കും.\n"
           "• **പേയ്‌മെന്റ് ചെയ്യുന്ന രീതി**: Cashfree സുരക്ഷിത ഗേറ്റ്‌വേ വഴി ഗൂഗിൾ പേ (GPay), ഫോൺപേ (PhonePe), പേടിഎം (Paytm), യുപിഐ (UPI) അല്ലെങ്കിൽ ബാങ്ക് കാർഡുകൾ ഉപയോഗിച്ച് പണം അടയ്ക്കാം.\n\n"
-          "സഹായത്തിനായി 'ലൈവ് അഡ്മിനെ വിളിക്കുക' അമർത്തുക അല്ലെങ്കിൽ +91 81290 57934 എന്ന നമ്പറിൽ ബന്ധപ്പെടുക.";
+          "സഹായത്തിനായി 'ലൈവ് അഡ്മിനെ വിളിക്കുക' അമർത്തുക അല്ലെങ്കിൽ ${SupportContactService.instance.phone} എന്ന നമ്പറിൽ ബന്ധപ്പെടുക.";
     }
 
     // REGISTRATION STEP EXPLANATION & GUIDANCE HANDLERS
@@ -442,14 +443,20 @@ class RuleBasedChatbotService {
         cleanQuery.contains("കോൾ") ||
         cleanQuery.contains("സംസാരിക്കുക")) {
       if (!isMalayalam) {
+        final contact = SupportContactService.instance.current;
         return "👨‍💼 **Live Admin Support Connected**:\n\n"
             "Connecting you directly to our Support Desk... The Admin has been alerted.\n\n"
-            "📞 Direct Phone: +91 81290 57934\n"
+            "📞 Direct Phone: ${contact.phone}\n"
+            "📧 Email: ${contact.email}\n"
+            "🌐 Website: ${contact.websiteDisplay}\n"
             "Tap 'Talk to Live Admin' below to initiate the call right now.";
       }
+      final contact = SupportContactService.instance.current;
       return "👨‍💼 **കസ്റ്റമർ സപ്പോർട്ട് / ലൈവ് അഡ്മിൻ**:\n\n"
           "നിങ്ങളെ സപ്പോർട്ട് ടീമുമായി നേരിട്ട് ബന്ധപ്പെടുത്തുന്നു. അഡ്മിന് ഫയർബേസ് വഴി ലൈവ് കോൾ അറിയിപ്പ് നൽകിയിട്ടുണ്ട്.\n\n"
-          "📞 നേരിട്ട് വിളിക്കാൻ: +91 81290 57934\n"
+          "📞 നേരിട്ട് വിളിക്കാൻ: ${contact.phone}\n"
+          "📧 ഇമെയിൽ: ${contact.email}\n"
+          "🌐 വെബ്സൈറ്റ്: ${contact.websiteDisplay}\n"
           "താഴെയുള്ള 'ലൈവ് അഡ്മിനെ വിളിക്കുക' ബട്ടൺ അമർത്തി ഉടൻ സംസാരിക്കാം.";
     }
 

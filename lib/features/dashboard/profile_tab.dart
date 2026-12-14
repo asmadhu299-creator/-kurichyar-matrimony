@@ -15,6 +15,7 @@ import '../../widgets/profile/profile_header_widget.dart';
 import '../../widgets/profile/profile_matrimony_card_widget.dart';
 import '../../widgets/profile/profile_digipin_card_widget.dart';
 import '../../widgets/profile/profile_actions_widget.dart';
+import '../../core/services/support_contact_service.dart';
 import '../../widgets/profile/profile_details_sections_widget.dart';
 
 class ProfileTab extends StatefulWidget {
@@ -200,11 +201,14 @@ class _ProfileTabState extends State<ProfileTab> {
               const SizedBox(height: 16),
               ProfileDetailsSectionsWidget(me: me),
               const SizedBox(height: 16),
-              ProfileActionsWidget(
-                me: me,
-                grievanceEmail: 'admin@kurichiyarmatrimony.in',
-                onLoggedOut: widget.onLoggedOut,
-                onProfileUpdated: (up) => setState(() => _myProfile = up),
+              ListenableBuilder(
+                listenable: SupportContactService.instance,
+                builder: (context, _) => ProfileActionsWidget(
+                  me: me,
+                  grievanceEmail: SupportContactService.instance.email,
+                  onLoggedOut: widget.onLoggedOut,
+                  onProfileUpdated: (up) => setState(() => _myProfile = up),
+                ),
               ),
             ],
           ),

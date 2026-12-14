@@ -8,6 +8,7 @@ import '../core/services/fcm_handler_service.dart';
 import '../core/services/in_app_update_service.dart';
 import '../core/services/notification_manager.dart';
 import '../core/services/status_service.dart';
+import '../core/services/support_contact_service.dart';
 import '../core/services/registration_route_helper.dart';
 import '../features/clan_feed/tharavadu_list.dart';
 
@@ -34,6 +35,7 @@ StreamSubscription<User?>? startKurichiyarRuntimeSubscriptions(
       maxRetries: 5,
       retryDelay: const Duration(seconds: 4),
     );
+    SupportContactService.instance.startListening();
     InAppUpdateService.instance.initRealtimeUpdateListener();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (isMounted()) AppService.checkDirectUpdate(context);

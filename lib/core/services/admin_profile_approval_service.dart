@@ -69,6 +69,9 @@ class AdminProfileApprovalService {
           'imageUrl': httpsPhoto, 'image_url': httpsPhoto,
           'profile_photo_url': httpsPhoto, 'profilePhotoUrl': httpsPhoto,
           'profile_photo': httpsPhoto, 'profilePhoto': httpsPhoto,
+          'photo_review_status': 'approved',
+          'photo_moderation_status': 'approved',
+          'photo_status': 'approved',
         },
         'approved_at': FieldValue.serverTimestamp(),
         'updated_at': FieldValue.serverTimestamp(),
@@ -116,6 +119,9 @@ class AdminProfileApprovalService {
         'profilePhoto': '',
         'additional_photos': [],
         'additionalPhotos': [],
+        'photo_review_status': 'removed',
+        'photo_moderation_status': 'removed',
+        'photo_status': 'removed',
         'updated_at': FieldValue.serverTimestamp(),
       };
 

@@ -85,7 +85,7 @@ void main() {
         'id': 'ad_1',
         'title': 'PCM Ceiling Offer',
         'image_url': 'https://example.com/banner.jpg',
-        'redirect_url': 'https://kurichiyamatrimony.app',
+        'redirect_url': 'https://kurichiyarmatrimony.app',
         'is_active': true,
       });
       expect(ad.isVideo, isFalse);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/services/cashfree_payment_helper.dart';
 import '../../core/utils/app_toast.dart';
 import '../../core/utils/haptic_helper.dart';
 import '../../core/services/profile_email_lookup_helper.dart';
@@ -109,13 +110,19 @@ class _MoietyCheckerCashfreePaywallSheetState
         onFailure: (err) {
           if (!mounted) return;
           setState(() => _isProcessing = false);
-          AppToast.showError(context, 'പേയ്‌മെന്റ് പരാജയപ്പെട്ടു: $err');
+          AppToast.showError(
+            context,
+            CashfreePaymentHelper.toMalayalamErrorMessage(err),
+          );
         },
       );
     } catch (e) {
       if (mounted) {
         setState(() => _isProcessing = false);
-        AppToast.showError(context, 'പേയ്‌മെന്റ് പിശക്: $e');
+        AppToast.showError(
+          context,
+          CashfreePaymentHelper.toMalayalamErrorMessage(e.toString()),
+        );
       }
     } finally {
       Future.delayed(const Duration(seconds: 10), () {

@@ -3,7 +3,7 @@ module.exports = async function handler(req, res) {
   const supabaseKey = process.env.supabase_anon_key;
 
   // Get current Vercel URL dynamically
-  const host = req.headers.host || process.env.VERCEL_URL || 'pcm-wayanad-portal.surge.sh';
+  const host = req.headers.host || process.env.VERCEL_URL || 'kurichiyarmatrimony.app';
   const protocol = host.includes('localhost') ? 'http' : 'https';
   const baseUrl = `${protocol}://${host}`;
 

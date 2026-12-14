@@ -10,6 +10,7 @@ import '../../core/models/models.dart';
 import '../../core/widgets/watermarked_image.dart';
 import '../../core/utils/photo_helper.dart';
 import '../../core/kurichiyar_clan_engine.dart';
+import '../../core/services/support_contact_service.dart';
 import '../../features/clan_feed/tharavadu_list.dart';
 
 class ProfileMatrimonyCardWidget extends StatelessWidget {
@@ -153,9 +154,10 @@ class ProfileMatrimonyCardWidget extends StatelessWidget {
         : (me.tharavaduName.isNotEmpty
               ? me.tharavaduName
               : (me.houseName ?? '—'));
+    final supportContact = SupportContactService.instance.current;
     final profileLink = me.id.isNotEmpty
-        ? 'https://kurichiyamatrimony.app/profile?id=${me.id}'
-        : 'https://kurichiyamatrimony.app';
+        ? supportContact.buildUrl('/profile?id=${me.id}')
+        : supportContact.websiteUrl;
 
     // Dynamic Eligible Taravads Box based on Candidate's Mother's Moiety
     final String candidateMotherClan =
@@ -337,15 +339,15 @@ class ProfileMatrimonyCardWidget extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
-                      children: const [
-                        Text(
+                      children: [
+                        const Text(
                           'വെബ്സൈറ്റ്:',
                           style: TextStyle(color: Colors.white70, fontSize: 10),
                         ),
-                        SizedBox(height: 1),
+                        const SizedBox(height: 1),
                         Text(
-                          'https://kurichiyamatrimony.app',
-                          style: TextStyle(
+                          supportContact.websiteUrl,
+                          style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
                             fontSize: 11.5,
@@ -358,9 +360,7 @@ class ProfileMatrimonyCardWidget extends StatelessWidget {
                   TextButton(
                     onPressed: () {
                       Clipboard.setData(
-                        const ClipboardData(
-                          text: 'https://kurichiyamatrimony.app',
-                        ),
+                        ClipboardData(text: supportContact.websiteUrl),
                       );
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(

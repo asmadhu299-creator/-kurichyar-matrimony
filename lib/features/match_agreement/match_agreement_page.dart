@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/models/models.dart';
+import '../../core/services/support_contact_service.dart';
 import '../../core/widgets/logo_widget.dart'; // Import LogoWidget
 
 class MatchAgreementPage extends StatefulWidget {
@@ -177,7 +178,7 @@ class _MatchAgreementPageState extends State<MatchAgreementPage> {
       final msg = "$role, കോഡ്: $code. രക്ഷിതാവിന്റെ നമ്പർ: $parentPhone.";
 
       final url = Uri.parse(
-        "whatsapp://send?phone=+919000000000&text=${Uri.encodeComponent(msg)}",
+        "whatsapp://send?phone=${SupportContactService.instance.current.dialablePhone}&text=${Uri.encodeComponent(msg)}",
       );
       if (await canLaunchUrl(url)) {
         await launchUrl(url);

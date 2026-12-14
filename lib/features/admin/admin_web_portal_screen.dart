@@ -6,6 +6,7 @@ import 'admin_realtime_leads_screen.dart';
 import 'public_hub_memberships_page.dart';
 import 'widgets/admin_app_update_tab.dart';
 import 'widgets/admin_feature_toggle_panel.dart';
+import 'widgets/admin_support_contact_tab.dart';
 import 'widgets/admin_website_ads_tab.dart';
 
 /// Unified Admin Web Dashboard (`kurichiyar_admin_web` & `/admin` route)
@@ -31,7 +32,7 @@ class _AdminWebPortalScreenState extends State<AdminWebPortalScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedIndex = widget.initialTabIndex.clamp(0, 4);
+    _selectedIndex = widget.initialTabIndex.clamp(0, _sections.length - 1);
     _checkAuthorization();
   }
 
@@ -59,6 +60,7 @@ class _AdminWebPortalScreenState extends State<AdminWebPortalScreen> {
     (label: 'അപ്രൂവലുകൾ', icon: Icons.verified_user_rounded),
     (label: 'ഫീച്ചർ കൺട്രോൾ', icon: Icons.tune_rounded),
     (label: '₹29 മെമ്പർഷിപ്പ്', icon: Icons.workspace_premium_rounded),
+    (label: 'സപ്പോർട്ട് വിവരങ്ങൾ', icon: Icons.contact_support_rounded),
   ];
 
   Widget _buildActiveSection() {
@@ -73,6 +75,8 @@ class _AdminWebPortalScreenState extends State<AdminWebPortalScreen> {
         return const AdminFeatureTogglePanel();
       case 4:
         return const PublicHubMembershipsPage(embedded: true);
+      case 5:
+        return const AdminSupportContactTab();
       default:
         return const AdminAppUpdateTab();
     }

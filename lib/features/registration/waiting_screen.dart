@@ -5,8 +5,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/profile_email_lookup_helper.dart';
 import '../../core/services/registration_route_helper.dart';
+import '../../core/widgets/support_dialog.dart';
 import 'services/pending_status_watcher.dart';
 import 'widgets/post_registration_platform_prompt_card.dart';
+import 'widgets/waiting_consent_notice_card.dart';
 
 class WaitingScreen extends StatefulWidget {
   const WaitingScreen({super.key});
@@ -401,7 +403,12 @@ class _WaitingScreenState extends State<WaitingScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 24),
+                          if (!isRejected) ...[
+                            const SizedBox(height: 24),
+                            const WaitingConsentNoticeCard(),
+                            const SizedBox(height: 18),
+                          ] else
+                            const SizedBox(height: 24),
                           const PostRegistrationPlatformPromptCard(),
                           const SizedBox(height: 24),
                           // "Refresh Status" ബട്ടൺ (മാനുവൽ പരിശോധനയ്ക്ക്)
@@ -431,21 +438,7 @@ class _WaitingScreenState extends State<WaitingScreen> {
                           const SizedBox(height: 16),
                           // അഡ്മിനെ വിളിക്കാനുള്ള കോണ്ടാക്ട് ഓപ്ഷൻ
                           TextButton.icon(
-                            onPressed: () {
-                              showDialog(
-                                context: context,
-                                builder: (ctx) => AlertDialog(
-                                  title: const Text('അഡ്മിൻ ഹെൽപ്പ്‌ലൈൻ'),
-                                  content: const Text('രജിസ്ട്രേഷൻ വേരിഫിക്കേഷനുമായി ബന്ധപ്പെട്ട് എന്തെങ്കിലും സംശയങ്ങൾ ഉണ്ടെങ്കിൽ അഡ്മിനുമായി നേരിട്ട് ബന്ധപ്പെടാം.'),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(ctx),
-                                      child: const Text('ശരി'),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
+                            onPressed: () => showSupportDialog(context),
                             icon: const Icon(Icons.phone_in_talk, size: 18),
                             label: const Text('അഡ്മിനുമായി ബന്ധപ്പെടുക'),
                           ),

@@ -3,6 +3,7 @@ import '../../core/widgets/chat_status_ticks.dart';
 import '../../core/widgets/person_profile_avatar.dart';
 import 'chat_message_media.dart';
 import 'tharavadu_cards_deck_widget.dart';
+import '../../core/services/support_contact_service.dart';
 
 /// Professional, ticketing-grade chat message bubble widget.
 /// Supports sender distinction (User vs Admin vs Bot), badges, timestamps, read ticks, and date dividers.
@@ -470,7 +471,12 @@ class ChatMessageBubble extends StatelessWidget {
 
   bool _shouldShowCallAdminButton(String content) {
     final lower = content.toLowerCase();
-    return lower.contains('സഹായത്തിനായി വിളിക്കുക') ||
+    final contentDigits = content.replaceAll(RegExp(r'\D'), '');
+    final activeDigits = SupportContactService.instance.current.whatsappDigits;
+    final hasActivePhone = activeDigits.length >= 10 &&
+        contentDigits.contains(activeDigits.substring(activeDigits.length - 10));
+    return hasActivePhone ||
+        lower.contains('സഹായത്തിനായി വിളിക്കുക') ||
         lower.contains('അഡ്മിനെ ബന്ധപ്പെടുക') ||
         lower.contains('ലൈവ് അഡ്മിൻ') ||
         lower.contains('talk to live admin') ||

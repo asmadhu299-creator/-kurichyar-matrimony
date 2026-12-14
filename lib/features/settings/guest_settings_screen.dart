@@ -10,6 +10,7 @@ import '../../core/widgets/universal_profile_card.dart';
 import '../auth_splash/widgets/guest_auth_bottom_sheet.dart';
 import '../../core/services/registration_route_helper.dart';
 import '../../core/services/biometric_auth_service.dart';
+import '../../core/services/support_contact_service.dart';
 
 class GuestSettingsScreen extends StatefulWidget {
   final bool isModal;
@@ -151,73 +152,150 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
   Future<void> _contactSupport(BuildContext context) async {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        return Container(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'സഹായം & അന്വേഷണങ്ങൾ (Support)',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF1E3A8A),
+        return ListenableBuilder(
+          listenable: SupportContactService.instance,
+          builder: (context, _) {
+            final contact = SupportContactService.instance.current;
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'സഹായം & അന്വേഷണങ്ങൾ (Support)',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1E3A8A),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'മാട്രിമോണി സേവനങ്ങളുമായി ബന്ധപ്പെട്ട സംശയങ്ങൾക്ക് അഡ്മിനെ ബന്ധപ്പെടാം:',
+                      style: TextStyle(fontSize: 13, color: Colors.black87),
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton.icon(
+                      onPressed: () async {
+                        Navigator.pop(ctx);
+                        final Uri url = contact.whatsAppUri(
+                          'ഹലോ അഡ്മിൻ, കുറിച്ച്യർ മാട്രിമോണി ആപ്പുമായി ബന്ധപ്പെട്ട് ഒരു സംശയമുണ്ട്.',
+                        );
+                        if (await canLaunchUrl(url)) {
+                          await launchUrl(
+                            url,
+                            mode: LaunchMode.externalApplication,
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.chat_outlined, color: Colors.white),
+                      label: const Text(
+                        'WhatsApp വഴി സംസാരിക്കുക',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF25D366),
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        Navigator.pop(ctx);
+                        final Uri url = contact.telUri;
+                        if (await canLaunchUrl(url)) {
+                          await launchUrl(url);
+                        }
+                      },
+                      icon: const Icon(Icons.phone, color: Color(0xFF1E3A8A)),
+                      label: Flexible(
+                        child: Text(
+                          'ഫോൺ വിളിക്കുക (${contact.phone})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF1E3A8A),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 12,
+                          horizontal: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 12,
+                      runSpacing: 4,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () async {
+                            final uri = contact.mailtoUri;
+                            if (await canLaunchUrl(uri)) {
+                              await launchUrl(uri);
+                            }
+                          },
+                          icon: const Icon(Icons.email_outlined, size: 15),
+                          label: Text(
+                            contact.email,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        TextButton.icon(
+                          onPressed: () async {
+                            final uri = contact.websiteUri;
+                            if (await canLaunchUrl(uri)) {
+                              await launchUrl(
+                                uri,
+                                mode: LaunchMode.externalApplication,
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.language, size: 15),
+                          label: Text(
+                            contact.websiteDisplay,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'ഇമെയിൽ: ${contact.email} • വെബ്സൈറ്റ്: ${contact.websiteDisplay}',
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Colors.black54,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                 ),
               ),
-              const SizedBox(height: 8),
-              const Text(
-                'മാട്രിമോണി സേവനങ്ങളുമായി ബന്ധപ്പെട്ട സംശയങ്ങൾക്ക് അഡ്മിനെ ബന്ധപ്പെടാം:',
-                style: TextStyle(fontSize: 13, color: Colors.black87),
-              ),
-              const SizedBox(height: 20),
-              ElevatedButton.icon(
-                onPressed: () async {
-                  Navigator.pop(ctx);
-                  final Uri url = Uri.parse(
-                    "https://wa.me/918129057934?text=${Uri.encodeComponent('ഹലോ അഡ്മിൻ, കുറിച്ച്യർ മാട്രിമോണി ആപ്പുമായി ബന്ധപ്പെട്ട് ഒരു സംശയമുണ്ട്.')}",
-                  );
-                  if (await canLaunchUrl(url)) {
-                    await launchUrl(url, mode: LaunchMode.externalApplication);
-                  }
-                },
-                icon: const Icon(Icons.chat_outlined, color: Colors.white),
-                label: const Text('WhatsApp വഴി സംസാരിക്കുക'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF25D366),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  Navigator.pop(ctx);
-                  final Uri url = Uri.parse("tel:+918129057934");
-                  if (await canLaunchUrl(url)) {
-                    await launchUrl(url);
-                  }
-                },
-                icon: const Icon(Icons.phone, color: Color(0xFF1E3A8A)),
-                label: const Text('ഫോൺ വിളിക്കുക (+91 81290 57934)'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF1E3A8A),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-          ),
+            );
+          },
         );
       },
     );

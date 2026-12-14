@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/services/cashfree_payment_helper.dart';
 import '../../core/utils/app_toast.dart';
 import '../../core/utils/haptic_helper.dart';
 import 'widgets/paywall_form_content.dart';
@@ -56,7 +57,10 @@ class _PublicHubCashfreePaywallSheetState extends State<PublicHubCashfreePaywall
       onFailure: (err) {
         if (!mounted) return;
         setState(() => _isProcessing = false);
-        AppToast.showError(context, 'പേയ്‌മെന്റ് പരാജയപ്പെട്ടു: $err');
+        AppToast.showError(
+          context,
+          CashfreePaymentHelper.toMalayalamErrorMessage(err),
+        );
       },
     );
   }

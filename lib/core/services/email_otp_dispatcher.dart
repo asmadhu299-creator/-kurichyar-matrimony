@@ -10,6 +10,7 @@ import 'cloud_functions_service.dart';
 /// Centralized Email OTP Dispatcher using HTTP Nodemailer API + Cloud Functions + Firestore Backup + Debug Fallback
 class EmailOtpDispatcher {
   static List<String> get _apiEndpoints => [
+    'https://kurichiyarmatrimony.app/api/send-otp',
     'https://kurichiyamatrimony.app/api/send-otp',
     'https://kurichya-matrimony.web.app/api/send-otp',
     'https://kurichiyarmatrimony.com/api/send-otp',

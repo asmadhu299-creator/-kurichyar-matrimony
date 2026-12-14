@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import '../../core/models/models.dart';
+import '../../core/services/support_contact_service.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/widgets/watermarked_image.dart';
 import '../../core/widgets/status_atmosphere_overlay.dart';
@@ -438,8 +439,12 @@ class _ClanFeedPostCardState extends State<ClanFeedPostCard> {
                         const SizedBox(width: 4),
                         IconButton(
                           onPressed: () {
-                            final shareLink =
-                                'https://kurichiyamatrimony.app/clan_feed/${post.clanId}/${post.id}';
+                            final shareLink = SupportContactService
+                                .instance
+                                .current
+                                .buildUrl(
+                                  '/clan_feed/${post.clanId}/${post.id}',
+                                );
                             final clanName =
                                 getClanById(post.clanId)?.name ??
                                 'our Tharavadu';

@@ -3,6 +3,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../../core/models/models.dart';
+import '../../core/services/support_contact_service.dart';
 import 'package:intl/intl.dart';
 
 class PdfService {
@@ -232,7 +233,7 @@ class PdfService {
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
                       pw.Text(
-                        'AUTHORIZED & WITNESSED BY ADMIN: RINEESH (+918129057934)',
+                        'AUTHORIZED & WITNESSED BY ADMIN: RINEESH (${SupportContactService.instance.current.dialablePhone})',
                         style: pw.TextStyle(
                           fontWeight: pw.FontWeight.bold,
                           fontSize: 10,
@@ -240,7 +241,7 @@ class PdfService {
                       ),
                       pw.SizedBox(height: 4),
                       pw.Text(
-                        'Kurichiyar Matrimony Official Record',
+                        'Kurichiyar Matrimony Official Record • ${SupportContactService.instance.current.websiteDisplay} • ${SupportContactService.instance.current.email}',
                         style: const pw.TextStyle(
                           fontSize: 8,
                           color: PdfColors.grey600,

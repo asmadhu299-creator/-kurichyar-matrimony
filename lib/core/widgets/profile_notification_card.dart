@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../models/models.dart';
+import '../services/support_contact_service.dart';
 import '../../features/clan_feed/tharavadu_list.dart';
 
 class ProfileNotificationCard extends StatelessWidget {
@@ -11,9 +12,10 @@ class ProfileNotificationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Determine the Deep-Link URL
+    final supportContact = SupportContactService.instance.current;
     final String deepLinkUrl = profile.id.isNotEmpty
-        ? 'https://kurichiyamatrimony.app/profile/${profile.id}'
-        : 'https://kurichiyamatrimony.app';
+        ? supportContact.buildUrl('/profile/${profile.id}')
+        : supportContact.websiteUrl;
 
     // Get Mother's Taravad Name (Fallback gracefully if null or empty)
     final motherClan = getClanById(profile.motherClanId);

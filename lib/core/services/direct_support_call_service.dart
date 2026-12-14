@@ -4,6 +4,7 @@ import 'package:jitsi_meet_flutter_sdk/jitsi_meet_flutter_sdk.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../config/admin_config.dart';
 import 'notification_manager.dart';
+import 'support_contact_service.dart';
 
 /// Centralized Service to handle direct support calls to Admin via 'direct_calls' and 'active_support_calls'.
 class DirectSupportCallService {
@@ -109,7 +110,9 @@ class DirectSupportCallService {
 
   /// Direct Phone Dialer (tel: intent) to Super Admin
   static Future<bool> callAdminPhone({String? phone}) async {
-    final targetPhone = phone ?? AdminConfig.superAdminPhoneWithCode;
+    final targetPhone = (phone != null && phone.trim().isNotEmpty)
+        ? phone
+        : SupportContactService.instance.current.dialablePhone;
     final clean = targetPhone.replaceAll(RegExp(r'[^0-9+]'), '');
     final uri = Uri.parse('tel:$clean');
     try {
@@ -126,8 +129,12 @@ class DirectSupportCallService {
 
   /// Direct WhatsApp Intent to Super Admin
   static Future<bool> openAdminWhatsApp({String? phone, String? message}) async {
-    final targetPhone = phone ?? AdminConfig.superAdminPhoneWithCode;
-    final clean = targetPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    final fallbackDigits = SupportContactService.instance.current.whatsappDigits;
+    final targetPhone = (phone != null && phone.trim().isNotEmpty)
+        ? phone
+        : fallbackDigits;
+    var clean = targetPhone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (clean.length == 10) clean = '91$clean';
     final text = message ?? 'ഹലോ അഡ്മിൻ, കുറിച്ച്യർ മാട്രിമോണി ആപ്പിൽ എനിക്ക് സപ്പോർട്ട് ആവശ്യമുണ്ട്.';
     final uri = Uri.parse('https://wa.me/$clean?text=${Uri.encodeComponent(text)}');
     try {
@@ -148,8 +155,9 @@ class DirectSupportCallService {
     // 1. Alert admin via Firestore & FCM immediately in the background
     triggerDirectSupportCall(userId, userName);
 
-    const adminPhone = AdminConfig.superAdminPhoneWithCode;
-    const formattedPhone = AdminConfig.formattedAdminPhone;
+    final contact = SupportContactService.instance.current;
+    final adminPhone = contact.dialablePhone;
+    final formattedPhone = contact.phone;
 
     if (!context.mounted) return;
 
@@ -239,6 +247,8 @@ class DirectSupportCallService {
                   ),
                   subtitle: Text(
                     formattedPhone,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: Colors.green.shade800, fontWeight: FontWeight.w600),
                   ),
                   trailing: ElevatedButton(

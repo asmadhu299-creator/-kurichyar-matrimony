@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'cloud_storage_apk_service.dart';
 
 /// Represents a custom Photo or Video advertisement managed by Admin
-/// (used on the public website `kurichiyamatrimony.app` and notice banners,
+/// (used on the public website `kurichiyarmatrimony.app` and notice banners,
 /// separate from mobile AdMob).
 class AdminWebsiteAd {
   final String id;

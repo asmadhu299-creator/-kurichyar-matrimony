@@ -32,6 +32,7 @@ class AppImagePicker {
     double maxHeight = 1920,
     int imageQuality = 85,
     bool bypassGuestRestriction = false,
+    bool skipCompression = false,
   }) async {
     if (shouldBlockGuestUpload(
       hasContext: context != null,
@@ -49,7 +50,7 @@ class AppImagePicker {
     );
 
     if (picked == null) return null;
-    if (kIsWeb) return picked;
+    if (kIsWeb || skipCompression) return picked;
 
     final compressedFile = await ImageCompressionService.compressImageFile(
       File(picked.path),
@@ -69,6 +70,7 @@ class AppImagePicker {
     double maxHeight = 1920,
     int imageQuality = 85,
     bool bypassGuestRestriction = false,
+    bool skipCompression = false,
   }) async {
     return await pickImage(
       context: context,
@@ -77,6 +79,7 @@ class AppImagePicker {
       maxHeight: maxHeight,
       imageQuality: imageQuality,
       bypassGuestRestriction: bypassGuestRestriction,
+      skipCompression: skipCompression,
     );
   }
 
@@ -87,6 +90,7 @@ class AppImagePicker {
     double maxHeight = 1920,
     int imageQuality = 85,
     bool bypassGuestRestriction = false,
+    bool skipCompression = false,
   }) async {
     return await pickImage(
       context: context,
@@ -95,6 +99,7 @@ class AppImagePicker {
       maxHeight: maxHeight,
       imageQuality: imageQuality,
       bypassGuestRestriction: bypassGuestRestriction,
+      skipCompression: skipCompression,
     );
   }
 }

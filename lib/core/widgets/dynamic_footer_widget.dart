@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../services/support_contact_service.dart';
 
 class DynamicFooterWidget extends StatelessWidget {
   final EdgeInsetsGeometry padding;
@@ -45,90 +46,166 @@ class DynamicFooterWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<DocumentSnapshot>(
-      stream: stream ?? _sharedFooterStream,
-      builder: (context, snapshot) {
-        // ഡിഫോൾറ്റ് വാല്യൂസ്
-        String poweredBy = "Powered by Madhu & Rineesh";
-        String address = "Alakkamuttam, Kurichar";
-        String phone = "+91 81290 57934";
+    return ListenableBuilder(
+      listenable: SupportContactService.instance,
+      builder: (context, _) {
+        final serviceContact = SupportContactService.instance.current;
+        return StreamBuilder<DocumentSnapshot>(
+          stream: stream ?? _sharedFooterStream,
+          builder: (context, snapshot) {
+            // ഡിഫോൾറ്റ് വാല്യൂസ്
+            String poweredBy = "Powered by Madhu & Rineesh";
+            String address = "Alakkamuttam, Kurichar";
+            Map<String, dynamic>? data;
 
-        if (snapshot.hasData && snapshot.data!.exists) {
-          var data = snapshot.data!.data() as Map<String, dynamic>?;
-          if (data != null) {
-            poweredBy = data['powered_by'] ?? poweredBy;
-            address = data['address'] ?? address;
-            phone = data['phone'] ?? phone;
-          }
-        }
+            if (snapshot.hasData && snapshot.data!.exists) {
+              data = snapshot.data!.data() as Map<String, dynamic>?;
+              if (data != null) {
+                poweredBy = data['powered_by'] ?? poweredBy;
+                address = data['address'] ?? address;
+              }
+            }
 
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final maxItemWidth = constraints.maxWidth.isFinite && constraints.maxWidth > 0
-                ? constraints.maxWidth
-                : MediaQuery.of(context).size.width;
+            final contact = SupportContactInfo.fromMap(
+              data,
+              fallback: serviceContact,
+            );
+            final phone = contact.phone;
 
-            return Container(
-              padding: padding,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    poweredBy,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 12,
-                    runSpacing: 6,
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final maxItemWidth =
+                    constraints.maxWidth.isFinite && constraints.maxWidth > 0
+                        ? constraints.maxWidth
+                        : MediaQuery.of(context).size.width;
+
+                return Container(
+                  padding: padding,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: maxItemWidth),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.location_on, size: 14, color: Colors.grey),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                address,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(fontSize: 13),
-                              ),
-                            ),
-                          ],
+                      Text(
+                        poweredBy,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
                         ),
                       ),
-                      InkWell(
-                        onTap: () => _callNumber(context, phone),
-                        borderRadius: BorderRadius.circular(4),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(Icons.phone, size: 14, color: Colors.grey),
-                              const SizedBox(width: 4),
-                              Text(
-                                phone,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  color: Color(0xFF000080),
-                                  fontWeight: FontWeight.w500,
+                      const SizedBox(height: 6),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 12,
+                        runSpacing: 6,
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: maxItemWidth),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.location_on,
+                                  size: 14,
+                                  color: Colors.grey,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    address,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: maxItemWidth),
+                            child: InkWell(
+                              onTap: () => _callNumber(context, phone),
+                              borderRadius: BorderRadius.circular(4),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 2,
+                                  vertical: 2,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.phone,
+                                      size: 14,
+                                      color: Colors.grey,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        phone,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          color: Color(0xFF000080),
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ],
+                            ),
                           ),
-                        ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: maxItemWidth),
+                            child: InkWell(
+                              onTap: () => launchUrl(contact.mailtoUri),
+                              child: Text(
+                                contact.email,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF000080),
+                                ),
+                              ),
+                            ),
+                          ),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: maxItemWidth),
+                            child: InkWell(
+                              onTap: () => launchUrl(
+                                contact.websiteUri,
+                                mode: LaunchMode.externalApplication,
+                              ),
+                              child: Text(
+                                contact.websiteDisplay,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF000080),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
+                );
+              },
             );
           },
         );

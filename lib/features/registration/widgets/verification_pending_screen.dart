@@ -14,9 +14,11 @@ import 'package:kurichiyar_matrimony/core/services/feature_toggle_service.dart';
 import 'package:kurichiyar_matrimony/core/services/approval_audio_notification_service.dart';
 import 'package:kurichiyar_matrimony/core/services/firebase_auth_service.dart';
 import 'package:kurichiyar_matrimony/core/services/profile_email_lookup_helper.dart';
+import 'package:kurichiyar_matrimony/core/services/support_contact_service.dart';
 import 'package:kurichiyar_matrimony/core/utils/mock_data.dart';
 import 'package:kurichiyar_matrimony/features/registration/services/pending_status_watcher.dart';
 import 'package:kurichiyar_matrimony/features/registration/widgets/post_registration_platform_prompt_card.dart';
+import 'package:kurichiyar_matrimony/features/registration/widgets/waiting_consent_notice_card.dart';
 
 typedef PendingApprovalScreen = VerificationPendingScreen;
 
@@ -422,14 +424,15 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
   }
 
   Future<void> _contactAdminWhatsApp() async {
-    final Uri url = Uri.parse(
-      "https://wa.me/918129057934?text=${Uri.encodeComponent('ഹലോ അഡ്മിൻ, എന്റെ കുറിച്യർ മാട്രിമോണി പ്രൊഫൈൽ വെരിഫിക്കേഷൻ സ്റ്റാറ്റസ് അറിയാൻ ആഗ്രഹിക്കുന്നു.')}",
+    final contact = SupportContactService.instance.current;
+    final Uri url = contact.whatsAppUri(
+      'ഹലോ അഡ്മിൻ, എന്റെ കുറിച്യർ മാട്രിമോണി പ്രൊഫൈൽ വെരിഫിക്കേഷൻ സ്റ്റാറ്റസ് അറിയാൻ ആഗ്രഹിക്കുന്നു.',
     );
     try {
       if (await canLaunchUrl(url)) {
         await launchUrl(url, mode: LaunchMode.externalApplication);
       } else {
-        final Uri telUrl = Uri.parse("tel:+918129057934");
+        final Uri telUrl = contact.telUri;
         if (await canLaunchUrl(telUrl)) {
           await launchUrl(telUrl);
         }
@@ -549,6 +552,11 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
 
                     // ── MODERN WAITING ANIMATION & STATUS CARD ──
                     _buildWaitingAnimationCard(),
+
+                    const SizedBox(height: 16),
+
+                    // ── DISMISSIBLE PLATFORM & FAMILY VERIFICATION CONSENT CARD ──
+                    const WaitingConsentNoticeCard(),
 
                     const SizedBox(height: 16),
 
@@ -715,12 +723,15 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
                   ),
                 ),
                 SizedBox(width: 8),
-                Text(
-                  'Live Sync: Awaiting Admin Approval',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF92400E),
+                Flexible(
+                  child: Text(
+                    'Live Sync: Awaiting Admin Approval',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF92400E),
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
@@ -816,49 +827,70 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
 
   /// Helpdesk & Direct WhatsApp Admin support
   Widget _buildHelpdeskCard() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.support_agent_rounded, color: Color(0xFF475569), size: 24),
-          const SizedBox(width: 10),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Need Help or Quick Approval?',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E293B),
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  'Contact Admin Rineesh: +91 8129057934',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: Color(0xFF64748B),
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
+    return ListenableBuilder(
+      listenable: SupportContactService.instance,
+      builder: (context, _) {
+        final contact = SupportContactService.instance.current;
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
           ),
-          const SizedBox(width: 8),
-          IconButton(
-            icon: const Icon(Icons.chat_bubble_rounded, color: Color(0xFF2E7D32)),
-            tooltip: 'WhatsApp Admin',
-            onPressed: _contactAdminWhatsApp,
+          child: Row(
+            children: [
+              const Icon(
+                Icons.support_agent_rounded,
+                color: Color(0xFF475569),
+                size: 24,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Need Help or Quick Approval?',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xFF1E293B),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      'Contact Admin Rineesh: ${contact.phone}',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF64748B),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      '${contact.email} • ${contact.websiteDisplay}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF64748B),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                icon: const Icon(
+                  Icons.chat_bubble_rounded,
+                  color: Color(0xFF2E7D32),
+                ),
+                tooltip: 'WhatsApp Admin',
+                onPressed: _contactAdminWhatsApp,
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 

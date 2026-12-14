@@ -129,13 +129,16 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
             bypassGuestRestriction: true,
           );
         }
+      } else if (isProfile) {
+        // Keep original bytes & metadata intact (no resize/re-encode) for strict AI detection.
+        img = await _picker.pickImage(source: source);
       } else {
         img = await AppImagePicker.pickImage(
           context: context,
           source: source,
           bypassGuestRestriction: true,
         );
-        if (img != null && !isProfile && !kIsWeb && img.path.isNotEmpty) {
+        if (img != null && !kIsWeb && img.path.isNotEmpty) {
           final alignedPath = await IdCameraCropHelper.cropToCardFrame(
             img.path,
             allowCenterFallback: false,
@@ -144,6 +147,12 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         }
       }
       if (img == null) {
+        await prefs.remove('picker_pending_target');
+        return;
+      }
+
+      if (isProfile) {
+        await _handlePickedStep8ProfilePhoto(img);
         await prefs.remove('picker_pending_target');
         return;
       }
@@ -160,74 +169,42 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
 
   Future<void> _processPickedImage(XFile img, bool isProfile) async {
     try {
-      if (!isProfile) {
-        _startAiProcessingIndicator();
+      if (isProfile) {
+        await _handlePickedStep8ProfilePhoto(img);
+        return;
       }
+      _startAiProcessingIndicator();
       final compressedFile = await ImageCompressionService.compressImageFile(File(img.path));
       final bytes = await compressedFile.readAsBytes();
       const mimeType = 'image/jpeg';
       final baseName = img.name.replaceAll(RegExp(r'\.[^.]+$'), '');
       final fileName = '${DateTime.now().millisecondsSinceEpoch}_$baseName.jpg';
 
-      if (isProfile) {
-        setState(() {
-          _profilePhotoError = null;
-          _profilePhotoBytes = bytes;
-          _profilePhotoLocalPath = compressedFile.path;
-          _isUploadingProfile = true;
-        });
-        _saveDraft();
-      } else {
-        final clarity = await IdImageQualityAnalyzer.analyzeBytes(bytes);
-        if (!clarity.isClear) {
-          _clearAiProcessingIndicator();
-          if (mounted) {
-            await Step7IdProcessingHelper.showClarityWarningDialog(
-              context,
-              messageMl: clarity.messageMl,
-              onRetryCamera: () =>
-                  _pickAndUploadImage(false, ImageSource.camera),
-              onPickGallery: () =>
-                  _pickAndUploadImage(false, ImageSource.gallery),
-            );
-          }
-          return;
+      final clarity = await IdImageQualityAnalyzer.analyzeBytes(bytes);
+      if (!clarity.isClear) {
+        _clearAiProcessingIndicator();
+        if (mounted) {
+          await Step7IdProcessingHelper.showClarityWarningDialog(
+            context,
+            messageMl: clarity.messageMl,
+            onRetryCamera: () =>
+                _pickAndUploadImage(false, ImageSource.camera),
+            onPickGallery: () =>
+                _pickAndUploadImage(false, ImageSource.gallery),
+          );
         }
-        setState(() {
-          _lastIdClarity = clarity;
-          _idDocumentBytes = bytes;
-          _idDocumentLocalPath = compressedFile.path;
-          _isUploadingID = true;
-        });
-        _saveDraft();
+        return;
       }
+      setState(() {
+        _lastIdClarity = clarity;
+        _idDocumentBytes = bytes;
+        _idDocumentLocalPath = compressedFile.path;
+        _isUploadingID = true;
+      });
+      _saveDraft();
 
-      // HARD BLOCKING Photo Quality & AI Validation
-      if (isProfile) {
-        final valResult = await PhotoQualityValidatorService.instance.validateProfilePhoto(compressedFile);
-        if (!valResult.isValid) {
-          if (!mounted) return;
-          final errMsg = valResult.getLocalizedMessage(context);
-          if (mounted) {
-            setState(() {
-              _profilePhotoError = errMsg;
-              _profilePhotoBytes = null;
-              _profilePhotoLocalPath = null;
-              _profilePhotoUrl = null;
-              _isUploadingProfile = false;
-            });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(errMsg),
-                backgroundColor: Colors.red.shade800,
-                duration: const Duration(seconds: 4),
-              ),
-            );
-          }
-          return; // HARD STOP! Do NOT upload to storage, do NOT save to database!
-        }
-      } else {
-        try {
+      // Step 7 ID document OCR processing (Step 8 returns early above).
+      try {
           if (!kIsWeb) {
             TextRecognizer? textRecognizer;
             try {
@@ -248,7 +225,6 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         } finally {
           _clearAiProcessingIndicator();
         }
-      }
 
       // Universal Firebase Storage upload using putData (works on Web & Mobile)
       try {
@@ -706,6 +682,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       'profilePhotoLocalPath': _profilePhotoLocalPath,
       'aboutMe': _aboutMeController.text,
       'profilePhotoUrl': _profilePhotoUrl,
+      'photoReviewStatus': _photoReviewStatus,
       'agentCode': _agentCodeController.text,
       'acceptChildrenStatus': _acceptChildrenStatus,
       'adoptionPreference': _adoptionPreference,
@@ -927,6 +904,11 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
 
         _aboutMeController.text = d['aboutMe'] ?? '';
         _profilePhotoUrl = d['profilePhotoUrl'];
+        _photoReviewStatus = d['photoReviewStatus'] ??
+            ((_profilePhotoUrl != null && _profilePhotoUrl!.isNotEmpty) ||
+                    _profilePhotoBytes != null
+                ? 'pending_review'
+                : null);
         _agentCodeController.text = d['agentCode'] ?? '';
 
         _acceptChildrenStatus = d['acceptChildrenStatus'];
@@ -1539,7 +1521,19 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         try {
           final fileName = '${DateTime.now().millisecondsSinceEpoch}_profile.jpg';
           final ref = FirebaseStorage.instance.ref().child('profiles/profile_photos/$fileName');
-          await ref.putData(bytesToUpload, SettableMetadata(contentType: 'image/jpeg')).timeout(const Duration(seconds: 90));
+          await ref
+              .putData(
+                bytesToUpload,
+                SettableMetadata(
+                  contentType: 'image/jpeg',
+                  customMetadata: {
+                    'review_status': _photoReviewStatus ?? 'pending_review',
+                    'moderation_status': _photoReviewStatus ?? 'pending_review',
+                    'photo_type': 'primary_passport_profile',
+                  },
+                ),
+              )
+              .timeout(const Duration(seconds: 90));
           _profilePhotoUrl = await ref.getDownloadURL();
         } catch (uploadErr) {
           debugPrint('Profile photo upload at submit note: $uploadErr');
@@ -1684,6 +1678,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
           age: computedAge,
           dob: _dob,
           photoUrl: finalPhotoUrl,
+          photoReviewStatus: _photoReviewStatus ?? 'pending_review',
           idDocumentUrl: finalIdUrl,
           idType: _idType,
           idNumber: _idNumberController.text.trim(),
@@ -1979,6 +1974,8 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
             'idDocumentUrl': finalIdUrl,
             'pan_card_url': finalIdUrl,
             'approval_status': 'pending',
+            'photo_review_status': _photoReviewStatus ?? 'pending_review',
+            'photo_moderation_status': _photoReviewStatus ?? 'pending_review',
             'source': 'matrimony_auto_sync',
             'created_at': FieldValue.serverTimestamp(),
             'updated_at': FieldValue.serverTimestamp(),
@@ -1993,6 +1990,8 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
           email: profileEmail,
           fields: {
             'approval_status': 'pending',
+            'photo_review_status': _photoReviewStatus ?? 'pending_review',
+            'photo_moderation_status': _photoReviewStatus ?? 'pending_review',
             'is_approved': false,
             'is_verified': false,
           },
@@ -2435,9 +2434,255 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       _smokingHabit,
       _drinkingHabit,
       _idDocumentUrl,
-      _profilePhotoUrl;
+      _profilePhotoUrl,
+      _photoReviewStatus;
   Uint8List? _profilePhotoBytes;
+  Uint8List? _step8RawProfilePhotoBytes;
   Uint8List? _idDocumentBytes;
+
+  Future<void> _handlePickedStep8ProfilePhoto(XFile img) async {
+    final rawBytes = await img.readAsBytes();
+    final aiCheck = await Step8AiPhotoDetector.inspect(
+      bytes: rawBytes,
+      fileName: img.name,
+      filePath: img.path,
+      mimeType: img.mimeType,
+    );
+    if (!aiCheck.isAllowed) {
+      _rejectStep8AiPhoto(aiCheck.errorMessageMl);
+      return;
+    }
+    if (!mounted) return;
+    final selection = await Step8PassportCropDialog.show(
+      context,
+      sourceBytes: rawBytes,
+    );
+    if (selection == null || !mounted) return;
+    _step8RawProfilePhotoBytes = rawBytes;
+    await _processStep8CroppedSelection(selection, sourceName: img.name);
+  }
+
+  void _rejectStep8AiPhoto(String errorMessageMl) {
+    if (mounted) {
+      setState(() {
+        _profilePhotoError = errorMessageMl;
+        _profilePhotoBytes = null;
+        _profilePhotoLocalPath = null;
+        _profilePhotoUrl = null;
+        _photoReviewStatus = null;
+        _step8RawProfilePhotoBytes = null;
+        _isUploadingProfile = false;
+      });
+      ScaffoldMessenger.of(context).clearSnackBars();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            errorMessageMl,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          backgroundColor: Colors.red.shade800,
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    } else {
+      _profilePhotoError = errorMessageMl;
+      _profilePhotoBytes = null;
+      _profilePhotoLocalPath = null;
+      _profilePhotoUrl = null;
+      _step8RawProfilePhotoBytes = null;
+      _isUploadingProfile = false;
+    }
+    _saveDraft();
+  }
+
+  Future<void> _openStep8Cropper() async {
+    if (_isUploadingProfile) return;
+    final hadVerifiedRaw = _step8RawProfilePhotoBytes != null;
+    final raw = await Step8PassportPhotoHelper.resolveEditableBytes(
+      rawBytes: _step8RawProfilePhotoBytes,
+      currentBytes: _profilePhotoBytes,
+      localPath: _profilePhotoLocalPath,
+      remoteUrl: _profilePhotoUrl,
+    );
+    if (!mounted) return;
+    if (raw == null || raw.isEmpty) {
+      _showImageSourceActionSheet(true);
+      return;
+    }
+    if (!hadVerifiedRaw) {
+      final aiCheck = await Step8AiPhotoDetector.inspect(
+        bytes: raw,
+        filePath: _profilePhotoLocalPath,
+      );
+      if (!aiCheck.isAllowed) {
+        _rejectStep8AiPhoto(aiCheck.errorMessageMl);
+        return;
+      }
+      if (!mounted) return;
+    }
+    _step8RawProfilePhotoBytes ??= raw;
+    final selection = await Step8PassportCropDialog.show(
+      context,
+      sourceBytes: raw,
+    );
+    if (selection == null || !mounted) return;
+    await _processStep8CroppedSelection(selection);
+  }
+
+  Future<void> _processStep8CroppedSelection(
+    Step8CropSelection selection, {
+    String sourceName = 'passport_profile',
+  }) async {
+    if (mounted) {
+      setState(() {
+        _profilePhotoError = null;
+        _isUploadingProfile = true;
+      });
+    }
+    try {
+      final encoded = await Step8PassportPhotoHelper.cropFromSelection(
+        selection,
+      );
+      if (!mounted) return;
+      await _applyAndUploadStep8PassportPhoto(encoded, sourceName: sourceName);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isUploadingProfile = false);
+      }
+      debugPrint('Step 8 crop processing notice: $e');
+    }
+  }
+
+  Future<void> _applyAndUploadStep8PassportPhoto(
+    Step8PassportEncodeResult encoded, {
+    String sourceName = 'passport_profile',
+  }) async {
+    final bytes = encoded.bytes;
+    final tempFile = await Step8PassportPhotoHelper.writeTempPassportFile(bytes);
+    final baseName = sourceName.replaceAll(RegExp(r'\.[^.]+$'), '');
+    final fileName = '${DateTime.now().millisecondsSinceEpoch}_$baseName.jpg';
+
+    if (mounted) {
+      setState(() {
+        _profilePhotoError = null;
+        _profilePhotoBytes = bytes;
+        _profilePhotoLocalPath = tempFile?.path;
+        _photoReviewStatus = 'pending_review';
+        _isUploadingProfile = true;
+      });
+    }
+    _saveDraft();
+
+    try {
+      if (tempFile != null) {
+        final valResult = await PhotoQualityValidatorService.instance
+            .validateProfilePhoto(tempFile, checkTextOcr: false);
+        if (!valResult.isValid) {
+          if (!mounted) return;
+          final errMsg = valResult.getLocalizedMessage(context);
+          setState(() {
+            _profilePhotoError = errMsg;
+            _profilePhotoBytes = null;
+            _profilePhotoLocalPath = null;
+            _profilePhotoUrl = null;
+            _photoReviewStatus = null;
+            _isUploadingProfile = false;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(errMsg),
+              backgroundColor: Colors.red.shade800,
+              duration: const Duration(seconds: 4),
+            ),
+          );
+          return;
+        }
+      }
+
+      final ref = FirebaseStorage.instance
+          .ref()
+          .child('profiles/profile_photos/$fileName');
+      await ref
+          .putData(
+            bytes,
+            SettableMetadata(
+              contentType: 'image/jpeg',
+              customMetadata: const {
+                'review_status': 'pending_review',
+                'moderation_status': 'pending_review',
+                'photo_type': 'primary_passport_profile',
+              },
+            ),
+          )
+          .timeout(const Duration(seconds: 120));
+      final url = await ref.getDownloadURL();
+
+      if (mounted) {
+        setState(() {
+          _profilePhotoUrl = url;
+          _photoReviewStatus = 'pending_review';
+          _profilePhotoError = null;
+        });
+      }
+
+      if (url.isNotEmpty) {
+        final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
+          _emailController.text.trim(),
+        );
+        final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+        for (final docId in {
+          if (uid.isNotEmpty) uid,
+          if (cleanEmail.isNotEmpty) cleanEmail,
+        }) {
+          try {
+            await FirebaseFirestore.instance
+                .collection('kurichiyar_profiles')
+                .doc(docId)
+                .set({
+              'photo_url': url,
+              'photoUrl': url,
+              'profile_photo_url': url,
+              'photo_review_status': 'pending_review',
+              'photo_moderation_status': 'pending_review',
+              'photo_status': 'pending_review',
+              'updated_at': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+          } catch (fsErr) {
+            debugPrint('Firestore photo sync notice: $fsErr');
+          }
+        }
+      }
+
+      _saveDraft();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('പ്രൊഫൈൽ ഫോട്ടോ വിജയകരമായി അപ്‌ലോഡ് ചെയ്തു ✓'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('Step 8 passport upload notice: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'ഫോട്ടോ തിരഞ്ഞെടുത്തു. സബ്മിറ്റ് ചെയ്യുമ്പോൾ അപ്‌ലോഡ് ആകുന്നതാണ്.',
+            ),
+            backgroundColor: Colors.blueGrey,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isUploadingProfile = false);
+      }
+    }
+  }
   String?
       _prefEducation,
       _prefCareer,

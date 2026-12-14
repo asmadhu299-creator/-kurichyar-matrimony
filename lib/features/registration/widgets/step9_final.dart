@@ -113,6 +113,7 @@ class Step9Final extends StatelessWidget {
                             builder: (ctx) => _CashfreeRegistrationPaymentSheet(
                               state: state,
                               amount: state._privacyFee,
+                              durationMonths: state._privacyDuration,
                               onSuccess: () {
                                 Navigator.pop(ctx);
                                 state.updateState(() {
@@ -129,14 +130,14 @@ class Step9Final extends StatelessWidget {
                                   ),
                                 );
                               },
-                              onFailure: () {
+                              onFailure: ([String? errorMsg]) {
                                 Navigator.pop(ctx);
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
                                     content: Text(
-                                      'Payment was not completed. Profile will remain visible.',
+                                      'സൗജന്യ രജിസ്ട്രേഷൻ തുടരുന്നു (പ്രൊഫൈൽ സാധാരണ പോലെ ദൃശ്യമായിരിക്കും).',
                                     ),
-                                    backgroundColor: Colors.red,
+                                    backgroundColor: Colors.blueGrey,
                                   ),
                                 );
                                 state.updateState(() {
@@ -295,12 +296,14 @@ class Step9Final extends StatelessWidget {
 class _CashfreeRegistrationPaymentSheet extends StatefulWidget {
   final _RegistrationWizardState state;
   final double amount;
+  final int durationMonths;
   final VoidCallback onSuccess;
-  final VoidCallback onFailure;
+  final void Function([String? errorMsg]) onFailure;
 
   const _CashfreeRegistrationPaymentSheet({
     required this.state,
     required this.amount,
+    this.durationMonths = 6,
     required this.onSuccess,
     required this.onFailure,
   });
@@ -313,9 +316,13 @@ class _CashfreeRegistrationPaymentSheet extends StatefulWidget {
 class _CashfreeRegistrationPaymentSheetState
     extends State<_CashfreeRegistrationPaymentSheet> {
   bool _isProcessing = false;
+  String? _paymentError;
 
   Future<void> _processCashfreePayment() async {
-    setState(() => _isProcessing = true);
+    setState(() {
+      _isProcessing = true;
+      _paymentError = null;
+    });
 
     try {
       final user = FirebaseAuth.instance.currentUser;
@@ -325,9 +332,14 @@ class _CashfreeRegistrationPaymentSheetState
       final name = widget.state._nameController.text.trim().isNotEmpty
           ? widget.state._nameController.text.trim()
           : (user?.displayName ?? 'New Member');
-      final email = widget.state._emailController.text.trim().isNotEmpty
+      final cleanPhoneDigits = phone.replaceAll(RegExp(r'\D'), '');
+      final rawEmail = widget.state._emailController.text.trim().isNotEmpty
           ? widget.state._emailController.text.trim()
-          : (user?.email ?? '$phone@kurichiyarmatrimony.in');
+          : user?.email;
+      final email = CashfreePaymentHelper.sanitizeCustomerEmail(
+        rawEmail,
+        cleanPhoneDigits.isNotEmpty ? cleanPhoneDigits : 'member',
+      );
       final userId = user?.uid ?? 'reg_${DateTime.now().millisecondsSinceEpoch}';
 
       final result = await PaymentService.instance.processPayment(
@@ -342,6 +354,7 @@ class _CashfreeRegistrationPaymentSheetState
           orderIdPrefix: 'REG_FEE',
           showLoadingModal: true,
           showSuccessDialog: true,
+          showFailureSnackbar: false,
           successTitle: 'രജിസ്ട്രേഷൻ ഫീസ് വിജയകരം! 🎉',
           successSubtitle:
               'Cashfree വഴി ₹${widget.amount.toInt()} വിജയകരമായി അടച്ചു.',
@@ -350,23 +363,38 @@ class _CashfreeRegistrationPaymentSheetState
             widget.onSuccess();
           },
           onFailure: (errorMsg) {
-            if (mounted) setState(() => _isProcessing = false);
-            widget.onFailure();
+            if (mounted) {
+              setState(() {
+                _isProcessing = false;
+                _paymentError =
+                    CashfreePaymentHelper.toMalayalamErrorMessage(errorMsg);
+              });
+            }
           },
           onCancel: () {
             if (mounted) setState(() => _isProcessing = false);
-            widget.onFailure();
           },
         ),
       );
 
       if (!result.isSuccess && mounted) {
-        setState(() => _isProcessing = false);
+        setState(() {
+          _isProcessing = false;
+          _paymentError ??= CashfreePaymentHelper.toMalayalamErrorMessage(
+            result.errorMessage,
+          );
+        });
       }
     } catch (e) {
       debugPrint('[CashfreeRegistration] Error: $e');
-      if (mounted) setState(() => _isProcessing = false);
-      widget.onFailure();
+      if (mounted) {
+        setState(() {
+          _isProcessing = false;
+          _paymentError = CashfreePaymentHelper.toMalayalamErrorMessage(
+            e.toString(),
+          );
+        });
+      }
     }
   }
 
@@ -383,9 +411,10 @@ class _CashfreeRegistrationPaymentSheetState
         right: 20,
         bottom: MediaQuery.of(context).viewInsets.bottom + 24,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Center(
             child: Container(
@@ -424,11 +453,16 @@ class _CashfreeRegistrationPaymentSheetState
           ),
           const SizedBox(height: 6),
           Text(
-            'ഔദ്യോഗിക Cashfree പേയ്‌മെന്റ് ഗേറ്റ്‌വേ വഴി ₹${widget.amount.toInt()} അടയ്ക്കുക',
+            'ഔദ്യോഗിക Cashfree പേയ്‌മെന്റ് ഗേറ്റ്‌വേ വഴി ₹${widget.amount.toInt()} അടയ്ക്കുക (${widget.durationMonths} മാസത്തേക്ക്)',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
+          ProfilePrivacyPlanBanner(
+            amount: widget.amount,
+            durationMonths: widget.durationMonths,
+          ),
+          const SizedBox(height: 14),
 
           // Features breakdown
           Container(
@@ -457,7 +491,40 @@ class _CashfreeRegistrationPaymentSheetState
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
+          if (_paymentError != null) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFFECACA)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    color: Color(0xFFDC2626),
+                    size: 20,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _paymentError!,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: Color(0xFF991B1B),
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
 
           // Cashfree Pay Button
           ElevatedButton(
@@ -485,11 +552,16 @@ class _CashfreeRegistrationPaymentSheetState
                     children: [
                       const Icon(Icons.payment_rounded, size: 20),
                       const SizedBox(width: 8),
-                      Text(
-                        'Cashfree വഴി ₹${widget.amount.toInt()} അടയ്ക്കുക',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
+                      Flexible(
+                        child: Text(
+                          _paymentError == null
+                              ? 'Cashfree വഴി ₹${widget.amount.toInt()} അടയ്ക്കുക'
+                              : 'വീണ്ടും ശ്രമിക്കുക (₹${widget.amount.toInt()})',
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
@@ -498,13 +570,23 @@ class _CashfreeRegistrationPaymentSheetState
           const SizedBox(height: 8),
 
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () {
+              if (_paymentError != null) {
+                widget.onFailure(_paymentError);
+              } else {
+                Navigator.pop(context);
+              }
+            },
             child: Text(
-              'ഇപ്പോൾ വേണ്ട (Cancel)',
-              style: TextStyle(color: Colors.grey.shade600),
+              _paymentError == null
+                  ? 'ഇപ്പോൾ വേണ്ട (Cancel)'
+                  : 'പേയ്‌മെന്റ് ഇല്ലാതെ സൗജന്യ രജിസ്ട്രേഷൻ തുടരുക',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.grey.shade700),
             ),
           ),
         ],
+        ),
       ),
     );
   }

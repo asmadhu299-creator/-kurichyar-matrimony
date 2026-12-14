@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../core/utils/app_toast.dart';
 import '../../core/utils/haptic_helper.dart';
 
+import '../../core/services/cashfree_payment_helper.dart';
 import '../../core/services/payment_service.dart';
 
 /// Official Cashfree Paywall Modal requiring payment verification prior to registration.
@@ -74,6 +75,7 @@ class _RegistrationPaywallSheetState extends State<RegistrationPaywallSheet> {
           orderIdPrefix: 'REG_FEE',
           showLoadingModal: true,
           showSuccessDialog: true,
+          showFailureSnackbar: false,
           successTitle: 'രജിസ്ട്രേഷൻ ഫീസ് വിജയകരം! 🎉',
           successSubtitle:
               'Cashfree വഴി ₹${widget.amount.toInt()} വിജയകരമായി അടച്ചു.',
@@ -92,7 +94,10 @@ class _RegistrationPaywallSheetState extends State<RegistrationPaywallSheet> {
             if (!mounted) return;
             setState(() => _isProcessing = false);
             HapticHelper.error();
-            AppToast.showError(context, 'പേയ്‌മെന്റ് പരാജയപ്പെട്ടു: $errorMsg');
+            AppToast.showError(
+              context,
+              CashfreePaymentHelper.toMalayalamErrorMessage(errorMsg),
+            );
           },
           onCancel: () {
             if (!mounted) return;
@@ -108,7 +113,10 @@ class _RegistrationPaywallSheetState extends State<RegistrationPaywallSheet> {
       if (!mounted) return;
       setState(() => _isProcessing = false);
       HapticHelper.error();
-      AppToast.showError(context, 'പേയ്‌മെന്റ് പരാജയപ്പെട്ടു: $e');
+      AppToast.showError(
+        context,
+        CashfreePaymentHelper.toMalayalamErrorMessage(e.toString()),
+      );
     }
   }
 

@@ -13,6 +13,7 @@ import '../../core/services/update_checker.dart';
 import '../../core/services/in_app_update_service.dart';
 import '../auth_splash/guest_page.dart';
 import '../../core/config/admin_config.dart';
+import '../../core/services/support_contact_service.dart';
 import '../admin/widgets/admin_feature_toggle_panel.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -332,9 +333,17 @@ class _SettingsPageState extends State<SettingsPage> {
                   l10n?.helpAndSupport ?? 'Help & Support',
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
-                subtitle: const Text(
-                  'സൂപ്പർ അഡ്മിൻ റിനീഷ് (Rineesh): +918129057934',
-                  style: TextStyle(fontSize: 12),
+                subtitle: ListenableBuilder(
+                  listenable: SupportContactService.instance,
+                  builder: (context, _) {
+                    final contact = SupportContactService.instance.current;
+                    return Text(
+                      'സൂപ്പർ അഡ്മിൻ റിനീഷ് (Rineesh): ${contact.phone} • ${contact.email}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12),
+                    );
+                  },
                 ),
                 trailing: const Icon(Icons.chevron_right, color: Colors.grey),
                 onTap: () {

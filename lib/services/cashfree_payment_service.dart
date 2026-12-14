@@ -9,8 +9,8 @@ import 'package:flutter_cashfree_pg_sdk/api/cfpayment/cfdropcheckoutpayment.dart
 import 'package:flutter_cashfree_pg_sdk/api/cferrorresponse/cferrorresponse.dart';
 import 'package:flutter_cashfree_pg_sdk/utils/cfenums.dart';
 import 'package:flutter_cashfree_pg_sdk/utils/cfexceptions.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 
+import '../core/services/cashfree_payment_helper.dart';
 import '../core/services/payment_service.dart';
 
 export '../core/services/payment_service.dart';
@@ -66,14 +66,15 @@ class CashfreePaymentService {
       },
       // പേയ്മെന്റിൽ എന്തെങ്കിലും പിഴവ് വന്നാൽ
       (CFErrorResponse errorResponse, String orderId) {
-        final errorMsg = errorResponse.getMessage() ?? "പേയ്മെന്റ് റദ്ദാക്കി അല്ലെങ്കിൽ പരാജയപ്പെട്ടു";
-        debugPrint("[CashfreePaymentService] Payment error: $errorMsg (code: ${errorResponse.getCode()})");
+        final rawError = errorResponse.getMessage() ?? "പേയ്മെന്റ് റദ്ദാക്കി അല്ലെങ്കിൽ പരാജയപ്പെട്ടു";
+        final errorMsg = CashfreePaymentHelper.toMalayalamErrorMessage(rawError);
+        debugPrint("[CashfreePaymentService] Payment error: $rawError (code: ${errorResponse.getCode()})");
         if (onPaymentFailure != null) {
           onPaymentFailure(errorMsg);
         } else if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text("പേയ്മെന്റ് പരാജയപ്പെട്ടു അല്ലെങ്കിൽ റദ്ദാക്കി: $errorMsg"),
+              content: Text(errorMsg),
               backgroundColor: Colors.red,
             ),
           );
@@ -94,13 +95,9 @@ class CashfreePaymentService {
     String? paymentLink,
     bool? isProduction,
   }) async {
-    String envSetting = 'SANDBOX';
-    try {
-      if (dotenv.isInitialized) {
-        envSetting = (dotenv.env['CASHFREE_ENVIRONMENT'] ?? 'SANDBOX').trim().toUpperCase();
-      }
-    } catch (_) {}
-    final bool isProd = isProduction ?? (envSetting == 'PROD' || envSetting == 'PRODUCTION');
+    final bool isProd = CashfreePaymentHelper.resolveIsProduction(
+      explicitIsProduction: isProduction,
+    );
     final cfEnv = isProd ? CFEnvironment.PRODUCTION : CFEnvironment.SANDBOX;
 
     // 1. Web handling: Open hosted payment session link directly
@@ -195,9 +192,10 @@ class CashfreePaymentService {
       final validOrderId = orderData['order_id']?.toString() ?? orderId ?? '';
 
       if (sessionId != null && sessionId.isNotEmpty) {
-        final envSetting = dotenv.env['CASHFREE_ENVIRONMENT'] ?? 'test';
-        final bool isProd = isProduction ??
-            (envSetting.toLowerCase() == 'prod' || envSetting.toLowerCase() == 'production');
+        final bool isProd = CashfreePaymentHelper.resolveOrderIsProduction(
+          orderData,
+          fallbackIsProduction: isProduction,
+        );
 
         startLifetimePayment(
           orderId: validOrderId,
