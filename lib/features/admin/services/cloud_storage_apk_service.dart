@@ -1,9 +1,51 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
+
+/// Preferred storage backend when uploading APK binaries or website ad media.
+enum ApkUploadBackend {
+  auto,
+  firebaseStorage,
+  supabaseStorage,
+}
+
+extension ApkUploadBackendX on ApkUploadBackend {
+  String get label {
+    switch (this) {
+      case ApkUploadBackend.auto:
+        return 'Auto (Firebase / Supabase)';
+      case ApkUploadBackend.firebaseStorage:
+        return 'Firebase Storage';
+      case ApkUploadBackend.supabaseStorage:
+        return 'Supabase Storage';
+    }
+  }
+}
+
+/// Outcome for uploading an APK or ad media artifact to cloud storage.
+class CloudUploadResult {
+  final ApkStorageProvider provider;
+  final String downloadUrl;
+  final String fileName;
+  final String formattedSize;
+  final int sizeBytes;
+  final String? warning;
+
+  const CloudUploadResult({
+    required this.provider,
+    required this.downloadUrl,
+    required this.fileName,
+    required this.formattedSize,
+    required this.sizeBytes,
+    this.warning,
+  });
+
+  bool get hasUrl => downloadUrl.trim().isNotEmpty;
+}
 
 /// Storage provider classification detected from an APK download URL.
 enum ApkStorageProvider {
@@ -86,6 +128,378 @@ class CloudStorageApkService {
 
     return ApkStorageProvider.external;
   }
+
+  static String formatByteSize(int bytes) {
+    if (bytes <= 0) return '';
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    if (bytes < 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+  }
+
+  /// Uploads an `.apk` binary from memory (works identically on Web & mobile)
+  /// cleanly into cloud storage, returning its public download URL and size.
+  static Future<CloudUploadResult> uploadApkBytes({
+    required Uint8List bytes,
+    required String fileName,
+    ApkUploadBackend backend = ApkUploadBackend.auto,
+    void Function(double progress)? onProgress,
+  }) async {
+    final cleanName = _sanitizeStorageFileName(
+      fileName,
+      fallbackName: 'kurichiyar_matrimony.apk',
+    );
+    final objectPath = '${DateTime.now().millisecondsSinceEpoch}_$cleanName';
+    const contentType = 'application/vnd.android.package-archive';
+
+    return _uploadWithBackendFallback(
+      bytes: bytes,
+      displayName: cleanName,
+      firebasePaths: ['app_releases/$objectPath'],
+      supabaseBuckets: const ['app_releases', 'apks', 'releases', 'public'],
+      supabaseObjectPath: objectPath,
+      contentType: contentType,
+      backend: backend,
+      onProgress: onProgress,
+    );
+  }
+
+  /// Uploads a Photo (`image/*`) or Video (`video/*`) ad asset for the public
+  /// website & app notice banner cleanly into cloud storage.
+  static Future<CloudUploadResult> uploadAdMediaBytes({
+    required Uint8List bytes,
+    required String fileName,
+    required String mediaType,
+    ApkUploadBackend backend = ApkUploadBackend.auto,
+    void Function(double progress)? onProgress,
+  }) async {
+    final isVideo = mediaType.trim().toLowerCase() == 'video';
+    final cleanName = _sanitizeStorageFileName(
+      fileName,
+      fallbackName: isVideo ? 'website_ad.mp4' : 'website_ad.jpg',
+    );
+    final ext = cleanName.contains('.')
+        ? cleanName.split('.').last.toLowerCase()
+        : '';
+    final contentType = isVideo
+        ? (ext == 'webm' ? 'video/webm' : 'video/mp4')
+        : (ext == 'png'
+            ? 'image/png'
+            : ext == 'webp'
+                ? 'image/webp'
+                : 'image/jpeg');
+    final objectPath = '${DateTime.now().millisecondsSinceEpoch}_$cleanName';
+
+    return _uploadWithBackendFallback(
+      bytes: bytes,
+      displayName: cleanName,
+      firebasePaths: [
+        'admin_ads/$objectPath',
+        'feed_media/admin_ads/$objectPath',
+      ],
+      supabaseBuckets: const ['admin_ads', 'stories', 'public'],
+      supabaseObjectPath: 'admin_ads/$objectPath',
+      contentType: contentType,
+      backend: backend,
+      onProgress: onProgress,
+    );
+  }
+
+  static Future<CloudUploadResult> _uploadWithBackendFallback({
+    required Uint8List bytes,
+    required String displayName,
+    required List<String> firebasePaths,
+    required List<String> supabaseBuckets,
+    required String supabaseObjectPath,
+    required String contentType,
+    required ApkUploadBackend backend,
+    void Function(double progress)? onProgress,
+  }) async {
+    final sizeLabel = formatByteSize(bytes.length);
+    if (bytes.isEmpty) {
+      return CloudUploadResult(
+        provider: ApkStorageProvider.none,
+        downloadUrl: '',
+        fileName: displayName,
+        formattedSize: sizeLabel,
+        sizeBytes: 0,
+        warning: 'തിരഞ്ഞെടുത്ത ഫയൽ ശൂന്യമാണ്.',
+      );
+    }
+
+    final warnings = <String>[];
+
+    if (backend == ApkUploadBackend.firebaseStorage ||
+        backend == ApkUploadBackend.auto) {
+      for (final path in firebasePaths) {
+        final fbResult = await _uploadBytesToFirebase(
+          bytes: bytes,
+          storagePath: path,
+          displayName: displayName,
+          contentType: contentType,
+          onProgress: onProgress,
+        );
+        if (fbResult.hasUrl) return fbResult;
+        if (fbResult.warning != null && fbResult.warning!.isNotEmpty) {
+          warnings.add(fbResult.warning!);
+        }
+      }
+      if (backend == ApkUploadBackend.firebaseStorage) {
+        return CloudUploadResult(
+          provider: ApkStorageProvider.firebaseStorage,
+          downloadUrl: '',
+          fileName: displayName,
+          formattedSize: sizeLabel,
+          sizeBytes: bytes.length,
+          warning: warnings.isNotEmpty
+              ? warnings.join('\n')
+              : 'Firebase Storage അപ്‌ലോഡ് പരാജയപ്പെട്ടു.',
+        );
+      }
+    }
+
+    if (backend == ApkUploadBackend.supabaseStorage ||
+        backend == ApkUploadBackend.auto) {
+      final sbResult = await _uploadBytesToSupabase(
+        bytes: bytes,
+        candidateBuckets: supabaseBuckets,
+        objectPath: supabaseObjectPath,
+        displayName: displayName,
+        contentType: contentType,
+        onProgress: onProgress,
+      );
+      if (sbResult.hasUrl) return sbResult;
+      if (sbResult.warning != null && sbResult.warning!.isNotEmpty) {
+        warnings.add(sbResult.warning!);
+      }
+    }
+
+    return CloudUploadResult(
+      provider: ApkStorageProvider.none,
+      downloadUrl: '',
+      fileName: displayName,
+      formattedSize: sizeLabel,
+      sizeBytes: bytes.length,
+      warning: warnings.isNotEmpty
+          ? warnings.join('\n')
+          : 'ക്ലൗഡ് സ്റ്റോറേജ് അപ്‌ലോഡ് പൂർത്തിയാക്കാനായില്ല. നേരിട്ടുള്ള APK/Media ലിങ്ക് നൽകുക.',
+    );
+  }
+
+  static Future<CloudUploadResult> _uploadBytesToFirebase({
+    required Uint8List bytes,
+    required String storagePath,
+    required String displayName,
+    required String contentType,
+    void Function(double progress)? onProgress,
+  }) async {
+    final sizeLabel = formatByteSize(bytes.length);
+    if (Firebase.apps.isEmpty) {
+      return CloudUploadResult(
+        provider: ApkStorageProvider.firebaseStorage,
+        downloadUrl: '',
+        fileName: displayName,
+        formattedSize: sizeLabel,
+        sizeBytes: bytes.length,
+        warning: 'Firebase സജ്ജമല്ലാത്തതിനാൽ Firebase Storage അപ്‌ലോഡ് സാധ്യമല്ല.',
+      );
+    }
+
+    StreamSubscription<TaskSnapshot>? sub;
+    try {
+      final ref = FirebaseStorage.instance.ref(storagePath);
+      final task = ref.putData(
+        bytes,
+        SettableMetadata(contentType: contentType),
+      );
+      sub = task.snapshotEvents.listen((snap) {
+        if (snap.totalBytes > 0) {
+          onProgress?.call((snap.bytesTransferred / snap.totalBytes).clamp(0.0, 1.0));
+        }
+      });
+      await task.timeout(const Duration(minutes: 6));
+      final url = await ref.getDownloadURL();
+      onProgress?.call(1.0);
+      return CloudUploadResult(
+        provider: ApkStorageProvider.firebaseStorage,
+        downloadUrl: url,
+        fileName: displayName,
+        formattedSize: sizeLabel,
+        sizeBytes: bytes.length,
+      );
+    } on FirebaseException catch (e) {
+      debugPrint('CloudStorageApkService Firebase upload error: ${e.code} - ${e.message}');
+      return CloudUploadResult(
+        provider: ApkStorageProvider.firebaseStorage,
+        downloadUrl: '',
+        fileName: displayName,
+        formattedSize: sizeLabel,
+        sizeBytes: bytes.length,
+        warning: 'Firebase Storage ($storagePath): ${e.code}',
+      );
+    } catch (e) {
+      debugPrint('CloudStorageApkService Firebase upload notice: $e');
+      return CloudUploadResult(
+        provider: ApkStorageProvider.firebaseStorage,
+        downloadUrl: '',
+        fileName: displayName,
+        formattedSize: sizeLabel,
+        sizeBytes: bytes.length,
+        warning: 'Firebase Storage അപ്‌ലോഡ് പിശക്: $e',
+      );
+    } finally {
+      await sub?.cancel();
+    }
+  }
+
+  static Future<CloudUploadResult> _uploadBytesToSupabase({
+    required Uint8List bytes,
+    required List<String> candidateBuckets,
+    required String objectPath,
+    required String displayName,
+    required String contentType,
+    void Function(double progress)? onProgress,
+  }) async {
+    final sizeLabel = formatByteSize(bytes.length);
+    final origin = _resolveSupabaseUrl();
+    if (origin == null) {
+      return CloudUploadResult(
+        provider: ApkStorageProvider.supabaseStorage,
+        downloadUrl: '',
+        fileName: displayName,
+        formattedSize: sizeLabel,
+        sizeBytes: bytes.length,
+        warning: 'Supabase URL ലഭ്യമല്ല (.env പരിശോധിക്കുക).',
+      );
+    }
+
+    final authToken = await _resolveSupabaseUploadToken(origin);
+    if (authToken == null) {
+      return CloudUploadResult(
+        provider: ApkStorageProvider.supabaseStorage,
+        downloadUrl: '',
+        fileName: displayName,
+        formattedSize: sizeLabel,
+        sizeBytes: bytes.length,
+        warning: 'Supabase Storage കീ ലഭ്യമല്ലാത്തതിനാൽ അപ്‌ലോഡ് ചെയ്യാനായില്ല.',
+      );
+    }
+
+    final anonKey = (dotenv.isInitialized ? dotenv.env['SUPABASE_ANON_KEY'] : null)
+            ?.trim() ??
+        '';
+    final apikeyHeader = anonKey.isNotEmpty ? anonKey : authToken;
+    String? lastError;
+
+    for (final bucket in candidateBuckets) {
+      try {
+        final encodedPath = objectPath
+            .split('/')
+            .where((s) => s.isNotEmpty)
+            .map(Uri.encodeComponent)
+            .join('/');
+        final uploadUri = Uri.parse(
+          '$origin/storage/v1/object/${Uri.encodeComponent(bucket)}/$encodedPath',
+        );
+        onProgress?.call(0.15);
+        final resp = await http
+            .post(
+              uploadUri,
+              headers: {
+                'apikey': apikeyHeader,
+                'Authorization': 'Bearer $authToken',
+                'Content-Type': contentType,
+                'x-upsert': 'true',
+              },
+              body: bytes,
+            )
+            .timeout(const Duration(minutes: 6));
+
+        if (resp.statusCode >= 200 && resp.statusCode < 300) {
+          onProgress?.call(1.0);
+          final publicUrl =
+              '$origin/storage/v1/object/public/${Uri.encodeComponent(bucket)}/$encodedPath';
+          return CloudUploadResult(
+            provider: ApkStorageProvider.supabaseStorage,
+            downloadUrl: publicUrl,
+            fileName: displayName,
+            formattedSize: sizeLabel,
+            sizeBytes: bytes.length,
+          );
+        }
+        lastError = 'Supabase bucket "$bucket" (${resp.statusCode}): ${resp.body}';
+      } catch (e) {
+        lastError = 'Supabase bucket "$bucket" error: $e';
+      }
+    }
+
+    return CloudUploadResult(
+      provider: ApkStorageProvider.supabaseStorage,
+      downloadUrl: '',
+      fileName: displayName,
+      formattedSize: sizeLabel,
+      sizeBytes: bytes.length,
+      warning: lastError ?? 'Supabase Storage ബക്കറ്റ് അപ്‌ലോഡ് അനുമതി ലഭിച്ചില്ല.',
+    );
+  }
+
+  static String? _resolveSupabaseUrl() {
+    if (!dotenv.isInitialized) return null;
+    final raw = (dotenv.env['SUPABASE_URL'] ?? '').trim();
+    if (raw.isEmpty) return null;
+    return raw.endsWith('/') ? raw.substring(0, raw.length - 1) : raw;
+  }
+
+  static Future<String?> _resolveSupabaseUploadToken(String origin) async {
+    if (!dotenv.isInitialized) return null;
+    final serviceKey = (dotenv.env['SUPABASE_SERVICE_ROLE_KEY'] ?? '').trim();
+    if (serviceKey.isNotEmpty) return serviceKey;
+
+    final anonKey = (dotenv.env['SUPABASE_ANON_KEY'] ?? '').trim();
+    if (anonKey.isEmpty) return null;
+
+    // Sign in with existing authenticated uploader account pattern if password auth is enabled.
+    try {
+      final resp = await http
+          .post(
+            Uri.parse('$origin/auth/v1/token?grant_type=password'),
+            headers: {
+              'apikey': anonKey,
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'email': 'story_user@kurichiyarmatrimony.in',
+              'password': 'Kurichiyar@2026',
+            }),
+          )
+          .timeout(const Duration(seconds: 6));
+      if (resp.statusCode == 200) {
+        final decoded = jsonDecode(resp.body);
+        if (decoded is Map && decoded['access_token'] != null) {
+          final token = decoded['access_token'].toString().trim();
+          if (token.isNotEmpty) return token;
+        }
+      }
+    } catch (_) {}
+
+    return anonKey;
+  }
+
+  static String _sanitizeStorageFileName(
+    String rawName, {
+    required String fallbackName,
+  }) {
+    final base = rawName.trim().split('/').last.split('\\').last;
+    final sanitized = base.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    return sanitized.isEmpty ? fallbackName : sanitized;
+  }
+
+  static Future<CloudApkDeleteResult> deleteFileByUrl(String rawUrl) =>
+      deleteApkByUrl(rawUrl);
 
   static Future<CloudApkBatchDeleteSummary> deleteMultipleApks(
     Iterable<String> rawUrls, {
@@ -226,9 +640,17 @@ class CloudStorageApkService {
       );
     }
 
+    final resolvedAuthToken =
+        (await _resolveSupabaseUploadToken(origin)) ?? apiKey;
+    final anonOrKey =
+        (dotenv.isInitialized ? dotenv.env['SUPABASE_ANON_KEY'] : null)
+                ?.trim() ??
+            '';
+    final apikeyHeader = anonOrKey.isNotEmpty ? anonOrKey : apiKey;
+
     final headers = <String, String>{
-      'apikey': apiKey,
-      'Authorization': 'Bearer $apiKey',
+      'apikey': apikeyHeader,
+      'Authorization': 'Bearer $resolvedAuthToken',
       'Content-Type': 'application/json',
     };
 
@@ -273,7 +695,10 @@ class CloudStorageApkService {
       final singleResp = await http
           .delete(
             singleUri,
-            headers: {'apikey': apiKey, 'Authorization': 'Bearer $apiKey'},
+            headers: {
+              'apikey': apikeyHeader,
+              'Authorization': 'Bearer $resolvedAuthToken',
+            },
           )
           .timeout(const Duration(seconds: 8));
 

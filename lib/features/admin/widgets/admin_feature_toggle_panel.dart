@@ -6,6 +6,7 @@ import 'admin_app_update_tab.dart';
 import 'admin_data_reset_card.dart';
 import 'admin_toggle_card.dart';
 import 'admin_toggle_sheet_helper.dart';
+import 'admin_website_ads_tab.dart';
 
 /// Admin Feature, Test-Data Reset, and ₹29 Membership Payments Panel.
 class AdminFeatureTogglePanel extends StatefulWidget {
@@ -73,7 +74,7 @@ class _AdminFeatureTogglePanelState extends State<AdminFeatureTogglePanel> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Column(
         children: [
           const Material(
@@ -87,6 +88,7 @@ class _AdminFeatureTogglePanelState extends State<AdminFeatureTogglePanel> {
               tabs: [
                 Tab(icon: Icon(Icons.tune, size: 18), text: 'ഫീച്ചർ കൺട്രോൾ'),
                 Tab(icon: Icon(Icons.system_update_alt_rounded, size: 18), text: 'ആപ്പ് അപ്‌ഡേറ്റ്'),
+                Tab(icon: Icon(Icons.campaign_rounded, size: 18), text: 'പരസ്യങ്ങൾ (Ads)'),
                 Tab(icon: Icon(Icons.workspace_premium_rounded, size: 18), text: '₹29 മെമ്പർഷിപ്പ്'),
               ],
             ),
@@ -96,6 +98,7 @@ class _AdminFeatureTogglePanelState extends State<AdminFeatureTogglePanel> {
               children: [
                 _buildFeatureControls(),
                 const AdminAppUpdateTab(),
+                const AdminWebsiteAdsTab(),
                 const PublicHubMembershipsPage(embedded: true),
               ],
             ),

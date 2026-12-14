@@ -26,7 +26,12 @@
     "ignore": [
       "firebase.json",
       "**/node_modules/**",
-      "generate_sitemap.dart"
+      "generate_sitemap.dart",
+      "**/.env",
+      "**/.env.*",
+      "**/service-account*.json",
+      "landing/app/assets/.env",
+      "landing/app/assets/assets/service-account.json"
     ],
     "headers": [
       {

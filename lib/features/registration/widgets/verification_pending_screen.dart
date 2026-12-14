@@ -16,6 +16,7 @@ import 'package:kurichiyar_matrimony/core/services/firebase_auth_service.dart';
 import 'package:kurichiyar_matrimony/core/services/profile_email_lookup_helper.dart';
 import 'package:kurichiyar_matrimony/core/utils/mock_data.dart';
 import 'package:kurichiyar_matrimony/features/registration/services/pending_status_watcher.dart';
+import 'package:kurichiyar_matrimony/features/registration/widgets/post_registration_platform_prompt_card.dart';
 
 typedef PendingApprovalScreen = VerificationPendingScreen;
 
@@ -504,9 +505,14 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
         body: SafeArea(
           child: Builder(
             builder: (context) {
-              final effectiveUid = _currentUserId ?? FirebaseAuth.instance.currentUser?.uid;
+              final fbUid = Firebase.apps.isNotEmpty
+                  ? FirebaseAuth.instance.currentUser?.uid
+                  : null;
+              final effectiveUid = _currentUserId ?? fbUid;
               return StreamBuilder<DocumentSnapshot>(
-                stream: (effectiveUid != null && effectiveUid.isNotEmpty)
+                stream: (Firebase.apps.isNotEmpty &&
+                        effectiveUid != null &&
+                        effectiveUid.isNotEmpty)
                     ? FirebaseFirestore.instance
                         .collection('kurichiyar_profiles')
                         .doc(effectiveUid)
@@ -543,6 +549,11 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
 
                     // ── MODERN WAITING ANIMATION & STATUS CARD ──
                     _buildWaitingAnimationCard(),
+
+                    const SizedBox(height: 16),
+
+                    // ── WEB POST-REGISTRATION ANDROID APK / IPHONE NOTICE ──
+                    const PostRegistrationPlatformPromptCard(),
 
                     const SizedBox(height: 20),
 

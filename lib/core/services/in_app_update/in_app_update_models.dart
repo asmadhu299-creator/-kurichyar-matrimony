@@ -87,6 +87,8 @@ class AppVersionInfo {
   final String releaseNotes;
   final bool forceUpdate;
   final String fileSize;
+  final String fileName;
+  final String uploadedAt;
   final String source;
   final bool isDeleted;
   final bool isActive;
@@ -101,6 +103,8 @@ class AppVersionInfo {
     required this.releaseNotes,
     required this.forceUpdate,
     this.fileSize = '',
+    this.fileName = '',
+    this.uploadedAt = '',
     this.source = 'app_config/version_control',
     this.isDeleted = false,
     this.isActive = true,
@@ -158,6 +162,55 @@ class AppVersionInfo {
     return 0;
   }
 
+  /// Extracts a human-readable APK file name from metadata fields or download URL.
+  static String extractFileName(
+    Map<String, dynamic> data, {
+    String? fallbackUrl,
+  }) {
+    final raw = (data['apk_file_name'] ??
+            data['apkFileName'] ??
+            data['file_name'] ??
+            data['fileName'] ??
+            '')
+        .toString()
+        .trim();
+    if (raw.isNotEmpty) return raw;
+
+    final candidateUrl = (fallbackUrl ??
+            data['apk_url'] ??
+            data['apkDownloadUrl'] ??
+            data['apk_download_url'] ??
+            data['download_url'] ??
+            data['downloadUrl'] ??
+            data['apkUrl'] ??
+            data['url'] ??
+            '')
+        .toString()
+        .trim();
+    return extractFileNameFromUrl(candidateUrl);
+  }
+
+  static String extractFileNameFromUrl(String rawUrl) {
+    final clean = rawUrl.trim();
+    if (clean.isEmpty) return '';
+    final uri = Uri.tryParse(clean);
+    if (uri == null || uri.pathSegments.isEmpty) return '';
+    final last = Uri.decodeComponent(uri.pathSegments.last);
+    final slashIdx = last.lastIndexOf('/');
+    final segment = slashIdx >= 0 ? last.substring(slashIdx + 1) : last;
+    return segment.trim();
+  }
+
+  static String extractUploadedAt(Map<String, dynamic> data) {
+    final raw = data['published_at_iso'] ??
+        data['uploaded_at_iso'] ??
+        data['uploadedAt'] ??
+        data['created_at'] ??
+        '';
+    if (raw is DateTime) return raw.toIso8601String();
+    return raw.toString().trim();
+  }
+
   bool get isEligibleForDelivery => !isDeleted && isActive && apkUrl.trim().isNotEmpty;
 
   factory AppVersionInfo.fromMap(Map<String, dynamic> data, {String source = 'app_config/version_control'}) {
@@ -199,6 +252,9 @@ class AppVersionInfo {
         .toString()
         .trim();
 
+    final fileName = extractFileName(data, fallbackUrl: apkUrl);
+    final uploadedAt = extractUploadedAt(data);
+
     final forceUpdate = data['force_update'] == true ||
         data['forceUpdate'] == true ||
         data['is_force_update'] == true ||
@@ -218,6 +274,8 @@ class AppVersionInfo {
       releaseNotes: releaseNotes,
       forceUpdate: forceUpdate,
       fileSize: fileSize,
+      fileName: fileName,
+      uploadedAt: uploadedAt,
       source: source,
       isDeleted: isDeleted,
       isActive: isActive,
@@ -232,6 +290,8 @@ class AppVersionInfo {
       'release_notes': releaseNotes,
       'force_update': forceUpdate,
       'file_size': fileSize,
+      'apk_file_name': fileName,
+      'uploaded_at_iso': uploadedAt,
       'source': source,
     };
   }

@@ -1,3 +1,5 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -18,6 +20,7 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
   static const String _kSavedVersionName = 'admin_update_saved_version_name';
   static const String _kSavedVersionCode = 'admin_update_saved_version_code';
   static const String _kSavedApkUrl = 'admin_update_saved_apk_url';
+  static const String _kSavedFileName = 'admin_update_saved_file_name';
   static const String _kSavedFileSize = 'admin_update_saved_file_size';
   static const String _kSavedReleaseNotes = 'admin_update_saved_release_notes';
   static const String _kSavedForceUpdate = 'admin_update_saved_force_update';
@@ -26,6 +29,7 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
   final _versionNameController = TextEditingController();
   final _versionCodeController = TextEditingController();
   final _apkUrlController = TextEditingController();
+  final _fileNameController = TextEditingController();
   final _fileSizeController = TextEditingController();
   final _releaseNotesController = TextEditingController();
 
@@ -34,6 +38,12 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
   bool _forceUpdate = false;
   bool _isLoading = true;
   bool _isSubmitting = false;
+  bool _isUploadingApk = false;
+  double _uploadProgress = 0.0;
+  ApkUploadBackend _selectedBackend = ApkUploadBackend.auto;
+  Uint8List? _selectedApkBytes;
+  String _selectedApkName = '';
+  String _selectedApkSizeLabel = '';
   String? _busyReleaseId;
 
   String _installedVersion = '1.0.3';
@@ -49,6 +59,7 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
     _versionNameController.addListener(_onDraftChanged);
     _versionCodeController.addListener(_onDraftChanged);
     _apkUrlController.addListener(_onDraftChanged);
+    _fileNameController.addListener(_onDraftChanged);
     _fileSizeController.addListener(_onDraftChanged);
     _releaseNotesController.addListener(_onDraftChanged);
     _initData();
@@ -59,11 +70,13 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
     _versionNameController.removeListener(_onDraftChanged);
     _versionCodeController.removeListener(_onDraftChanged);
     _apkUrlController.removeListener(_onDraftChanged);
+    _fileNameController.removeListener(_onDraftChanged);
     _fileSizeController.removeListener(_onDraftChanged);
     _releaseNotesController.removeListener(_onDraftChanged);
     _versionNameController.dispose();
     _versionCodeController.dispose();
     _apkUrlController.dispose();
+    _fileNameController.dispose();
     _fileSizeController.dispose();
     _releaseNotesController.dispose();
     super.dispose();
@@ -81,6 +94,7 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
       await prefs.setString(_kSavedVersionName, _versionNameController.text.trim());
       await prefs.setString(_kSavedVersionCode, _versionCodeController.text.trim());
       await prefs.setString(_kSavedApkUrl, _apkUrlController.text.trim());
+      await prefs.setString(_kSavedFileName, _fileNameController.text.trim());
       await prefs.setString(_kSavedFileSize, _fileSizeController.text.trim());
       await prefs.setString(_kSavedReleaseNotes, _releaseNotesController.text);
       await prefs.setBool(_kSavedForceUpdate, _forceUpdate);
@@ -94,6 +108,7 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
       final savedName = prefs.getString(_kSavedVersionName) ?? '';
       final savedCode = prefs.getString(_kSavedVersionCode) ?? '';
       final savedUrl = prefs.getString(_kSavedApkUrl) ?? '';
+      final savedFileName = prefs.getString(_kSavedFileName) ?? '';
       final savedSize = prefs.getString(_kSavedFileSize) ?? '';
       final savedNotes = prefs.getString(_kSavedReleaseNotes) ?? '';
       final savedForce = prefs.getBool(_kSavedForceUpdate) ?? false;
@@ -107,6 +122,9 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
       }
       if (savedUrl.isNotEmpty && _apkUrlController.text.trim().isEmpty) {
         _apkUrlController.text = savedUrl;
+      }
+      if (savedFileName.isNotEmpty && _fileNameController.text.trim().isEmpty) {
+        _fileNameController.text = savedFileName;
       }
       if (savedSize.isNotEmpty && _fileSizeController.text.trim().isEmpty) {
         _fileSizeController.text = savedSize;
@@ -206,8 +224,144 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
     if (mounted) setState(() {});
   }
 
+  Future<void> _pickApkFile() async {
+    if (_isUploadingApk || _isSubmitting) return;
+    try {
+      FilePickerResult? picked;
+      try {
+        picked = await FilePicker.platform.pickFiles(
+          type: kIsWeb ? FileType.custom : FileType.any,
+          allowedExtensions: kIsWeb ? const ['apk'] : null,
+          withData: true,
+        );
+      } catch (_) {
+        picked = await FilePicker.platform.pickFiles(
+          type: FileType.any,
+          withData: true,
+        );
+      }
+
+      if (picked == null || picked.files.isEmpty) return;
+      final file = picked.files.first;
+      if (!file.name.toLowerCase().endsWith('.apk')) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('ദയവായി ഒരു .apk ഫയൽ മാത്രം തിരഞ്ഞെടുക്കുക.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('തിരഞ്ഞെടുത്ത APK ഫയൽ വായിക്കാനായില്ല (withData).'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+
+      final formatted = CloudStorageApkService.formatByteSize(bytes.length);
+      _isRestoringDraft = true;
+      _fileNameController.text = file.name;
+      _fileSizeController.text = formatted;
+      _isRestoringDraft = false;
+      await _persistFormDraft();
+
+      if (!mounted) return;
+      setState(() {
+        _selectedApkBytes = bytes;
+        _selectedApkName = file.name;
+        _selectedApkSizeLabel = formatted;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('APK ഫയൽ തിരഞ്ഞെടുക്കുന്നതിൽ പിശക്: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<bool> _uploadSelectedApk() async {
+    final bytes = _selectedApkBytes;
+    if (bytes == null || bytes.isEmpty) return true;
+    if (_isUploadingApk) return false;
+
+    setState(() {
+      _isUploadingApk = true;
+      _uploadProgress = 0.0;
+    });
+
+    final result = await CloudStorageApkService.uploadApkBytes(
+      bytes: bytes,
+      fileName: _selectedApkName,
+      backend: _selectedBackend,
+      onProgress: (p) {
+        if (mounted) {
+          setState(() => _uploadProgress = p);
+        }
+      },
+    );
+
+    if (!mounted) return false;
+    setState(() {
+      _isUploadingApk = false;
+      _uploadProgress = result.hasUrl ? 1.0 : 0.0;
+    });
+
+    if (!result.hasUrl) {
+      _showResultFeedback(
+        AdminUpdateActionResult(
+          success: false,
+          message: 'APK അപ്‌ലോഡ് പൂർത്തിയാക്കാനായില്ല.',
+          warnings: [if (result.warning != null) result.warning!],
+        ),
+      );
+      return false;
+    }
+
+    _isRestoringDraft = true;
+    _apkUrlController.text = result.downloadUrl;
+    _fileNameController.text = result.fileName;
+    if (result.formattedSize.isNotEmpty) {
+      _fileSizeController.text = result.formattedSize;
+    }
+    _isRestoringDraft = false;
+    await _persistFormDraft();
+
+    if (mounted) {
+      setState(() {
+        _selectedApkBytes = null;
+        _selectedApkName = '';
+        _selectedApkSizeLabel = '';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'APK അപ്‌ലോഡ് ചെയ്തു (${result.fileName} • ${result.formattedSize}). ഇനി "അപ്‌ഡേറ്റ് പ്രസിദ്ധീകരിക്കുക" അമർത്തുക.',
+          ),
+          backgroundColor: Colors.green.shade700,
+        ),
+      );
+    }
+    return true;
+  }
+
   Future<void> _handlePublish() async {
-    if (_isSubmitting) return;
+    if (_isSubmitting || _isUploadingApk) return;
+
+    if (_selectedApkBytes != null) {
+      final uploaded = await _uploadSelectedApk();
+      if (!uploaded || !mounted) return;
+    }
+
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final parsedCode = int.tryParse(_versionCodeController.text.trim()) ?? 0;
@@ -220,6 +374,7 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
       apkUrl: _apkUrlController.text,
       releaseNotes: _releaseNotesController.text,
       fileSize: _fileSizeController.text,
+      fileName: _fileNameController.text,
       forceUpdate: _forceUpdate,
     );
 
@@ -571,10 +726,35 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
                       Colors.blueGrey.shade800,
                       Colors.blueGrey.shade50,
                     ),
+                  if (live.apkUrl.isNotEmpty)
+                    _buildBadge(
+                      switch (CloudStorageApkService.detectProvider(live.apkUrl)) {
+                        ApkStorageProvider.firebaseStorage => 'Firebase Storage',
+                        ApkStorageProvider.supabaseStorage => 'Supabase Storage',
+                        ApkStorageProvider.external => 'External URL',
+                        ApkStorageProvider.none => '',
+                      },
+                      Colors.teal.shade800,
+                      Colors.teal.shade50,
+                    ),
                 ],
               ),
-              if (_overview.detectedActiveSources.isNotEmpty) ...[
+              if (live.fileName.isNotEmpty) ...[
                 const SizedBox(height: 8),
+                Text(
+                  'APK ഫയൽ: ${live.fileName}',
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+              ],
+              if (live.createdAtIso.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'അപ്‌ലോഡ് തീയതി: ${live.createdAtIso.length >= 16 ? live.createdAtIso.substring(0, 16).replaceFirst('T', ' ') : live.createdAtIso}',
+                  style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
+                ),
+              ],
+              if (_overview.detectedActiveSources.isNotEmpty) ...[
+                const SizedBox(height: 6),
                 Text(
                   'സജീവ ഡോക്യുമെന്റുകൾ: ${_overview.detectedActiveSources.join(', ')}',
                   style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
@@ -603,8 +783,8 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
                     onPressed: _busyReleaseId != null
                         ? null
                         : () => _confirmAndDeleteRelease(live),
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    label: const Text('ഈ അപ്‌ഡേറ്റ് നീക്കം ചെയ്യുക'),
+                    icon: const Icon(Icons.delete_forever_outlined, size: 18),
+                    label: const Text('പഴയ APK നീക്കം ചെയ്യുക (Delete APK)'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.red.shade700,
                       side: BorderSide(color: Colors.red.shade300),
@@ -744,32 +924,65 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
                 },
               ),
               const SizedBox(height: 12),
+              _buildApkFileUploadBox(),
+              const SizedBox(height: 12),
               TextFormField(
                 controller: _apkUrlController,
                 keyboardType: TextInputType.url,
                 decoration: const InputDecoration(
                   labelText: 'APK ഡൗൺലോഡ് ലിങ്ക് (APK URL)',
-                  hintText: 'https://.../app-release.apk',
+                  hintText: 'അപ്‌ലോഡ് ചെയ്യുമ്പോൾ സ്വയം നിറയും അല്ലെങ്കിൽ https://... നൽകുക',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),
                 validator: (v) {
+                  if (_selectedApkBytes != null) return null;
                   final clean = v?.trim().toLowerCase() ?? '';
                   if (!clean.startsWith('http://') &&
                       !clean.startsWith('https://')) {
-                    return 'http:// അല്ലെങ്കിൽ https:// ലിങ്ക് നൽകുക';
+                    return 'http:// അല്ലെങ്കിൽ https:// ലിങ്ക് നൽകുക (അല്ലെങ്കിൽ .apk തിരഞ്ഞെടുക്കുക)';
                   }
                   return null;
                 },
               ),
               const SizedBox(height: 12),
-              TextFormField(
-                controller: _fileSizeController,
-                decoration: const InputDecoration(
-                  labelText: 'ഫയൽ സൈസ് (Optional, ഉദാ: 45 MB)',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final fileNameField = TextFormField(
+                    controller: _fileNameController,
+                    decoration: const InputDecoration(
+                      labelText: 'APK ഫയൽ നാമം (Optional)',
+                      hintText: 'kurichiyar_v1.0.4.apk',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  );
+                  final fileSizeField = TextFormField(
+                    controller: _fileSizeController,
+                    decoration: const InputDecoration(
+                      labelText: 'ഫയൽ സൈസ് (Optional, ഉദാ: 45 MB)',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  );
+                  if (constraints.maxWidth >= 460) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: fileNameField),
+                        const SizedBox(width: 12),
+                        Expanded(child: fileSizeField),
+                      ],
+                    );
+                  }
+                  return Column(
+                    children: [
+                      fileNameField,
+                      const SizedBox(height: 12),
+                      fileSizeField,
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -830,6 +1043,86 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildApkFileUploadBox() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.indigo.shade100),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'പുതിയ APK ഫയൽ അപ്‌ലോഡ് ചെയ്യുക (.apk)',
+            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: ApkUploadBackend.values.map((b) {
+              return ChoiceChip(
+                label: Text(b.label, style: const TextStyle(fontSize: 11.5)),
+                selected: _selectedBackend == b,
+                visualDensity: VisualDensity.compact,
+                onSelected: (_isUploadingApk || _isSubmitting)
+                    ? null
+                    : (_) => setState(() => _selectedBackend = b),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              OutlinedButton.icon(
+                onPressed: (_isUploadingApk || _isSubmitting) ? null : _pickApkFile,
+                icon: const Icon(Icons.upload_file_rounded, size: 18),
+                label: Text(
+                  _selectedApkName.isEmpty
+                      ? 'APK ഫയൽ തിരഞ്ഞെടുക്കുക (.apk)'
+                      : 'മാറ്റുക ($_selectedApkName)',
+                ),
+              ),
+              if (_selectedApkBytes != null)
+                ElevatedButton.icon(
+                  onPressed: (_isUploadingApk || _isSubmitting)
+                      ? null
+                      : _uploadSelectedApk,
+                  icon: const Icon(Icons.cloud_upload_outlined, size: 18),
+                  label: Text(
+                    _isUploadingApk
+                        ? 'അപ്‌ലോഡ്: ${(_uploadProgress * 100).round()}%'
+                        : 'ക്ലൗഡിലേക്ക് അപ്‌ലോഡ് ചെയ്യുക ($_selectedApkSizeLabel)',
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF0F766E),
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+            ],
+          ),
+          if (_isUploadingApk) ...[
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+              value: _uploadProgress > 0 ? _uploadProgress : null,
+            ),
+          ] else if (_selectedApkBytes != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              'തിരഞ്ഞെടുത്തത്: $_selectedApkName ($_selectedApkSizeLabel) — താഴെ "അപ്‌ഡേറ്റ് പ്രസിദ്ധീകരിക്കുക" അമർത്തുമ്പോൾ സ്വയം അപ്‌ലോഡ് ആയി പഴയ APK നീക്കം ചെയ്യപ്പെടും.',
+              style: TextStyle(fontSize: 11.5, color: Colors.teal.shade900),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -933,6 +1226,13 @@ class _AdminAppUpdateTabState extends State<AdminAppUpdateTab>
                 _buildBadge(storageTag, Colors.teal.shade800, Colors.teal.shade50),
             ],
           ),
+          if (item.fileName.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              'ഫയൽ: ${item.fileName}${item.fileSize.isNotEmpty ? ' • ${item.fileSize}' : ''}',
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+            ),
+          ],
           if (dateText.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(

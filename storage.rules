@@ -216,6 +216,24 @@ service firebase.storage {
                    && request.resource.size < 10 * 1024 * 1024;
     }
 
+    // 📦 Admin App APK Releases (Public download read; admin-only write/delete)
+    match /app_releases/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAppAdmin()
+                   && request.resource.size < 250 * 1024 * 1024;
+      allow delete: if isAppAdmin();
+    }
+
+    // 📣 Website & Notice Photo/Video Ads (Public display read; admin-only write/delete)
+    match /admin_ads/{allPaths=**} {
+      allow read: if true;
+      allow write: if isAppAdmin()
+                   && (request.resource.contentType.matches('image/.*')
+                       || request.resource.contentType.matches('video/.*'))
+                   && request.resource.size < 50 * 1024 * 1024;
+      allow delete: if isAppAdmin();
+    }
+
     // 🚫 DEFAULT DENY: All unhandled storage paths are blocked
     match /{allPaths=**} {
       allow read, write: if false;

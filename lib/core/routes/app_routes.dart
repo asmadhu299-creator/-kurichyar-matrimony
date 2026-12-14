@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../../features/admin/admin_web_portal_screen.dart';
 import '../../features/admin/public_hub_memberships_page.dart';
 import '../../features/auth/login_page.dart';
 import '../../features/auth_splash/guest_page.dart';
@@ -49,6 +50,8 @@ Map<String, WidgetBuilder> buildAppRoutes() => {
       '/register': (_) => const RegistrationWizard(),
       '/agent_register': (_) => const GuestScreen(),
       '/agent_dashboard': (_) => const AuthWrapper(child: DashboardShell()),
+      '/admin': (_) => const AdminWebPortalScreen(initialTabIndex: 0),
+      '/admin_web': (_) => const AdminWebPortalScreen(initialTabIndex: 0),
       '/admin_public_hub_memberships': (_) => const PublicHubMembershipsPage(),
       '/waiting': (_) => const WaitingScreen(),
       '/dashboard': (_) => const AuthWrapper(child: DashboardShell()),

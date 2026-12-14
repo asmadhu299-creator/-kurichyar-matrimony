@@ -32,7 +32,10 @@ class _AgentFastRegistrationScreenState
   }
 
   Future<void> _pickImage() async {
-    final pickedFile = await AppImagePicker.pickFromGallery(context: context);
+    final pickedFile = await AppImagePicker.pickFromGallery(
+      context: context,
+      bypassGuestRestriction: true,
+    );
     if (pickedFile != null) {
       setState(() {
         _selectedImage = File(pickedFile.path);

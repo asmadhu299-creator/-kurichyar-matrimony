@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:image_picker/image_picker.dart';
 import 'guest_permission_service.dart';
@@ -11,17 +12,32 @@ class AppImagePicker {
   static final ImagePicker _picker = ImagePicker();
   static ImagePicker get instance => _picker;
 
+  /// Returns true when the guest login/register modal should block picking media.
+  static bool shouldBlockGuestUpload({
+    required bool hasContext,
+    required bool bypassGuestRestriction,
+    bool? isGuestOverride,
+  }) {
+    if (bypassGuestRestriction || !hasContext) return false;
+    return isGuestOverride ?? GuestPermissionService.isGuest;
+  }
+
   /// Pick image with automatic JPEG conversion and <= 1 MB compression pipeline.
-  /// Automatically checks guest mode and blocks uploads if [context] is provided.
+  /// Checks guest mode and blocks uploads if [context] is provided unless
+  /// [bypassGuestRestriction] is true (e.g. registration & ID proof flows).
   static Future<XFile?> pickImage({
     BuildContext? context,
     ImageSource source = ImageSource.camera,
     double maxWidth = 1920,
     double maxHeight = 1920,
     int imageQuality = 85,
+    bool bypassGuestRestriction = false,
   }) async {
-    if (context != null && GuestPermissionService.isGuest) {
-      GuestPermissionService.showUploadRestrictedDialog(context);
+    if (shouldBlockGuestUpload(
+      hasContext: context != null,
+      bypassGuestRestriction: bypassGuestRestriction,
+    )) {
+      GuestPermissionService.showUploadRestrictedDialog(context!);
       return null;
     }
 
@@ -33,6 +49,7 @@ class AppImagePicker {
     );
 
     if (picked == null) return null;
+    if (kIsWeb) return picked;
 
     final compressedFile = await ImageCompressionService.compressImageFile(
       File(picked.path),
@@ -51,6 +68,7 @@ class AppImagePicker {
     double maxWidth = 1920,
     double maxHeight = 1920,
     int imageQuality = 85,
+    bool bypassGuestRestriction = false,
   }) async {
     return await pickImage(
       context: context,
@@ -58,6 +76,7 @@ class AppImagePicker {
       maxWidth: maxWidth,
       maxHeight: maxHeight,
       imageQuality: imageQuality,
+      bypassGuestRestriction: bypassGuestRestriction,
     );
   }
 
@@ -67,6 +86,7 @@ class AppImagePicker {
     double maxWidth = 1920,
     double maxHeight = 1920,
     int imageQuality = 85,
+    bool bypassGuestRestriction = false,
   }) async {
     return await pickImage(
       context: context,
@@ -74,6 +94,7 @@ class AppImagePicker {
       maxWidth: maxWidth,
       maxHeight: maxHeight,
       imageQuality: imageQuality,
+      bypassGuestRestriction: bypassGuestRestriction,
     );
   }
 }

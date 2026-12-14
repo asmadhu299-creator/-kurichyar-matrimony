@@ -31,6 +31,7 @@ class _ForcePhotoUploadScreenState extends State<ForcePhotoUploadScreen> {
       final picked = await AppImagePicker.pickImage(
         context: context,
         source: source,
+        bypassGuestRestriction: true,
       );
 
       if (picked != null) {

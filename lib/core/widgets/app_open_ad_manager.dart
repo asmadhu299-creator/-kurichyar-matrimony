@@ -11,6 +11,9 @@ class AppOpenAdManager {
   AppOpenAd? _appOpenAd;
   bool _isShowingAd = false;
 
+  /// Suppresses full-screen resume ads while Step 7 camera/picker flows run.
+  static bool suppressAdOnResume = false;
+
   /// Maximum duration to wait for an ad to load before timing out.
   final Duration maxCacheDuration = const Duration(hours: 4);
   DateTime? _appOpenLoadTime;
@@ -48,6 +51,9 @@ class AppOpenAdManager {
   }
 
   void showAdIfAvailable() async {
+    if (suppressAdOnResume) {
+      return;
+    }
     if (!isAdAvailable) {
       debugPrint('Tried to show ad before available.');
       loadAd();

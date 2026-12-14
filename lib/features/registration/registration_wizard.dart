@@ -36,6 +36,9 @@ import 'widgets/registration_footer_links.dart';
 import 'services/step1_email_check_helper.dart';
 import 'services/step9_submission_helper.dart';
 import 'services/registration_draft_cleanup_helper.dart';
+import 'services/id_camera_crop_helper.dart';
+import 'services/registration_id_storage_helper.dart';
+import 'services/step7_id_processing_helper.dart';
 import 'services/registration_payload_builder.dart';
 import 'services/registration_preferences_payload.dart';
 import 'services/registration_localizer.dart';
@@ -44,10 +47,16 @@ import '../../core/services/admin_profile_approval_service.dart';
 import '../../core/services/profile_email_lookup_helper.dart';
 import '../../core/services/registration_route_helper.dart';
 import '../../core/services/id_document_ocr_extractor.dart';
+import '../../core/services/id_image_quality_analyzer.dart';
+import '../../core/services/id_verification_calculator.dart';
 import '../../core/services/photo_quality_validator_service.dart';
 import '../../core/utils/photo_helper.dart';
+import '../../core/widgets/app_open_ad_manager.dart';
 import 'theme/registration_theme.dart';
+import 'widgets/id_detected_card_badge.dart';
+import 'widgets/id_verification_status_card.dart';
 import 'widgets/registration_progress_header.dart';
+import 'widgets/step7_id_camera_screen.dart';
 import '../../widgets/tharavadu/add_tharavadu_dialog.dart';
 import '../../core/widgets/support_dialog.dart';
 import '../../core/utils/age_preference_helper.dart';
@@ -431,51 +440,61 @@ class _RegistrationWizardState extends State<RegistrationWizard>
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: RegistrationTheme.theme(context),
-      child: Scaffold(
-        backgroundColor: RegistrationTheme.canvasBackground,
-        resizeToAvoidBottomInset: true,
-        appBar: widget.isPreviewMode
-            ? null
-            : AppBar(
-                title: Text(
-                  AppLocalizations.of(context)!.createProfile,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.2,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _handleWizardBackNavigation();
+      },
+      child: Theme(
+        data: RegistrationTheme.theme(context),
+        child: Scaffold(
+          backgroundColor: RegistrationTheme.canvasBackground,
+          resizeToAvoidBottomInset: true,
+          appBar: widget.isPreviewMode
+              ? null
+              : AppBar(
+                  leading: BackButton(
+                    onPressed: _handleWizardBackNavigation,
                   ),
+                  title: Text(
+                    AppLocalizations.of(context)!.createProfile,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                  elevation: 0,
+                  backgroundColor: RegistrationTheme.canvasBackground,
+                  foregroundColor: RegistrationTheme.primaryNavy,
+                  actions: [
+                    IconButton(
+                      icon: const Icon(Icons.help_outline_rounded),
+                      onPressed: _showSupportMenu,
+                      tooltip: 'Help / Support',
+                    ),
+                  ],
                 ),
-                elevation: 0,
-                backgroundColor: RegistrationTheme.canvasBackground,
-                foregroundColor: RegistrationTheme.primaryNavy,
-                actions: [
-                  IconButton(
-                    icon: const Icon(Icons.help_outline_rounded),
-                    onPressed: _showSupportMenu,
-                    tooltip: 'Help / Support',
-                  ),
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!widget.isPreviewMode)
+                    RegistrationProgressHeader(
+                      currentStep: _currentStep,
+                      totalSteps: _totalSteps,
+                      onSupportTap: _showSupportMenu,
+                    ),
+                  _buildStepWidget(_currentStep),
+                  const SizedBox(height: 24),
                 ],
               ),
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!widget.isPreviewMode)
-                  RegistrationProgressHeader(
-                    currentStep: _currentStep,
-                    totalSteps: _totalSteps,
-                    onSupportTap: _showSupportMenu,
-                  ),
-                _buildStepWidget(_currentStep),
-                const SizedBox(height: 24),
-              ],
             ),
           ),
+          bottomNavigationBar: !widget.isPreviewMode ? BottomBar(this) : null,
         ),
-        bottomNavigationBar: !widget.isPreviewMode ? BottomBar(this) : null,
       ),
     );
   }

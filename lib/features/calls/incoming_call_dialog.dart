@@ -2,11 +2,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
+import '../../core/services/call_privacy_patterns.dart';
 import '../../core/services/call_service.dart';
 import '../../core/services/call_signal_guard.dart';
 import '../../core/utils/haptic_helper.dart';
 import 'incoming_call_dialog_ui.dart';
-import 'secure_audio_call_screen.dart';
+import 'services/call_accept_navigation_helper.dart';
 import 'webrtc_incoming_call_screen.dart';
 
 /// High-priority incoming call dialog with immediate remote dismissal and replay protection.
@@ -89,12 +90,28 @@ class _IncomingCallDialogState extends State<IncomingCallDialog> with SingleTick
 
   void _closeLocally() { _silenceAndMark(); if (mounted && Navigator.canPop(context)) Navigator.pop(context); }
 
-  void _acceptCall() {
+  Future<void> _acceptCall() async {
     _silenceAndMark();
-    final nav = Navigator.of(context); if (nav.canPop()) nav.pop();
-    nav.push(MaterialPageRoute(builder: (_) => widget.isWebRtcVoip || widget.callType == 'webrtc_voip'
-        ? WebRtcIncomingCallScreen(callId: widget.callId, callerName: widget.callerName, currentUserId: widget.currentUserId)
-        : SecureAudioCallScreen(currentUserId: widget.currentUserId, targetUserId: widget.callerId, targetUserName: widget.callerName, callId: widget.callId, callType: widget.callType, isCaller: false)));
+    final nav = Navigator.of(context);
+    if (nav.canPop()) nav.pop();
+    if (widget.isWebRtcVoip || widget.callType == 'webrtc_voip') {
+      nav.push(MaterialPageRoute(
+        builder: (_) => WebRtcIncomingCallScreen(
+          callId: widget.callId,
+          callerName: CallPrivacyPatterns.redactPhoneFromName(widget.callerName),
+          currentUserId: widget.currentUserId,
+        ),
+      ));
+      return;
+    }
+    await CallAcceptNavigationHelper.acceptAndOpenCall(
+      navigator: nav,
+      callId: widget.callId,
+      callerId: widget.callerId,
+      callerName: widget.callerName,
+      callType: widget.callType,
+      currentUserId: widget.currentUserId,
+    );
   }
 
   Future<void> _rejectCall() async {
@@ -112,6 +129,10 @@ class _IncomingCallDialogState extends State<IncomingCallDialog> with SingleTick
 
   @override
   Widget build(BuildContext context) => IncomingCallDialogBody(
-    pulseController: _pulse, isVideo: widget.callType == 'video', callerName: widget.callerName, onAccept: _acceptCall, onReject: _rejectCall,
+    pulseController: _pulse,
+    isVideo: widget.callType == 'video',
+    callerName: CallPrivacyPatterns.redactPhoneFromName(widget.callerName),
+    onAccept: _acceptCall,
+    onReject: _rejectCall,
   );
 }

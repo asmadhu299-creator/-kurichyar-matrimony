@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../core/models/models.dart';
 import '../../../core/widgets/interest_toggle_button.dart';
-import '../../../core/services/call_service.dart';
 import '../../../core/utils/mock_data.dart';
-import '../../calls/secure_audio_call_screen.dart';
+import '../../calls/services/direct_call_launcher.dart';
 import '../../chat/chat_conversation_screen.dart';
 
 class ProfileActionsWidget extends StatelessWidget {
@@ -345,31 +344,16 @@ class ProfileActionsWidget extends StatelessWidget {
                           final callerId = caller?.id ?? 'user';
                           final callerName = caller?.name ?? 'User';
 
-                          final callId = await CallService.instance
-                              .initiateCallSession(
-                                callerId: callerId,
-                                callerName: callerName,
-                                targetUserId: profile.id,
-                                targetUserName: profile.name,
-                                callType: 'audio',
-                              );
-
-                          if (context.mounted) {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => SecureAudioCallScreen(
-                                  currentUserId: callerId,
-                                  targetUserId: profile.id,
-                                  targetUserName: profile.name,
-                                  callId: callId,
-                                  callType: 'audio',
-                                  isCaller: true,
-                                  maxDurationMinutes: 15,
-                                ),
-                              ),
-                            );
-                          }
+                          await DirectCallLauncher.startDirectCall(
+                            context: context,
+                            callerId: callerId,
+                            callerName: callerName,
+                            targetUserId: profile.id,
+                            targetUserName: profile.name,
+                            callType: 'audio',
+                            callerProfile: caller,
+                            isAdmin: caller?.isAdmin == true,
+                          );
                         },
                         icon: Icon(
                           isMutualMatch ? Icons.phone : Icons.lock,
@@ -410,31 +394,16 @@ class ProfileActionsWidget extends StatelessWidget {
                           final callerId = caller?.id ?? 'user';
                           final callerName = caller?.name ?? 'User';
 
-                          final callId = await CallService.instance
-                              .initiateCallSession(
-                                callerId: callerId,
-                                callerName: callerName,
-                                targetUserId: profile.id,
-                                targetUserName: profile.name,
-                                callType: 'video',
-                              );
-
-                          if (context.mounted) {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => SecureAudioCallScreen(
-                                  currentUserId: callerId,
-                                  targetUserId: profile.id,
-                                  targetUserName: profile.name,
-                                  callId: callId,
-                                  callType: 'video',
-                                  isCaller: true,
-                                  maxDurationMinutes: 15,
-                                ),
-                              ),
-                            );
-                          }
+                          await DirectCallLauncher.startDirectCall(
+                            context: context,
+                            callerId: callerId,
+                            callerName: callerName,
+                            targetUserId: profile.id,
+                            targetUserName: profile.name,
+                            callType: 'video',
+                            callerProfile: caller,
+                            isAdmin: caller?.isAdmin == true,
+                          );
                         },
                         icon: Icon(
                           isMutualMatch ? Icons.videocam : Icons.lock,

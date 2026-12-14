@@ -6,6 +6,7 @@ import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../../firebase_options.dart';
+import '../services/call_privacy_patterns.dart';
 import '../services/call_signal_guard.dart';
 import '../services/fcm_call_guard_helper.dart';
 import '../services/fcm_handler_service.dart';
@@ -41,7 +42,9 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     await FlutterCallkitIncoming.showCallkitIncoming(
       CallKitParams(
         id: callId,
-        nameCaller: message.data['caller_name']?.toString() ?? 'അഡ്മിൻ സപ്പോർട്ട്',
+        nameCaller: CallPrivacyPatterns.redactPhoneFromName(
+          message.data['caller_name']?.toString() ?? 'അഡ്മിൻ സപ്പോർട്ട്',
+        ),
         appName: 'Kurichiyar Matrimony',
         type: isVideo ? 1 : 0,
         duration: remainingMs,

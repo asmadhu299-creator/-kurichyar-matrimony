@@ -71,6 +71,7 @@ class _SmartTharavaduRegistrationScreenState
       final picked = await AppImagePicker.pickImage(
         context: context,
         source: source,
+        bypassGuestRestriction: true,
       );
       if (picked != null) {
         final bytes = await picked.readAsBytes();

@@ -7,6 +7,7 @@ import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import '../../features/calls/incoming_call_dialog.dart';
 import '../utils/mock_data.dart';
 import '../widgets/kurichiyar_matrimony_app.dart';
+import 'call_privacy_patterns.dart';
 import 'call_signal_guard.dart';
 import 'profile_email_lookup_helper.dart';
 
@@ -85,7 +86,9 @@ class IncomingCallListenerHelper {
     final callType = (data['call_type'] ?? 'audio').toString();
     IncomingCallDialog.show(
       navContext, callId: callId, callerId: (data['caller_id'] ?? data['callerId'] ?? '').toString(),
-      callerName: (data['caller_name'] ?? data['callerName'] ?? 'അഡ്മിൻ സപ്പോർട്ട്').toString(),
+      callerName: CallPrivacyPatterns.redactPhoneFromName(
+        (data['caller_name'] ?? data['callerName'] ?? 'അഡ്മിൻ സപ്പോർട്ട്').toString(),
+      ),
       callType: callType, currentUserId: activeKey,
       isWebRtcVoip: data['is_webrtc'] == true || callType == 'webrtc_voip', autoDismissSeconds: remaining,
     );

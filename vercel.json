@@ -1,5 +1,37 @@
 {
+  "version": 2,
+  "outputDirectory": "landing",
+  "headers": [
+    {
+      "source": "/.well-known/(.*)",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json; charset=utf-8"
+        }
+      ]
+    }
+  ],
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/profile/(.*)",
+      "destination": "/api/profile?id=$1"
+    },
+    {
+      "source": "/p/(.*)",
+      "destination": "/api/profile?id=$1"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
+      "source": "/app/:path((?!.*\\.).*)",
+      "destination": "/app/index.html"
+    },
+    {
+      "source": "/((?!api/|\\.well-known/|assets/|icons/|app/|favicon\\.png).*)",
+      "destination": "/index.html"
+    }
   ]
 }

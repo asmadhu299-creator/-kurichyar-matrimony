@@ -22,7 +22,10 @@ class _CorrectionScreenState extends State<CorrectionScreen> {
   bool _isSubmitting = false;
 
   Future<void> _pickImage(bool isProfilePhoto) async {
-    final pickedFile = await AppImagePicker.pickFromGallery(context: context);
+    final pickedFile = await AppImagePicker.pickFromGallery(
+      context: context,
+      bypassGuestRestriction: true,
+    );
     if (pickedFile != null) {
       final file = File(pickedFile.path);
       if (isProfilePhoto) {

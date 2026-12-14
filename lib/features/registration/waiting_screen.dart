@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/profile_email_lookup_helper.dart';
 import '../../core/services/registration_route_helper.dart';
 import 'services/pending_status_watcher.dart';
+import 'widgets/post_registration_platform_prompt_card.dart';
 
 class WaitingScreen extends StatefulWidget {
   const WaitingScreen({super.key});
@@ -400,7 +401,9 @@ class _WaitingScreenState extends State<WaitingScreen> {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 36),
+                          const SizedBox(height: 24),
+                          const PostRegistrationPlatformPromptCard(),
+                          const SizedBox(height: 24),
                           // "Refresh Status" ബട്ടൺ (മാനുവൽ പരിശോധനയ്ക്ക്)
                           SizedBox(
                             width: double.infinity,

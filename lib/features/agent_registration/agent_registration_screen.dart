@@ -153,7 +153,10 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
 
   Future<void> _pickAndVerifyImage() async {
     try {
-      final pickedFile = await AppImagePicker.pickFromGallery(context: context);
+      final pickedFile = await AppImagePicker.pickFromGallery(
+        context: context,
+        bypassGuestRestriction: true,
+      );
       if (pickedFile == null) return;
 
       setState(() => _isLoading = true);

@@ -74,7 +74,10 @@ class _CorrectionRequiredScreenState extends State<CorrectionRequiredScreen> {
   }
 
   Future<void> _pickImage(String field) async {
-    final pickedFile = await AppImagePicker.pickFromGallery(context: context);
+    final pickedFile = await AppImagePicker.pickFromGallery(
+      context: context,
+      bypassGuestRestriction: true,
+    );
 
     if (pickedFile != null) {
       setState(() {

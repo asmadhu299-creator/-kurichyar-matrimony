@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -39,7 +40,7 @@ class DailyCallLimitService {
       localUsed = (prefs.getInt(prefsKeyFor(uid, now: now)) ?? 0).clamp(0, maxDailySeconds);
     } catch (_) {}
 
-    if (!checkRemote) return localUsed;
+    if (!checkRemote || Firebase.apps.isEmpty) return localUsed;
     var remoteUsed = 0;
     try {
       final doc = await FirebaseFirestore.instance
@@ -84,13 +85,16 @@ class DailyCallLimitService {
   }
 
   void _syncRemote(String uid, int usedSeconds, {DateTime? now}) {
-    final dk = dateKeyFor(now);
-    FirebaseFirestore.instance.collection('call_daily_usage').doc('${uid}_$dk').set({
-      'user_id': uid,
-      'date_key': dk,
-      'used_seconds': usedSeconds.clamp(0, maxDailySeconds),
-      'limit_seconds': maxDailySeconds,
-      'updated_at': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true)).catchError((_) {});
+    if (Firebase.apps.isEmpty) return;
+    try {
+      final dk = dateKeyFor(now);
+      FirebaseFirestore.instance.collection('call_daily_usage').doc('${uid}_$dk').set({
+        'user_id': uid,
+        'date_key': dk,
+        'used_seconds': usedSeconds.clamp(0, maxDailySeconds),
+        'limit_seconds': maxDailySeconds,
+        'updated_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)).catchError((_) {});
+    } catch (_) {}
   }
 }

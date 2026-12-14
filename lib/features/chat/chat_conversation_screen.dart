@@ -15,6 +15,7 @@ import '../../core/widgets/watermarked_image.dart';
 import '../../core/services/firebase_firestore_service.dart';
 import '../../core/kinship_validator.dart';
 import '../../core/services/match_status_security_service.dart';
+import '../calls/services/direct_call_launcher.dart';
 
 class ChatConversationScreen extends StatefulWidget {
   final String receiverId;
@@ -667,6 +668,26 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: 'സുരക്ഷിത ഓഡിയോ കോൾ',
+            icon: Icon(
+              _isMutualAccepted && !_kinshipConflict ? Icons.call : Icons.lock_outline,
+              color: _isMutualAccepted && !_kinshipConflict ? Colors.greenAccent : Colors.white54,
+              size: 20,
+            ),
+            onPressed: () => _launchChatCall('audio'),
+          ),
+          IconButton(
+            tooltip: 'സുരക്ഷിത വീഡിയോ കോൾ',
+            icon: Icon(
+              _isMutualAccepted && !_kinshipConflict ? Icons.videocam : Icons.videocam_off_outlined,
+              color: _isMutualAccepted && !_kinshipConflict ? Colors.amberAccent : Colors.white54,
+              size: 21,
+            ),
+            onPressed: () => _launchChatCall('video'),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -731,6 +752,33 @@ class _ChatConversationScreenState extends State<ChatConversationScreen> {
           _buildBottomInputBar(),
         ],
       ),
+    );
+  }
+
+  Future<void> _launchChatCall(String callType) async {
+    if (!_isMutualAccepted || _kinshipConflict) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _kinshipConflict
+                ? 'പൊരുത്തക്കേട് ഉള്ളതിനാൽ കോൾ അനുവദനീയമല്ല.'
+                : 'പരസ്പര താല്പര്യം സ്വീകരിച്ച ശേഷമേ സുരക്ഷിത കോൾ ചെയ്യാൻ കഴിയൂ.',
+          ),
+          backgroundColor: Colors.orange.shade800,
+        ),
+      );
+      return;
+    }
+    final me = MockData().currentUser;
+    await DirectCallLauncher.startDirectCall(
+      context: context,
+      callerId: _currentUserId,
+      callerName: me?.name ?? 'User',
+      targetUserId: widget.receiverId,
+      targetUserName: widget.receiverName,
+      callType: callType,
+      callerProfile: me,
+      isAdmin: me?.isAdmin == true,
     );
   }
 

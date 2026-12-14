@@ -9,9 +9,12 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
   // ignore: unused_field
   bool _isUploadingProfile = false,
       _isUploadingID = false,
+      _isAiProcessingId = false,
+      _isPickerOrCameraActive = false,
       _loadingClans = true,
       _isPhoneVerified = false,
       _isSendingOtp = false;
+  Timer? _aiProcessingSafetyTimer;
   String _simCarrier = '';
   String? _profilePhotoLocalPath;
   String? _idDocumentLocalPath;
@@ -102,6 +105,8 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
   }
 
   Future<void> _pickAndUploadImage(bool isProfile, ImageSource source) async {
+    _isPickerOrCameraActive = true;
+    AppOpenAdManager.suppressAdOnResume = true;
     try {
       // 1. Proactively save draft so current step and data are safe before camera/gallery opens
       await _saveDraft();
@@ -109,10 +114,35 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       await prefs.setString('picker_pending_target', isProfile ? 'profile' : 'id');
 
       if (!mounted) return;
-      final img = await AppImagePicker.pickImage(
-        context: context,
-        source: source,
-      );
+      XFile? img;
+      if (!isProfile && !kIsWeb && source == ImageSource.camera) {
+        final dynamic camResult = await Navigator.of(context).push<dynamic>(
+          MaterialPageRoute(builder: (_) => const Step7IdCameraScreen()),
+        );
+        if (!mounted) return;
+        if (camResult is XFile) {
+          img = camResult;
+        } else if (camResult == false) {
+          img = await AppImagePicker.pickImage(
+            context: context,
+            source: ImageSource.camera,
+            bypassGuestRestriction: true,
+          );
+        }
+      } else {
+        img = await AppImagePicker.pickImage(
+          context: context,
+          source: source,
+          bypassGuestRestriction: true,
+        );
+        if (img != null && !isProfile && !kIsWeb && img.path.isNotEmpty) {
+          final alignedPath = await IdCameraCropHelper.cropToCardFrame(
+            img.path,
+            allowCenterFallback: false,
+          );
+          img = XFile(alignedPath, name: img.name);
+        }
+      }
       if (img == null) {
         await prefs.remove('picker_pending_target');
         return;
@@ -122,31 +152,55 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       await prefs.remove('picker_pending_target');
     } catch (e) {
       _showError('Error: $e');
+    } finally {
+      _isPickerOrCameraActive = false;
+      AppOpenAdManager.suppressAdOnResume = false;
     }
   }
 
   Future<void> _processPickedImage(XFile img, bool isProfile) async {
     try {
+      if (!isProfile) {
+        _startAiProcessingIndicator();
+      }
       final compressedFile = await ImageCompressionService.compressImageFile(File(img.path));
       final bytes = await compressedFile.readAsBytes();
       const mimeType = 'image/jpeg';
       final baseName = img.name.replaceAll(RegExp(r'\.[^.]+$'), '');
       final fileName = '${DateTime.now().millisecondsSinceEpoch}_$baseName.jpg';
 
-      setState(() {
-        if (isProfile) {
+      if (isProfile) {
+        setState(() {
           _profilePhotoError = null;
           _profilePhotoBytes = bytes;
           _profilePhotoLocalPath = compressedFile.path;
           _isUploadingProfile = true;
-        } else {
+        });
+        _saveDraft();
+      } else {
+        final clarity = await IdImageQualityAnalyzer.analyzeBytes(bytes);
+        if (!clarity.isClear) {
+          _clearAiProcessingIndicator();
+          if (mounted) {
+            await Step7IdProcessingHelper.showClarityWarningDialog(
+              context,
+              messageMl: clarity.messageMl,
+              onRetryCamera: () =>
+                  _pickAndUploadImage(false, ImageSource.camera),
+              onPickGallery: () =>
+                  _pickAndUploadImage(false, ImageSource.gallery),
+            );
+          }
+          return;
+        }
+        setState(() {
+          _lastIdClarity = clarity;
           _idDocumentBytes = bytes;
           _idDocumentLocalPath = compressedFile.path;
           _isUploadingID = true;
-        }
-      });
-      // Immediately persist local path and step so user state is never wiped out
-      _saveDraft();
+        });
+        _saveDraft();
+      }
 
       // HARD BLOCKING Photo Quality & AI Validation
       if (isProfile) {
@@ -172,38 +226,53 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
           }
           return; // HARD STOP! Do NOT upload to storage, do NOT save to database!
         }
-      } else if (!kIsWeb) {
+      } else {
         try {
-          final inputImage = InputImage.fromFilePath(img.path);
-          final textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
-          final recognizedText = await textRecognizer.processImage(inputImage);
-          final extractedText = recognizedText.text.toUpperCase();
-          final extractedNumber = IdDocumentOcrExtractor.extractIdNumber(extractedText, _idType);
-
-          if (extractedNumber != null && extractedNumber.isNotEmpty && _idNumberController.text.trim().isEmpty) {
-            setState(() {
-              _idNumberController.text = extractedNumber;
-            });
-            _saveDraft();
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('ID Number Extracted via AI ✨'),
-                  backgroundColor: Colors.indigo,
-                ),
-              );
+          if (!kIsWeb) {
+            TextRecognizer? textRecognizer;
+            try {
+              final ocrPath = img.path.isNotEmpty ? img.path : compressedFile.path;
+              final inputImage = InputImage.fromFilePath(ocrPath);
+              textRecognizer = TextRecognizer(script: TextRecognitionScript.latin);
+              final recognizedText = await textRecognizer.processImage(inputImage);
+              _applyOcrTextToIdField(recognizedText.text, isNewPhoto: true);
+            } catch (e) {
+              debugPrint('ID document OCR notice: $e');
+              _recomputeIdVerification();
+            } finally {
+              await textRecognizer?.close();
             }
+          } else {
+            _recomputeIdVerification();
           }
-          textRecognizer.close();
-        } catch (e) {
-          debugPrint('ID document OCR notice: $e');
+        } finally {
+          _clearAiProcessingIndicator();
         }
       }
 
       // Universal Firebase Storage upload using putData (works on Web & Mobile)
       try {
-        final folder = isProfile ? 'profiles/profile_photos' : 'user_identity_documents';
-        final ref = FirebaseStorage.instance.ref().child('$folder/$fileName');
+        final fbUid = FirebaseAuth.instance.currentUser?.uid.trim() ?? '';
+        if (!isProfile && fbUid.isEmpty) {
+          // User hasn't signed in yet (account created in Step 9): keep ID bytes locally for submit upload.
+          _saveDraft();
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('തിരിച്ചറിയൽ രേഖ തിരഞ്ഞെടുത്തു ✓ (സബ്മിറ്റ് ചെയ്യുമ്പോൾ അപ്‌ലോഡ് ആകും)'),
+                backgroundColor: Colors.green,
+              ),
+            );
+          }
+          return;
+        }
+        final storagePath = isProfile
+            ? 'profiles/profile_photos/$fileName'
+            : RegistrationIdStorageHelper.buildStoragePath(
+                ownerUid: fbUid,
+                fileName: fileName,
+              );
+        final ref = FirebaseStorage.instance.ref().child(storagePath);
         final metadata = SettableMetadata(contentType: mimeType);
         await ref.putData(bytes, metadata).timeout(const Duration(seconds: 120));
         final url = await ref.getDownloadURL();
@@ -278,6 +347,9 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
     } catch (e) {
       _showError('Error processing image: $e');
     } finally {
+      if (!isProfile) {
+        _clearAiProcessingIndicator();
+      }
       if (mounted) {
         setState(() {
           if (isProfile) {
@@ -290,35 +362,52 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
     }
   }
 
-  void _showImageSourceActionSheet(bool isProfile) => showModalBottomSheet(
-    context: context,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-    ),
-    builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: const Icon(Icons.camera_alt),
-            title: const Text('Take Photo (Camera)'),
-            onTap: () {
-              Navigator.pop(ctx);
-              _pickAndUploadImage(isProfile, ImageSource.camera);
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_library),
-            title: const Text('Choose from Gallery'),
-            onTap: () {
-              Navigator.pop(ctx);
-              _pickAndUploadImage(isProfile, ImageSource.gallery);
-            },
-          ),
-        ],
+  void _showImageSourceActionSheet(bool isProfile) {
+    bool actionSelected = false;
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-    ),
-  );
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt),
+              title: Text(
+                isProfile
+                    ? 'Take Photo (Camera)'
+                    : 'ക്യാമറ (കാർഡ് കാണിച്ചാൽ സ്വയം എടുക്കും)',
+              ),
+              subtitle: isProfile
+                  ? null
+                  : const Text(
+                      'ക്യാമറയ്ക്ക് മുന്നിൽ കാർഡ് വ്യക്തമായി പിടിച്ചാൽ മതി',
+                      style: TextStyle(fontSize: 12),
+                    ),
+              onTap: () {
+                if (actionSelected) return;
+                actionSelected = true;
+                if (Navigator.of(ctx).canPop()) Navigator.of(ctx).pop();
+                _pickAndUploadImage(isProfile, ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Choose from Gallery'),
+              onTap: () {
+                if (actionSelected) return;
+                actionSelected = true;
+                if (Navigator.of(ctx).canPop()) Navigator.of(ctx).pop();
+                _pickAndUploadImage(isProfile, ImageSource.gallery);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -610,6 +699,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       'prefRelocateToBrideHome': _prefRelocateToBrideHome,
       'prefIncome': _prefIncome,
       'idType': _idType,
+      'detectedIdType': _detectedIdType,
       'idNumber': _idNumberController.text.trim(),
       'idDocumentUrl': _idDocumentUrl,
       'idDocumentLocalPath': _idDocumentLocalPath,
@@ -803,6 +893,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         _prefRelocateToBrideHome = d['prefRelocateToBrideHome'];
         _prefIncome = d['prefIncome'];
         _idType = d['idType'] ?? _idType;
+        _detectedIdType = d['detectedIdType'];
         if (d['idNumber'] != null && d['idNumber'].toString().isNotEmpty) {
           _idNumberController.text = d['idNumber'].toString();
         }
@@ -910,6 +1001,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
     TharavaduService.instance.removeListener(_onClansUpdated);
     WidgetsBinding.instance.removeObserver(this);
     _debounceTimer?.cancel();
+    _aiProcessingSafetyTimer?.cancel();
     for (var c in [
       _pageController,
       _nameController,
@@ -1278,6 +1370,35 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
     }
   }
 
+  bool get _isBusyLockedForBack =>
+      _isPickerOrCameraActive ||
+      _isAiProcessingId ||
+      _isUploadingID ||
+      _isUploadingProfile ||
+      _isSubmitting;
+
+  void _handleWizardBackNavigation() {
+    if (_isBusyLockedForBack) {
+      _showError(
+        RegistrationLocalizer.tr(
+          context,
+          ml: 'ദയവായി കാത്തിരിക്കുക, രേഖ പ്രോസസ്സ് ചെയ്തുകൊണ്ടിരിക്കുന്നു...',
+          en: 'Please wait while document processing completes...',
+          hi: 'कृपया प्रतीक्षा करें, दस्तावेज़ संसाधित हो रहा है...',
+        ),
+      );
+      return;
+    }
+    if (_currentStep > 0) {
+      _previousStep();
+      return;
+    }
+    _saveDraft();
+    if (mounted && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
   Future<void> _submitFinal() async {
     setState(() {
       _submitError = null;
@@ -1452,7 +1573,13 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       if (_idDocumentBytes != null) {
         try {
           final fileName = '${DateTime.now().millisecondsSinceEpoch}_id_doc.jpg';
-          final ref = FirebaseStorage.instance.ref().child('user_identity_documents/$fileName');
+          final authUid = FirebaseAuth.instance.currentUser?.uid.trim() ?? '';
+          final ownerSegment = authUid.isNotEmpty ? authUid : uid;
+          final storagePath = RegistrationIdStorageHelper.buildStoragePath(
+            ownerUid: ownerSegment,
+            fileName: fileName,
+          );
+          final ref = FirebaseStorage.instance.ref().child(storagePath);
           await ref.putData(_idDocumentBytes!, SettableMetadata(contentType: 'image/jpeg')).timeout(const Duration(seconds: 90));
           _idDocumentUrl = await ref.getDownloadURL();
         } catch (uploadErr) {
@@ -1654,6 +1781,11 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
           legalCheck4: _legalCheck4,
           deviceId: deviceId,
         ),
+        if (_idVerificationSummary != null) ...{
+          'id_verification_score': _idVerificationSummary!.overallScore,
+          'id_clarity_score': _idVerificationSummary!.clarityScore,
+          'id_number_photo_match': _idVerificationSummary!.numberMatchesPhoto,
+        },
       };
       debugPrint('PAYLOAD BUILT SUCCESSFULLY.');
 
@@ -2109,6 +2241,179 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
   Gender _gender = Gender.male;
   Clan? _primaryTharavaduClan, _fatherClan, _motherClan;
   String _idType = 'Aadhaar Card';
+  String? _detectedIdType;
+  bool _hasManuallyEditedIdNumber = false;
+  String? _lastExtractedIdOcrText;
+  String? _lastExtractedIdNumber;
+  String? _lastAutoFilledNumberForCurrentDoc;
+  IdImageClarityResult? _lastIdClarity;
+  IdVerificationSummary? _idVerificationSummary;
+
+  void _startAiProcessingIndicator() {
+    _aiProcessingSafetyTimer?.cancel();
+    if (mounted) {
+      setState(() => _isAiProcessingId = true);
+    } else {
+      _isAiProcessingId = true;
+    }
+    _aiProcessingSafetyTimer = Timer(const Duration(seconds: 10), () {
+      _clearAiProcessingIndicator();
+    });
+  }
+
+  void _clearAiProcessingIndicator() {
+    _aiProcessingSafetyTimer?.cancel();
+    _aiProcessingSafetyTimer = null;
+    if (!_isAiProcessingId) return;
+    if (mounted) {
+      setState(() => _isAiProcessingId = false);
+    } else {
+      _isAiProcessingId = false;
+    }
+  }
+
+  void _recomputeIdVerification() {
+    if (!hasSelectedIdDocument) return;
+    final summary = IdVerificationCalculator.evaluate(
+      clarity: _lastIdClarity,
+      selectedIdType: _idType,
+      detectedIdType: _detectedIdType,
+      extractedNumber: _lastExtractedIdNumber,
+      enteredNumber: _idNumberController.text,
+      rawOcrText: _lastExtractedIdOcrText,
+      photoByteLength: _idDocumentBytes?.length ?? 0,
+    );
+    if (mounted) {
+      setState(() => _idVerificationSummary = summary);
+    } else {
+      _idVerificationSummary = summary;
+    }
+  }
+
+  void _markIdNumberManuallyEdited() {
+    _hasManuallyEditedIdNumber = _idNumberController.text.trim().isNotEmpty;
+    _recomputeIdVerification();
+  }
+
+  void _clearIdNumber() {
+    setState(() {
+      _hasManuallyEditedIdNumber = false;
+      _lastAutoFilledNumberForCurrentDoc = null;
+      _idNumberController.clear();
+    });
+    _recomputeIdVerification();
+    _saveDraft();
+  }
+
+  void _selectIdDocumentType(String nextType) {
+    setState(() {
+      _idType = nextType;
+      _detectedIdType = null;
+      final cachedOcr = _lastExtractedIdOcrText;
+      if (cachedOcr != null && cachedOcr.isNotEmpty) {
+        final candidate = IdDocumentOcrExtractor.extractIdNumber(
+          cachedOcr,
+          nextType,
+        );
+        _lastExtractedIdNumber = candidate;
+        final resolved = Step7IdProcessingHelper.resolveNumberForNewDocument(
+          existingText: _idNumberController.text,
+          hasManuallyEdited: _hasManuallyEditedIdNumber,
+          lastAutoFilledNumber: _lastAutoFilledNumberForCurrentDoc,
+          detectedType: nextType,
+          extractedNumber: candidate,
+        );
+        if (resolved.resetManualEditFlag) {
+          _hasManuallyEditedIdNumber = false;
+        }
+        _lastAutoFilledNumberForCurrentDoc = resolved.nextAutoFilledNumber;
+        if (resolved.shouldUpdateText) {
+          _idNumberController.value = TextEditingValue(
+            text: resolved.nextNumber,
+            selection: TextSelection.collapsed(
+              offset: resolved.nextNumber.length,
+            ),
+          );
+        }
+      }
+    });
+    _recomputeIdVerification();
+    _saveDraft();
+  }
+
+  void _applyOcrTextToIdField(
+    String extractedText, {
+    bool notify = true,
+    bool isNewPhoto = false,
+  }) {
+    _lastExtractedIdOcrText = extractedText;
+    final inspected = IdDocumentOcrExtractor.inspectDocument(
+      extractedText,
+      preferredType: _idType,
+    );
+    final detectedType = inspected.detectedType;
+    final candidate = inspected.number;
+    _lastExtractedIdNumber = candidate;
+
+    final resolved = isNewPhoto
+        ? Step7IdProcessingHelper.resolveNumberForNewDocument(
+            existingText: _idNumberController.text,
+            hasManuallyEdited: _hasManuallyEditedIdNumber,
+            lastAutoFilledNumber: _lastAutoFilledNumberForCurrentDoc,
+            detectedType: detectedType ?? _idType,
+            extractedNumber: candidate,
+          )
+        : (
+            nextNumber: candidate?.trim() ?? '',
+            shouldUpdateText: IdDocumentOcrExtractor.shouldAutoFillExtractedNumber(
+              hasManuallyEdited: _hasManuallyEditedIdNumber,
+              currentText: _idNumberController.text,
+              extractedNumber: candidate,
+            ),
+            resetManualEditFlag: false,
+            nextAutoFilledNumber: candidate?.trim(),
+          );
+
+    setState(() {
+      if (detectedType != null && detectedType.isNotEmpty) {
+        _detectedIdType = detectedType;
+        _idType = detectedType;
+      } else {
+        _detectedIdType = null;
+      }
+      if (resolved.resetManualEditFlag) {
+        _hasManuallyEditedIdNumber = false;
+      }
+      _lastAutoFilledNumberForCurrentDoc = resolved.nextAutoFilledNumber;
+      if (resolved.shouldUpdateText) {
+        _idNumberController.value = TextEditingValue(
+          text: resolved.nextNumber,
+          selection: TextSelection.collapsed(
+            offset: resolved.nextNumber.length,
+          ),
+        );
+      }
+    });
+
+    _recomputeIdVerification();
+    _saveDraft();
+
+    if (notify && resolved.shouldUpdateText && resolved.nextNumber.isNotEmpty && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            RegistrationLocalizer.tr(
+              context,
+              ml: 'തിരിച്ചറിയൽ നമ്പർ ഓട്ടോ-ഫിൽ ചെയ്തു ✓ (തെറ്റുണ്ടെങ്കിൽ തിരുത്താം)',
+              en: 'ID Number Auto-Filled ✨ (Edit if needed)',
+              hi: 'पहचान संख्या स्वतः भरी गई ✨ (यदि आवश्यक हो तो संपादित करें)',
+            ),
+          ),
+          backgroundColor: Colors.indigo,
+        ),
+      );
+    }
+  }
   String? _timeline,
       _residencePreference,
       _parentCarePreference,

@@ -1,8 +1,8 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:video_player/video_player.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'dart:math';
+import '../admin/services/admin_website_ads_service.dart';
 
 class AdminCustomAdWidget extends StatefulWidget {
   const AdminCustomAdWidget({super.key});
@@ -13,8 +13,9 @@ class AdminCustomAdWidget extends StatefulWidget {
 
 class _AdminCustomAdWidgetState extends State<AdminCustomAdWidget> {
   VideoPlayerController? _controller;
-  Map<String, dynamic>? _adData;
+  AdminWebsiteAd? _ad;
   bool _isLoading = true;
+  bool _videoReady = false;
 
   @override
   void initState() {
@@ -24,23 +25,23 @@ class _AdminCustomAdWidgetState extends State<AdminCustomAdWidget> {
 
   Future<void> _fetchRandomAd() async {
     try {
-      final snap = await FirebaseFirestore.instance
-          .collection('admin_custom_ads')
-          .where('is_active', isEqualTo: true)
-          .get();
+      final allAds = await AdminWebsiteAdsService.instance.loadAds(
+        activeOnly: true,
+      );
+      final candidates =
+          allAds.where((a) => a.mediaUrl.isNotEmpty && a.showInAppNotice).toList();
 
-      if (snap.docs.isNotEmpty) {
-        final ads = snap.docs.map((d) => d.data()).toList();
-        final randomAd = ads[Random().nextInt(ads.length)];
+      if (candidates.isEmpty) {
+        if (mounted) setState(() => _isLoading = false);
+        return;
+      }
 
-        if (mounted) {
-          setState(() {
-            _adData = randomAd;
-          });
-          _initializeVideoPlayer(
-            randomAd['image_url'] ?? randomAd['video_url'],
-          );
-        }
+      final randomAd = candidates[Random().nextInt(candidates.length)];
+      if (!mounted) return;
+      setState(() => _ad = randomAd);
+
+      if (randomAd.isVideo) {
+        await _initializeVideoPlayer(randomAd.mediaUrl);
       } else {
         if (mounted) setState(() => _isLoading = false);
       }
@@ -51,19 +52,24 @@ class _AdminCustomAdWidgetState extends State<AdminCustomAdWidget> {
   }
 
   Future<void> _initializeVideoPlayer(String url) async {
-    _controller = VideoPlayerController.networkUrl(Uri.parse(url));
+    final uri = Uri.tryParse(url);
+    if (uri == null) {
+      if (mounted) setState(() => _isLoading = false);
+      return;
+    }
+    _controller = VideoPlayerController.networkUrl(uri);
     try {
       await _controller!.initialize();
-      _controller!.setVolume(0); // Play silently
+      _controller!.setVolume(0);
       _controller!.setLooping(true);
       _controller!.play();
+      _videoReady = _controller!.value.isInitialized;
     } catch (e) {
       debugPrint('Error initializing video ad: $e');
+      _videoReady = false;
     }
     if (mounted) {
-      setState(() {
-        _isLoading = false;
-      });
+      setState(() => _isLoading = false);
     }
   }
 
@@ -74,11 +80,11 @@ class _AdminCustomAdWidgetState extends State<AdminCustomAdWidget> {
   }
 
   Future<void> _handleTap() async {
-    if (_adData != null && _adData!['redirect_url'] != null) {
-      final url = Uri.parse(_adData!['redirect_url']);
-      if (await canLaunchUrl(url)) {
-        await launchUrl(url, mode: LaunchMode.externalApplication);
-      }
+    final redirect = _ad?.redirectUrl.trim() ?? '';
+    if (redirect.isEmpty) return;
+    final url = Uri.tryParse(redirect);
+    if (url != null && await canLaunchUrl(url)) {
+      await launchUrl(url, mode: LaunchMode.externalApplication);
     }
   }
 
@@ -86,19 +92,21 @@ class _AdminCustomAdWidgetState extends State<AdminCustomAdWidget> {
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const SizedBox(
-        height: 250,
+        height: 180,
         child: Center(child: CircularProgressIndicator()),
       );
     }
 
-    if (_adData == null ||
-        _controller == null ||
-        !_controller!.value.isInitialized) {
-      return const SizedBox.shrink(); // Hide if no ad or failed to load
+    final ad = _ad;
+    if (ad == null || ad.mediaUrl.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    if (ad.isVideo && (_controller == null || !_videoReady)) {
+      return const SizedBox.shrink();
     }
 
     return GestureDetector(
-      onTap: _handleTap,
+      onTap: ad.redirectUrl.isNotEmpty ? _handleTap : null,
       child: Card(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         clipBehavior: Clip.antiAlias,
@@ -110,46 +118,93 @@ class _AdminCustomAdWidgetState extends State<AdminCustomAdWidget> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               color: Colors.amber.shade100,
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.campaign, size: 16, color: Colors.amber),
-                  SizedBox(width: 6),
-                  Text(
-                    'Sponsored',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.amber,
+                  Icon(Icons.campaign, size: 16, color: Colors.amber.shade900),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      ad.sponsorName.isNotEmpty ? ad.sponsorName : 'Sponsored',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.amber.shade900,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-            AspectRatio(
-              aspectRatio: _controller!.value.aspectRatio,
-              child: Stack(
-                alignment: Alignment.bottomCenter,
-                children: [
-                  VideoPlayer(_controller!),
-                  VideoProgressIndicator(_controller!, allowScrubbing: false),
-                ],
+            if (ad.isVideo && _controller != null && _videoReady)
+              AspectRatio(
+                aspectRatio: _controller!.value.aspectRatio > 0
+                    ? _controller!.value.aspectRatio
+                    : 16 / 9,
+                child: Stack(
+                  alignment: Alignment.bottomCenter,
+                  children: [
+                    VideoPlayer(_controller!),
+                    VideoProgressIndicator(_controller!, allowScrubbing: false),
+                  ],
+                ),
+              )
+            else
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 280),
+                child: Image.network(
+                  ad.mediaUrl,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
               ),
-            ),
-            if (_adData!['redirect_url'] != null)
+            if (ad.title.isNotEmpty || ad.description.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (ad.title.isNotEmpty)
+                      Text(
+                        ad.title,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                    if (ad.description.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        ad.description,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: Colors.black87,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            if (ad.redirectUrl.isNotEmpty)
               Container(
                 padding: const EdgeInsets.all(12),
                 color: Colors.blue.shade50,
-                child: const Row(
+                child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Learn More',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.blue,
+                    Flexible(
+                      child: Text(
+                        ad.ctaText.isNotEmpty ? ad.ctaText : 'Learn More',
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.blue,
+                        ),
                       ),
                     ),
-                    Icon(Icons.open_in_new, size: 16, color: Colors.blue),
+                    const Icon(Icons.open_in_new, size: 16, color: Colors.blue),
                   ],
                 ),
               ),

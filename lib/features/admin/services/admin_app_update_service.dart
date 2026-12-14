@@ -19,6 +19,7 @@ class AdminReleaseRecord {
   final String apkUrl;
   final String releaseNotes;
   final String fileSize;
+  final String fileName;
   final bool forceUpdate;
   final String createdAtIso;
   final String publishedBy;
@@ -35,6 +36,7 @@ class AdminReleaseRecord {
     required this.releaseNotes,
     required this.forceUpdate,
     this.fileSize = '',
+    this.fileName = '',
     this.createdAtIso = '',
     this.publishedBy = '',
     this.source = 'history',
@@ -46,7 +48,11 @@ class AdminReleaseRecord {
   String get identityKey =>
       DeletedReleaseBlocklist.releaseKey(versionName, versionCode);
 
-  AdminReleaseRecord copyWith({bool? isActiveLive, String? source}) {
+  AdminReleaseRecord copyWith({
+    bool? isActiveLive,
+    String? source,
+    String? fileName,
+  }) {
     return AdminReleaseRecord(
       id: id,
       versionName: versionName,
@@ -54,6 +60,7 @@ class AdminReleaseRecord {
       apkUrl: apkUrl,
       releaseNotes: releaseNotes,
       fileSize: fileSize,
+      fileName: fileName ?? this.fileName,
       forceUpdate: forceUpdate,
       createdAtIso: createdAtIso,
       publishedBy: publishedBy,
@@ -70,6 +77,8 @@ class AdminReleaseRecord {
       'version_name': versionName,
       'version_code': versionCode,
       'apk_url': apkUrl,
+      'apk_file_name': fileName,
+      'file_name': fileName,
       'release_notes': releaseNotes,
       'file_size': fileSize,
       'force_update': forceUpdate,
@@ -125,6 +134,10 @@ class AdminReleaseRecord {
             data['id'] ??
             '${versionName}_${versionCode}_$source')
         .toString();
+    final resolvedFileName = AppVersionInfo.extractFileName(
+      data,
+      fallbackUrl: rawUrl,
+    );
 
     return AdminReleaseRecord(
       id: resolvedId,
@@ -133,8 +146,9 @@ class AdminReleaseRecord {
       apkUrl: rawUrl,
       releaseNotes: releaseNotes,
       fileSize: fileSize,
+      fileName: resolvedFileName,
       forceUpdate: forceUpdate,
-      createdAtIso: (data['published_at_iso'] ?? data['created_at'] ?? '').toString(),
+      createdAtIso: AppVersionInfo.extractUploadedAt(data),
       publishedBy: (data['published_by'] ?? '').toString(),
       source: source,
       directFirestorePath: directFirestorePath,
@@ -314,7 +328,8 @@ class AdminAppUpdateService {
       } else if (isLive && entries.isNotEmpty) {
         // Carry over rich history metadata onto the live header if missing
         final live = entries.first;
-        if (live.createdAtIso.isEmpty && tagged.createdAtIso.isNotEmpty) {
+        if ((live.createdAtIso.isEmpty && tagged.createdAtIso.isNotEmpty) ||
+            (live.fileName.isEmpty && tagged.fileName.isNotEmpty)) {
           entries[0] = AdminReleaseRecord(
             id: tagged.id,
             versionName: live.versionName,
@@ -322,9 +337,10 @@ class AdminAppUpdateService {
             apkUrl: live.apkUrl,
             releaseNotes: live.releaseNotes.isNotEmpty ? live.releaseNotes : tagged.releaseNotes,
             fileSize: live.fileSize.isNotEmpty ? live.fileSize : tagged.fileSize,
+            fileName: live.fileName.isNotEmpty ? live.fileName : tagged.fileName,
             forceUpdate: live.forceUpdate,
-            createdAtIso: tagged.createdAtIso,
-            publishedBy: tagged.publishedBy,
+            createdAtIso: live.createdAtIso.isNotEmpty ? live.createdAtIso : tagged.createdAtIso,
+            publishedBy: live.publishedBy.isNotEmpty ? live.publishedBy : tagged.publishedBy,
             source: live.source,
             directFirestorePath: live.directFirestorePath,
             isActiveLive: true,
@@ -387,6 +403,7 @@ class AdminAppUpdateService {
     required String apkUrl,
     required String releaseNotes,
     String fileSize = '',
+    String fileName = '',
     bool forceUpdate = false,
   }) async {
     if (Firebase.apps.isEmpty) {
@@ -402,6 +419,9 @@ class AdminAppUpdateService {
         ? releaseNotes.trim()
         : 'പുതിയ ഫീച്ചറുകളും മെച്ചപ്പെട്ട പ്രകടനവും ഈ പതിപ്പിൽ ലഭ്യമാണ്.';
     final cleanSize = fileSize.trim();
+    final cleanFileName = fileName.trim().isNotEmpty
+        ? fileName.trim()
+        : AppVersionInfo.extractFileNameFromUrl(cleanUrl);
 
     if (cleanVersion.isEmpty || versionCode <= 0 || cleanUrl.isEmpty) {
       return const AdminUpdateActionResult(
@@ -436,6 +456,10 @@ class AdminAppUpdateService {
       'download_url': cleanUrl,
       'downloadUrl': cleanUrl,
       'apkUrl': cleanUrl,
+      'apk_file_name': cleanFileName,
+      'apkFileName': cleanFileName,
+      'file_name': cleanFileName,
+      'fileName': cleanFileName,
       'release_notes': cleanNotes,
       'releaseNotes': cleanNotes,
       'notes': cleanNotes,
@@ -456,6 +480,7 @@ class AdminAppUpdateService {
       'supersedes_previous': true,
       'published_by': adminTag,
       'published_at_iso': nowIso,
+      'uploaded_at_iso': nowIso,
       'updated_at': FieldValue.serverTimestamp(),
     };
 
@@ -553,10 +578,13 @@ class AdminAppUpdateService {
         'version_name': cleanVersion,
         'version_code': versionCode,
         'apk_url': cleanUrl,
+        'apk_file_name': cleanFileName,
+        'file_name': cleanFileName,
         'release_notes': cleanNotes,
         'file_size': cleanSize,
         'force_update': forceUpdate,
         'published_at_iso': nowIso,
+        'uploaded_at_iso': nowIso,
         'published_by': adminTag,
       };
 

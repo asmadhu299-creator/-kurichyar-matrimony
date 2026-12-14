@@ -55,3 +55,12 @@ service-account*.json
 .widget_preview/
 
 sources/
+
+
+# Dependencies, build outputs, and virtual environments
+node_modules/
+**/node_modules/
+.venv/
+**/.venv/
+*.apk
+*.aab

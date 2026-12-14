@@ -1,0 +1,28 @@
+# Exclude native/tool directories and secrets from Vercel deployments
+build/
+android/
+ios/
+windows/
+macos/
+linux/
+sources/
+kurichiyar_admin_web/
+_archive_supabase_sql/
+scratch/
+functions/
+test/
+.dart_tool/
+.venv/
+node_modules/
+.git/
+
+# Never upload local secrets or service account credentials to public hosting
+.env
+.env.*
+**/.env
+**/.env.*
+**/service-account*.json
+assets/service-account*.json
+landing/app/assets/.env
+landing/app/assets/.env.*
+landing/app/assets/assets/service-account*.json

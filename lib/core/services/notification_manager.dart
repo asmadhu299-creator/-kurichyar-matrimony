@@ -17,11 +17,12 @@ import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import '../../features/calls/incoming_call_dialog.dart';
-import '../../features/calls/secure_audio_call_screen.dart';
+import '../../features/calls/services/call_accept_navigation_helper.dart';
 import '../../features/calls/webrtc_incoming_call_screen.dart';
 import '../widgets/kurichiyar_matrimony_app.dart';
 import '../bootstrap/app_notifications_setup.dart';
 import '../bootstrap/notification_channels_data.dart';
+import 'call_privacy_patterns.dart';
 import 'call_service.dart';
 import 'call_signal_guard.dart';
 import 'fcm_call_guard_helper.dart';
@@ -146,8 +147,9 @@ class NotificationManager {
                   '';
               final callerId =
                   event.body?['extra']?['caller_id']?.toString() ?? '';
-              final callerName =
-                  event.body?['nameCaller']?.toString() ?? 'കുറിച്ച്യർ ഉപയോക്താവ്';
+              final callerName = CallPrivacyPatterns.redactPhoneFromName(
+                event.body?['nameCaller']?.toString() ?? 'കുറിച്ച്യർ ഉപയോക്താവ്',
+              );
               final rawCallType = event.body?['extra']?['call_type']?.toString() ?? '';
               final isWebRtc = rawCallType == 'webrtc_voip';
               final callType = (event.body?['type'] == 1) ? 'video' : 'audio';
@@ -157,25 +159,26 @@ class NotificationManager {
                 IncomingCallDialog.dismissIfActive(callId);
               }
               if (callId.isNotEmpty && appNavigatorKey.currentState != null) {
-                appNavigatorKey.currentState!.push(
-                  MaterialPageRoute(
-                    builder: (_) => isWebRtc
-                        ? WebRtcIncomingCallScreen(
-                            callId: callId,
-                            callerName: callerName,
-                            currentUserId: currentUserId,
-                          )
-                        : SecureAudioCallScreen(
-                            currentUserId: currentUserId,
-                            targetUserId: callerId,
-                            targetUserName: callerName,
-                            callId: callId,
-                            callType: callType,
-                            isCaller: false,
-                            maxDurationMinutes: 15,
-                          ),
-                  ),
-                );
+                if (isWebRtc) {
+                  appNavigatorKey.currentState!.push(
+                    MaterialPageRoute(
+                      builder: (_) => WebRtcIncomingCallScreen(
+                        callId: callId,
+                        callerName: callerName,
+                        currentUserId: currentUserId,
+                      ),
+                    ),
+                  );
+                } else {
+                  await CallAcceptNavigationHelper.acceptAndOpenCall(
+                    navigator: appNavigatorKey.currentState!,
+                    callId: callId,
+                    callerId: callerId,
+                    callerName: callerName,
+                    callType: callType,
+                    currentUserId: currentUserId,
+                  );
+                }
               }
               break;
 
@@ -252,8 +255,9 @@ class NotificationManager {
               .trim();
           if (callId.isEmpty) return;
           final callerId = message.data['caller_id']?.toString() ?? '';
-          final callerName = message.data['caller_name']?.toString() ??
-              'അഡ്മിൻ സപ്പോർട്ട്';
+          final callerName = CallPrivacyPatterns.redactPhoneFromName(
+            message.data['caller_name']?.toString() ?? 'അഡ്മിൻ സപ്പോർട്ട്',
+          );
           final callType =
               (message.data['call_type'] ?? 'audio').toString().toLowerCase();
           final isWebRtc =

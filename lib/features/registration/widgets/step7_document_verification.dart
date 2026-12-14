@@ -7,19 +7,7 @@ class Step7DocumentVerification extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'ഈ പ്രക്രിയ പൂർത്തിയാക്കാതെ ബാക്കിലോട്ട് പോകാൻ കഴിയില്ല',
-            ),
-          ),
-        );
-      },
-      child: state._buildCard(
+    return state._buildCard(
         child: Form(
           key: state._formKeyStep7,
           child: Container(
@@ -90,6 +78,7 @@ class Step7DocumentVerification extends StatelessWidget {
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: state._idType,
+                  isExpanded: true,
                   decoration: const InputDecoration(
                     border: OutlineInputBorder(),
                     contentPadding: EdgeInsets.symmetric(horizontal: 16),
@@ -105,16 +94,29 @@ class Step7DocumentVerification extends StatelessWidget {
                           .map(
                             (t) => DropdownMenuItem(
                               value: t,
-                              child: Text(RegistrationLocalizer.getOptionLabel(t, context)),
+                              child: Text(
+                                RegistrationLocalizer.getOptionLabel(t, context),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                           )
                           .toList(),
                   onChanged: (v) {
                     if (v != null) {
-                      state.updateState(() => state._idType = v);
-                      state._saveDraft();
+                      state._selectIdDocumentType(v);
                     }
                   },
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  RegistrationLocalizer.allowedIdCardsNote,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: Color(0xFF475569),
+                    fontWeight: FontWeight.w500,
+                    height: 1.35,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Text(
@@ -129,51 +131,132 @@ class Step7DocumentVerification extends StatelessWidget {
                 TextFormField(
                   controller: state._idNumberController,
                   focusNode: state._idNumberFocus,
+                  enabled: true,
+                  readOnly: false,
                   keyboardType: state._idType == 'Aadhaar Card'
                       ? TextInputType.number
                       : TextInputType.text,
-                  inputFormatters: state._idType == 'Aadhaar Card'
-                      ? [FilteringTextInputFormatter.digitsOnly]
-                      : null,
-                  maxLength: state._idType == 'Aadhaar Card' ? 12 : null,
                   textCapitalization: TextCapitalization.characters,
+                  onChanged: (_) => state._markIdNumberManuallyEdited(),
                   decoration: InputDecoration(
                     border: const OutlineInputBorder(),
                     hintText: RegistrationLocalizer.enterIdNumberHint(context),
                     counterText: "",
+                    suffixIconConstraints: const BoxConstraints(
+                      minWidth: 0,
+                      minHeight: 0,
+                    ),
+                    suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: state._idNumberController,
+                      builder: (_, value, __) {
+                        if (value.text.isEmpty) return const SizedBox.shrink();
+                        return IconButton(
+                          icon: const Icon(Icons.clear_rounded, size: 20),
+                          tooltip: 'Clear',
+                          onPressed: state._clearIdNumber,
+                        );
+                      },
+                    ),
                   ),
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) {
-                      return RegistrationLocalizer.enterIdNumberHint(context);
-                    }
-                    if (state._idType == 'Aadhaar Card' &&
-                        v.trim().length != 12) {
-                      return RegistrationLocalizer.enterIdNumberHint(context);
-                    }
-                    return null;
-                  },
+                  validator: (_) => null,
                 ),
                 const SizedBox(height: 24),
+                if (state._isAiProcessingId) ...[
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEEF2FF),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFC7D2FE)),
+                    ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(0xFF3730A3),
+                          ),
+                        ),
+                        SizedBox(width: 10),
+                        Flexible(
+                          child: Text(
+                            'AI പ്രോസസ്സിംഗ്...',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF312E81),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (state.hasSelectedIdDocument) ...[
                   Container(
-                    height: 150,
                     width: double.infinity,
+                    constraints: const BoxConstraints(
+                      minHeight: 150,
+                      maxHeight: 225,
+                    ),
+                    padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.green),
-                      image: DecorationImage(
-                        image: state._idDocumentBytes != null
-                            ? MemoryImage(state._idDocumentBytes!) as ImageProvider
-                            : (state._idDocumentUrl != null && state._idDocumentUrl!.startsWith('http')
-                                ? NetworkImage(state._idDocumentUrl!) as ImageProvider
-                                : (!kIsWeb && state._idDocumentLocalPath != null
-                                    ? FileImage(File(state._idDocumentLocalPath!)) as ImageProvider
-                                    : const AssetImage('assets/images/placeholder.png') as ImageProvider)),
-                        fit: BoxFit.cover,
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: const Color(0xFF16A34A),
+                        width: 1.5,
                       ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: state._idDocumentBytes != null
+                          ? Image.memory(
+                              state._idDocumentBytes!,
+                              fit: BoxFit.contain,
+                              width: double.infinity,
+                            )
+                          : (state._idDocumentUrl != null &&
+                                  state._idDocumentUrl!.startsWith('http')
+                              ? Image.network(
+                                  state._idDocumentUrl!,
+                                  fit: BoxFit.contain,
+                                  width: double.infinity,
+                                )
+                              : (!kIsWeb && state._idDocumentLocalPath != null
+                                  ? Image.file(
+                                      File(state._idDocumentLocalPath!),
+                                      fit: BoxFit.contain,
+                                      width: double.infinity,
+                                    )
+                                  : Image.asset(
+                                      'assets/images/placeholder.png',
+                                      fit: BoxFit.contain,
+                                      width: double.infinity,
+                                    ))),
                     ),
                   ),
                   const SizedBox(height: 12),
+                  IdDetectedCardBadge(
+                    detectedType: state._detectedIdType,
+                    selectedType: state._idType,
+                  ),
+                  if (state._idVerificationSummary != null) ...[
+                    const SizedBox(height: 10),
+                    IdVerificationStatusCard(
+                      summary: state._idVerificationSummary!,
+                    ),
+                  ],
+                  const SizedBox(height: 10),
                   Text(
                     RegistrationLocalizer.docAttachedSuccess(context),
                     style: const TextStyle(
@@ -243,12 +326,15 @@ class Step7DocumentVerification extends StatelessWidget {
                           ),
                         ),
                         SizedBox(width: 12),
-                        Text(
-                          'Compressing & Uploading ID... Please wait',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: Color(0xFF0A1128),
-                            fontWeight: FontWeight.w600,
+                        Flexible(
+                          child: Text(
+                            'Compressing & Uploading ID... Please wait',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: Color(0xFF0A1128),
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -259,7 +345,6 @@ class Step7DocumentVerification extends StatelessWidget {
             ),
           ),
         ),
-      ),
     );
   }
 }

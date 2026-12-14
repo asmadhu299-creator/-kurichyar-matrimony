@@ -358,20 +358,23 @@ class RegistrationLocalizer {
         hi: 'पहचान पत्र का प्रकार चुनें',
       );
 
+  static const String allowedIdCardsNote =
+      '(ആധാർ കാർഡ്, പാൻ കാർഡ്, ഡ്രൈവിംഗ് ലൈസൻസ്, വോട്ടർ ഐഡി, പാസ്പോർട്ട് ഇവ മാത്രമേ പറ്റൂ)';
+
   static String enterIdNumberLabel(BuildContext context) =>
       tr(
         context,
-        ml: 'തിരിച്ചറിയൽ നമ്പർ നൽകുക',
-        en: 'Enter ID Document Number',
-        hi: 'पहचान संख्या दर्ज करें',
+        ml: 'തിരിച്ചറിയൽ നമ്പർ (ഓപ്ഷണൽ - തെറ്റുണ്ടെങ്കിൽ തിരുത്താം)',
+        en: 'ID Document Number (Optional — Editable)',
+        hi: 'पहचान संख्या (वैकल्पिक — संपादन योग्य)',
       );
 
   static String enterIdNumberHint(BuildContext context) =>
       tr(
         context,
-        ml: 'കൃത്യമായ തിരിച്ചറിയൽ നമ്പർ നൽകുക',
-        en: 'Enter exact ID document number',
-        hi: 'सटीक पहचान संख्या दर्ज करें',
+        ml: 'ഫോട്ടോയിൽ നിന്ന് ഓട്ടോ-ഫിൽ ആകും അല്ലെങ്കിൽ ഇവിടെ നൽകാം',
+        en: 'Auto-fills from photo, or enter/edit manually',
+        hi: 'फ़ोटो से स्वतः भर जाएगा या मैन्युअल रूप से दर्ज करें',
       );
 
   static String uploadIdButton(BuildContext context, bool hasDoc, bool isUploading) {
