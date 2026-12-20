@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../backend/canonical_identity.dart';
 import '../../config/admin_config.dart';
 import 'registration_route_models.dart';
 
@@ -6,22 +7,37 @@ Future<UserRegistrationResult?> lookupAdminOrAgentRegistration({
   String? uid,
   String? email,
   String? phone,
+  String? authEmail,
+  String? authPhone,
 }) async {
-  final isSuperAdmin = AdminConfig.isSuperAdmin(phone: phone, email: email) ||
-      email?.toLowerCase() == 'kuricha8@gmail.com';
+  final canonicalEmail = CanonicalIdentity.normalizeEmail(email);
+  final canonicalUid = CanonicalIdentity.resolveEmailUid(
+    email: canonicalEmail,
+    fallbackUid: uid,
+  );
+  final verifiedAuthEmail = CanonicalIdentity.normalizeEmail(authEmail);
+  final isSuperAdmin = AdminConfig.isSuperAdmin(
+        phone: authPhone,
+        email: verifiedAuthEmail.isNotEmpty ? verifiedAuthEmail : null,
+      ) ||
+      verifiedAuthEmail == 'kuricha8@gmail.com';
   if (isSuperAdmin) {
     return UserRegistrationResult(
       isRegistered: true,
       category: RegisteredCategory.admin,
       status: 'approved',
-      effectiveUid: uid,
+      effectiveUid: canonicalUid.isNotEmpty ? canonicalUid : uid,
     );
   }
-  if (uid != null && uid.isNotEmpty) {
+  final lookupIds = <String>{
+    if (canonicalUid.isNotEmpty) canonicalUid,
+    if (uid != null && uid.trim().isNotEmpty) uid.trim(),
+  };
+  for (final targetId in lookupIds) {
     try {
       final adminDoc = await FirebaseFirestore.instance
           .collection('admin_users')
-          .doc(uid)
+          .doc(targetId)
           .get(const GetOptions(source: Source.serverAndCache));
       if (adminDoc.exists) {
         return UserRegistrationResult(
@@ -29,27 +45,42 @@ Future<UserRegistrationResult?> lookupAdminOrAgentRegistration({
           category: RegisteredCategory.admin,
           status: 'approved',
           data: adminDoc.data(),
-          effectiveUid: uid,
+          effectiveUid: canonicalUid.isNotEmpty ? canonicalUid : targetId,
         );
       }
       final agentDoc = await FirebaseFirestore.instance
           .collection('agents')
-          .doc(uid)
+          .doc(targetId)
           .get(const GetOptions(source: Source.serverAndCache));
       if (agentDoc.exists && agentDoc.data() != null) {
-        return _agentResult(agentDoc.data()!, uid);
+        return _agentResult(
+          agentDoc.data()!,
+          CanonicalIdentity.resolveEmailUid(
+            email: canonicalEmail,
+            fallbackUid: targetId,
+            rawData: agentDoc.data(),
+          ),
+        );
       }
     } catch (_) {}
   }
-  if (email != null && email.isNotEmpty) {
+  if (canonicalEmail.isNotEmpty) {
     try {
       final snap = await FirebaseFirestore.instance
           .collection('agents')
-          .where('email', isEqualTo: email)
+          .where('email', isEqualTo: canonicalEmail)
           .limit(1)
           .get();
       if (snap.docs.isNotEmpty) {
-        return _agentResult(snap.docs.first.data(), snap.docs.first.id);
+        final data = snap.docs.first.data();
+        return _agentResult(
+          data,
+          CanonicalIdentity.resolveEmailUid(
+            email: canonicalEmail,
+            fallbackUid: snap.docs.first.id,
+            rawData: data,
+          ),
+        );
       }
     } catch (_) {}
   }
@@ -61,8 +92,11 @@ UserRegistrationResult _agentResult(Map<String, dynamic> data, String uid) {
       .toString()
       .toLowerCase()
       .trim();
-  final status =
-      raw == 'approved' ? 'approved' : (raw == 'rejected' ? 'rejected' : 'pending');
+  final bool explicitApproved =
+      data['is_approved'] == true || data['isApproved'] == true;
+  final status = (raw == 'approved' && explicitApproved)
+      ? 'approved'
+      : (raw == 'rejected' ? 'rejected' : 'pending');
   return UserRegistrationResult(
     isRegistered: true,
     category: RegisteredCategory.agent,

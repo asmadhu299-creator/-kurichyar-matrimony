@@ -1,4 +1,5 @@
 import '../../core/models/models.dart';
+import '../../core/services/verified_entitlement_registry.dart';
 
 // ---------------------------------------------------------------------------
 // Malayalam string constants — all visible text in Malayalam
@@ -106,7 +107,7 @@ class SubscriptionService {
       case SubscriptionTier.tier3:
         return kPriceTier3;
       case SubscriptionTier.stealth:
-        return '₹250 / 3 Months';
+        return kPriceStealth;
     }
   }
 
@@ -120,6 +121,10 @@ class SubscriptionService {
   /// - Tier3 → always allowed (unlimited, lifelong)
   /// - Tier1/2 → allowed if isSubscriptionActive AND quota not exhausted
   bool canViewProfile(UserProfile viewer, String targetProfileId) {
+    if (viewer.isPremium &&
+        !VerifiedEntitlementRegistry.isActiveFor(viewer)) {
+      return viewer.viewedProfileIds.contains(targetProfileId);
+    }
     return viewer.canViewProfile(targetProfileId);
   }
 

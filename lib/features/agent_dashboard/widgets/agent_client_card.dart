@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/backend/canonical_identity.dart';
 import '../../../core/models/models.dart';
 import '../../../core/utils/photo_helper.dart';
 import '../../profile_detail/profile_detail_page.dart';
@@ -16,6 +17,12 @@ class AgentClientCard extends StatelessWidget {
     final isApproved = profile.isApproved;
     final statusLabel = isApproved ? 'അംഗീകരിച്ചു' : profile.accountStatus.name;
 
+    final canonicalId = CanonicalIdentity.resolveEmailUid(
+      email: profile.email,
+      fallbackUid: profile.id,
+      rawData: profile.rawProfileData,
+    );
+
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: ListTile(
@@ -25,7 +32,8 @@ class AgentClientCard extends StatelessWidget {
         ),
         title: Text(displayName, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(
-          '${profile.email.isNotEmpty ? "${profile.email} • " : ""}$statusLabel',
+          '${canonicalId.isNotEmpty ? "ID: $canonicalId • " : ""}$statusLabel',
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
         trailing: Icon(
@@ -34,10 +42,10 @@ class AgentClientCard extends StatelessWidget {
           size: 20,
         ),
         onTap: () {
-          if (profile.id.isNotEmpty) {
+          if (canonicalId.isNotEmpty) {
             Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => ProfileDetailPage(profileId: profile.id)),
+              MaterialPageRoute(builder: (_) => ProfileDetailPage(profileId: canonicalId)),
             );
           }
         },

@@ -11,26 +11,33 @@ class PaywallMembershipStore {
     required String normalizedEmail,
     required String paymentStatus,
     String? failureReason,
-  }) => {
-    'id': orderId,
-    'user_id': userId,
-    'order_id': orderId,
-    'payment_id': orderId,
-    'full_name': name.trim(),
-    'phone_number': phone.trim(),
-    'phone': phone.trim(),
-    'email': ProfileEmailLookupHelper.normalizeEmail(normalizedEmail),
-    'amount': 29,
-    'currency': 'INR',
-    'payment_status': paymentStatus,
-    'status': paymentStatus,
-    'is_lifetime_paid': paymentStatus == 'PAID',
-    'gateway': 'CASHFREE',
-    'plan_tier': 'Lifetime',
-    'plan_name': 'കുറിച്ച്യർ പബ്ലിക് ഹബ് ലൈഫ്ടൈം മെമ്പർഷിപ്പ്',
-    'membership_type': 'public_hub_lifetime',
-    if (failureReason != null) 'failure_reason': failureReason,
-  };
+  }) {
+    final safeStatus = paymentStatus.toUpperCase() == 'PAID'
+        ? 'CLIENT_CALLBACK_REPORTED'
+        : paymentStatus;
+    return {
+      'id': orderId,
+      'user_id': userId,
+      'order_id': orderId,
+      'payment_id': orderId,
+      'full_name': name.trim(),
+      'phone_number': phone.trim(),
+      'phone': phone.trim(),
+      'email': ProfileEmailLookupHelper.normalizeEmail(normalizedEmail),
+      'amount': 29,
+      'currency': 'INR',
+      'payment_status': safeStatus,
+      'status': safeStatus,
+      'is_lifetime_paid': false,
+      'webhook_verified': false,
+      'verified_by': 'CLIENT_CALLBACK',
+      'gateway': 'CASHFREE',
+      'plan_tier': 'Lifetime',
+      'plan_name': 'കുറിച്ച്യർ പബ്ലിക് ഹബ് ലൈഫ്ടൈം മെമ്പർഷിപ്പ്',
+      'membership_type': 'public_hub_lifetime',
+      if (failureReason != null) 'failure_reason': failureReason,
+    };
+  }
 
   static Future<void> saveRecord(
     String userId,
@@ -38,26 +45,21 @@ class PaywallMembershipStore {
     Map<String, dynamic> payload,
   ) async {
     final db = FirebaseFirestore.instance;
+    final reportedPaid = payload['payment_status'] == 'PAID';
+    final safeStatus = reportedPaid
+        ? 'CLIENT_CALLBACK_REPORTED'
+        : payload['payment_status'];
     final withTime = {
       ...payload,
+      'payment_status': safeStatus,
+      'status': safeStatus,
+      'is_lifetime_paid': false,
+      'webhook_verified': false,
+      'verified_by': 'CLIENT_CALLBACK',
       'updated_at': FieldValue.serverTimestamp(),
       if (payload['payment_status'] == 'INITIATED') 'created_at': FieldValue.serverTimestamp(),
-      if (payload['payment_status'] == 'PAID') 'paid_at': FieldValue.serverTimestamp(),
     };
     await db.collection('public_hub_memberships').doc(orderId).set(withTime, SetOptions(merge: true));
     await db.collection('user_payments').doc(orderId).set(withTime, SetOptions(merge: true));
-    if (payload['payment_status'] == 'PAID') {
-      await db.collection('users_core').doc(userId).set({
-        'id': userId,
-        'full_name': payload['full_name'],
-        'phone_number': payload['phone_number'],
-        'email': payload['email'],
-        'amount': 29,
-        'payment_status': 'PAID',
-        'is_lifetime_paid': true,
-        'payment_id': orderId,
-        'updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    }
   }
 }

@@ -37,6 +37,7 @@ import 'widgets/registration_footer_links.dart';
 import 'services/step1_email_check_helper.dart';
 import 'services/step9_submission_helper.dart';
 import 'services/registration_draft_cleanup_helper.dart';
+import 'services/registration_firestore_writer.dart';
 import 'services/id_camera_crop_helper.dart';
 import 'services/registration_id_storage_helper.dart';
 import 'services/step7_id_processing_helper.dart';
@@ -49,6 +50,8 @@ import 'services/registration_localizer.dart';
 import '../../core/services/admin_profile_approval_service.dart';
 import '../../core/services/profile_email_lookup_helper.dart';
 import '../../core/services/registration_route_helper.dart';
+import '../../core/services/registration_session_guard.dart';
+import '../../core/services/session_identity_guard.dart';
 import '../../core/services/id_document_ocr_extractor.dart';
 import '../../core/services/id_image_quality_analyzer.dart';
 import '../../core/services/id_verification_calculator.dart';
@@ -63,6 +66,7 @@ import 'widgets/registration_progress_header.dart';
 import 'widgets/step7_id_camera_screen.dart';
 import 'widgets/step8_passport_crop_dialog.dart';
 import 'widgets/step8_photo_authenticity_notice.dart';
+import 'widgets/step9_missing_id_dialog.dart';
 import '../../widgets/tharavadu/add_tharavadu_dialog.dart';
 import '../../core/widgets/support_dialog.dart';
 import '../../core/utils/age_preference_helper.dart';
@@ -101,6 +105,7 @@ class _RegistrationWizardState extends State<RegistrationWizard>
     with WidgetsBindingObserver, RegistrationStateMixin<RegistrationWizard> {
   @override
   void initState() {
+    RegistrationSessionGuard.isRegistrationWizardActive = true;
     super.initState();
     if (widget.initialEmail != null &&
         widget.initialEmail!.isNotEmpty &&
@@ -120,12 +125,30 @@ class _RegistrationWizardState extends State<RegistrationWizard>
     }
 
     if (!widget.isPreviewMode) {
-      RegistrationRouteHelper.isUserRegisteredOrPending().then((isRegistered) {
-        if (isRegistered && mounted) {
-          Navigator.pushReplacementNamed(context, '/verification_pending');
-        }
-      });
+      _checkAndRedirectIfAlreadySubmitted();
     }
+  }
+
+  Future<void> _checkAndRedirectIfAlreadySubmitted() async {
+    try {
+      final hasDraftOrPicker =
+          RegistrationSessionGuard.isCameraOrPickerActive ||
+          await RegistrationSessionGuard.hasActiveDraftOrPendingPicker();
+      if (hasDraftOrPicker) return;
+      final isRegistered =
+          await RegistrationRouteHelper.isUserRegisteredOrPending();
+      if (!mounted || RegistrationSessionGuard.isCameraOrPickerActive) return;
+      if (isRegistered) {
+        RegistrationSessionGuard.isRegistrationWizardActive = false;
+        Navigator.pushReplacementNamed(context, '/waiting');
+      }
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    RegistrationSessionGuard.isRegistrationWizardActive = false;
+    super.dispose();
   }
 
   Widget _buildStepWidget(int index) {

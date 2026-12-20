@@ -24,9 +24,12 @@ service cloud.firestore {
       );
     }
 
-    // Helper function to check resource ownership
+    // Helper function to check resource ownership (Auth UID or verified email-derived UID)
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return isAuthenticated() && (
+        request.auth.uid == userId ||
+        (request.auth.token.email != null && request.auth.token.email.lower() == userId.lower())
+      );
     }
 
     // Helper function to verify if user is the valid Tharavadu Admin for this clan
@@ -57,35 +60,78 @@ service cloud.firestore {
       // Users can update their general profile info, but CANNOT self-grant premium, lifetime paid, or admin roles
       allow update: if isAuthenticated() && (
         isAppAdmin() ||
-        (request.auth.uid == profileId && (
-          // Disallow modifying privileged fields from client
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-            'is_lifetime_paid', 'is_premium', 'premium_tier', 'role',
-            'is_admin', 'isAdmin', 'approval_status', 'is_approved',
-            'is_verified', 'account_status', 'registration_status',
-            'agent_approval_status'
-          ]) ||
-          // Or ensure values remain identical to existing verified server values
-          (
-            (!('is_lifetime_paid' in request.resource.data) || request.resource.data.is_lifetime_paid == resource.data.is_lifetime_paid) &&
-            (!('is_premium' in request.resource.data) || request.resource.data.is_premium == resource.data.is_premium) &&
-            (!('role' in request.resource.data) || request.resource.data.role == resource.data.role) &&
-            (!('approval_status' in request.resource.data) || request.resource.data.approval_status == resource.data.approval_status)
-          )
-        ))
+        (isOwner(profileId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'is_lifetime_paid', 'is_premium', 'premium_tier', 'subscription_tier',
+          'subscription_status', 'subscription_start_date', 'subscription_end_date',
+          'subscription_expires_at', 'subscription_expiry', 'payment_order_id',
+          'plan_tier', 'plan_status', 'plan_expiry', 'is_stealth_active',
+          'stealth_expiry_date', 'payment_id', 'payment_verified', 'amount_paid', 'verified_by',
+          'role', 'is_admin', 'isAdmin', 'approval_status', 'is_approved',
+          'isApproved', 'admin_approved', 'is_verified', 'account_status',
+          'registration_status', 'agent_approval_status'
+        ]))
       );
 
       allow create: if isAuthenticated() && (
         isAppAdmin() ||
-        (request.auth.uid == profileId &&
+        (isOwner(profileId) &&
          (!('role' in request.resource.data) || request.resource.data.role == 'member') &&
          (!('is_lifetime_paid' in request.resource.data) || request.resource.data.is_lifetime_paid == false) &&
          (!('is_premium' in request.resource.data) || request.resource.data.is_premium == false) &&
+         (!('subscription_tier' in request.resource.data) || request.resource.data.subscription_tier == 'free') &&
+         (!('subscription_status' in request.resource.data) || request.resource.data.subscription_status in ['none', 'free', 'pending']) &&
          (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == false) &&
-         (!('is_approved' in request.resource.data) || request.resource.data.is_approved == false))
+         (!('is_approved' in request.resource.data) || request.resource.data.is_approved == false) &&
+         (!('isApproved' in request.resource.data) || request.resource.data.isApproved == false) &&
+         (!('admin_approved' in request.resource.data) || request.resource.data.admin_approved == false) &&
+         (!('approval_status' in request.resource.data) || request.resource.data.approval_status in ['pending', 'PENDING']))
       );
 
-      allow delete: if isAuthenticated() && (request.auth.uid == profileId || isAppAdmin());
+      allow delete: if isAuthenticated() && (isOwner(profileId) || isAppAdmin());
+    }
+
+    match /profiles/{profileId} {
+      allow read: if isAuthenticated() || isAppAdmin();
+      allow create: if isAuthenticated() && (
+        isAppAdmin() ||
+        (isOwner(profileId) &&
+         (!('role' in request.resource.data) || request.resource.data.role == 'member') &&
+         (!('is_lifetime_paid' in request.resource.data) || request.resource.data.is_lifetime_paid == false) &&
+         (!('is_premium' in request.resource.data) || request.resource.data.is_premium == false) &&
+         (!('subscription_tier' in request.resource.data) || request.resource.data.subscription_tier == 'free') &&
+         (!('subscription_status' in request.resource.data) || request.resource.data.subscription_status in ['none', 'free', 'pending']) &&
+         (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == false) &&
+         (!('is_approved' in request.resource.data) || request.resource.data.is_approved == false) &&
+         (!('isApproved' in request.resource.data) || request.resource.data.isApproved == false) &&
+         (!('admin_approved' in request.resource.data) || request.resource.data.admin_approved == false) &&
+         (!('approval_status' in request.resource.data) || request.resource.data.approval_status in ['pending', 'PENDING']))
+      );
+      allow update: if isAuthenticated() && (
+        isAppAdmin() ||
+        (isOwner(profileId) &&
+         !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+           'role', 'isAdmin', 'is_admin', 'approval_status', 'is_approved',
+           'isApproved', 'admin_approved', 'is_premium', 'is_lifetime_paid',
+           'premium_tier', 'subscription_tier', 'subscription_status',
+           'subscription_start_date', 'subscription_end_date',
+           'subscription_expires_at', 'subscription_expiry', 'payment_order_id',
+           'plan_tier', 'plan_status', 'plan_expiry', 'is_stealth_active',
+           'stealth_expiry_date', 'payment_id', 'payment_verified', 'amount_paid', 'verified_by',
+           'account_status'
+         ]))
+      );
+      allow delete: if isOwner(profileId) || isAppAdmin();
+    }
+
+    match /email_lookup/{emailId} {
+      allow read: if isAuthenticated() || isAppAdmin();
+      allow create, update: if isAuthenticated() && (
+        isAppAdmin() ||
+        (isOwner(emailId) &&
+         (!('is_approved' in request.resource.data) || request.resource.data.is_approved == false) &&
+         (!('approval_status' in request.resource.data) || request.resource.data.approval_status == 'pending'))
+      );
+      allow delete: if isAppAdmin();
     }
 
     // 🔒 Users Core Documents
@@ -94,17 +140,16 @@ service cloud.firestore {
 
       allow update: if isAuthenticated() && (
         isAppAdmin() ||
-        (isOwner(userId) && (
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-            'role', 'isAdmin', 'is_admin', 'approval_status', 'is_approved',
-            'is_premium', 'is_lifetime_paid', 'account_status'
-          ]) ||
-          (
-            (!('role' in request.resource.data) || request.resource.data.role == resource.data.role) &&
-            (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == resource.data.isAdmin) &&
-            (!('is_approved' in request.resource.data) || request.resource.data.is_approved == resource.data.is_approved)
-          )
-        ))
+        (isOwner(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'role', 'isAdmin', 'is_admin', 'approval_status', 'is_approved',
+          'isApproved', 'admin_approved', 'is_premium', 'is_lifetime_paid',
+          'premium_tier', 'subscription_tier', 'subscription_status',
+          'subscription_start_date', 'subscription_end_date',
+          'subscription_expires_at', 'subscription_expiry', 'payment_order_id',
+          'plan_tier', 'plan_status', 'plan_expiry', 'is_stealth_active',
+          'stealth_expiry_date', 'payment_id', 'payment_verified', 'amount_paid', 'verified_by',
+          'account_status'
+        ]))
       );
 
       allow create: if isAuthenticated() && (
@@ -112,7 +157,15 @@ service cloud.firestore {
         (isOwner(userId) &&
          (!('role' in request.resource.data) || request.resource.data.role == 'member') &&
          (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == false) &&
-         (!('is_lifetime_paid' in request.resource.data) || request.resource.data.is_lifetime_paid == false))
+         (!('is_lifetime_paid' in request.resource.data) || request.resource.data.is_lifetime_paid == false) &&
+         (!('is_premium' in request.resource.data) || request.resource.data.is_premium == false) &&
+         (!('premium_tier' in request.resource.data) || request.resource.data.premium_tier == 'free') &&
+         (!('subscription_tier' in request.resource.data) || request.resource.data.subscription_tier == 'free') &&
+         (!('subscription_status' in request.resource.data) || request.resource.data.subscription_status in ['none', 'free', 'pending']) &&
+         (!('is_approved' in request.resource.data) || request.resource.data.is_approved == false) &&
+         (!('isApproved' in request.resource.data) || request.resource.data.isApproved == false) &&
+         (!('admin_approved' in request.resource.data) || request.resource.data.admin_approved == false) &&
+         (!('approval_status' in request.resource.data) || request.resource.data.approval_status in ['pending', 'PENDING']))
       );
 
       allow delete: if isOwner(userId) || isAppAdmin();
@@ -120,7 +173,56 @@ service cloud.firestore {
 
     match /users_core/{userId} {
       allow read: if isOwner(userId) || isAppAdmin();
-      allow write: if isOwner(userId) || isAppAdmin();
+      allow write: if isAppAdmin();
+    }
+
+    // Entitlements are readable by the normalized email owner but writable only
+    // by trusted Admin SDK/server code. Client payment callbacks cannot grant a tier.
+    match /subscription_entitlements/{emailUid} {
+      allow read: if isOwner(emailUid) || isAppAdmin();
+      // Cloud Functions use Admin SDK and bypass client rules. No Firebase
+      // client, including an Admin session, may mint a verified entitlement.
+      allow write: if false;
+    }
+
+    match /cashfree_orders/{orderId} {
+      allow read, write: if false;
+    }
+
+    match /cashfree_webhook_events/{eventId} {
+      allow read, write: if false;
+    }
+
+    match /cashfree_order_locks/{lockId} {
+      allow read, write: if false;
+    }
+
+    match /product_entitlements/{entitlementId} {
+      allow read: if isAuthenticated() &&
+        (resource.data.user_id == request.auth.uid ||
+         isOwner(resource.data.email_uid));
+      allow write: if false;
+    }
+
+    match /public_hub_memberships/{orderId} {
+      allow read: if isAppAdmin() ||
+        (isAuthenticated() && isOwner(resource.data.user_id));
+      allow create: if isAuthenticated() &&
+        isOwner(request.resource.data.user_id) &&
+        request.resource.data.payment_status in ['INITIATED', 'PENDING', 'CLIENT_CALLBACK_REPORTED'] &&
+        request.resource.data.status in ['INITIATED', 'PENDING', 'CLIENT_CALLBACK_REPORTED'] &&
+        request.resource.data.is_lifetime_paid == false &&
+        request.resource.data.webhook_verified == false &&
+        request.resource.data.verified_by == 'CLIENT_CALLBACK';
+      allow update: if isAuthenticated() &&
+        isOwner(resource.data.user_id) &&
+        request.resource.data.user_id == resource.data.user_id &&
+        request.resource.data.payment_status in ['INITIATED', 'PENDING', 'CLIENT_CALLBACK_REPORTED'] &&
+        request.resource.data.status in ['INITIATED', 'PENDING', 'CLIENT_CALLBACK_REPORTED'] &&
+        request.resource.data.is_lifetime_paid == false &&
+        request.resource.data.webhook_verified == false &&
+        request.resource.data.verified_by == 'CLIENT_CALLBACK';
+      allow delete: if isAppAdmin();
     }
 
     // ========================================================================
@@ -144,11 +246,19 @@ service cloud.firestore {
       );
 
       allow create: if isAuthenticated() &&
-                    request.resource.data.user_id == request.auth.uid &&
+                    isOwner(request.resource.data.user_id) &&
+                    (!('status' in request.resource.data) || request.resource.data.status in ['PENDING', 'INITIATED', 'CREATED', 'CLIENT_CALLBACK_REPORTED']) &&
+                    (!('payment_status' in request.resource.data) || request.resource.data.payment_status in ['PENDING', 'INITIATED', 'CREATED', 'CLIENT_CALLBACK_REPORTED']) &&
                     (!('webhook_verified' in request.resource.data) || request.resource.data.webhook_verified == false) &&
-                    (!('verified_by' in request.resource.data) || request.resource.data.verified_by != 'SERVER_WEBHOOK');
+                    (!('verified_by' in request.resource.data) || !(request.resource.data.verified_by in ['SERVER_WEBHOOK', 'SERVER_PAYMENT_VERIFIER']));
 
-      allow update, delete: if isAppAdmin();
+      allow update: if isAppAdmin() ||
+        (isAuthenticated() && isOwner(resource.data.user_id) &&
+         request.resource.data.user_id == resource.data.user_id &&
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'payment_status', 'updated_at']) &&
+         request.resource.data.status in ['PENDING', 'INITIATED', 'CREATED', 'CLIENT_CALLBACK_REPORTED'] &&
+         request.resource.data.payment_status in ['PENDING', 'INITIATED', 'CREATED', 'CLIENT_CALLBACK_REPORTED']);
+      allow delete: if isAppAdmin();
     }
 
     match /payments/{paymentId} {
@@ -541,7 +651,11 @@ service cloud.firestore {
     }
 
     match /user_consent_logs/{logId} {
-      allow create: if isAuthenticated() && request.resource.data.user_id == request.auth.uid;
+      allow create: if isAuthenticated() && (
+        request.resource.data.user_id == request.auth.uid ||
+        ('auth_uid' in request.resource.data && request.resource.data.auth_uid == request.auth.uid) ||
+        ('email_uid' in request.resource.data && isOwner(request.resource.data.email_uid))
+      );
       allow read, delete: if isAppAdmin();
     }
 

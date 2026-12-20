@@ -35,7 +35,10 @@ class FcmEdgeDispatcher {
 
     try {
       final typeVal = data['type']?.toString().toLowerCase() ?? '';
-      final channelId = data['channel_id']?.toString() ?? NotificationManager.resolveChannelId(typeVal);
+      final channelId = NotificationManager.resolveDispatchChannelId(
+        typeVal,
+        data['channel_id']?.toString(),
+      );
       final isMatch = channelId == 'kym_ch_match_ready';
       final cleanSound = isMatch ? 'match_found' : 'default';
       final imageUrl =
@@ -105,11 +108,16 @@ class FcmEdgeDispatcher {
     required Map<String, dynamic> data,
   }) async {
     try {
+      final topicData = Map<String, dynamic>.from(data);
+      topicData['channel_id'] = NotificationManager.resolveDispatchChannelId(
+        data['type']?.toString(),
+        data['channel_id']?.toString(),
+      );
       final payload = {
         'targetTokens': ['/topics/$topic'],
         'title': title,
         'body': body,
-        'data': data.map((k, v) => MapEntry(k, v.toString())),
+        'data': topicData.map((k, v) => MapEntry(k, v.toString())),
       };
 
       final url = Uri.parse('$_supabaseUrl/functions/v1/send-fcm');

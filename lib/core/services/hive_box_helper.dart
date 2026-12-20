@@ -21,6 +21,8 @@ class HiveBoxHelper {
     deletedProfilesBox,
   ];
 
+  static bool isInitialized = false;
+
   /// Initializes Hive and awaits opening all required boxes
   static Future<void> initializeAll({bool isTest = false, String? testPath}) async {
     try {
@@ -29,11 +31,13 @@ class HiveBoxHelper {
       } else if (testPath != null) {
         Hive.init(testPath);
       }
+      isInitialized = true;
       for (final boxName in allBoxes) {
         await ensureBoxOpen(boxName);
       }
       debugPrint('[HiveBoxHelper] All ${allBoxes.length} Hive boxes initialized and opened.');
     } catch (e) {
+      isInitialized = false;
       debugPrint('[HiveBoxHelper] Initialization notice: $e');
     }
   }

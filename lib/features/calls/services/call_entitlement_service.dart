@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/models/models.dart';
 import '../../../core/providers/unlocked_contacts_provider.dart';
 import '../../../core/utils/mock_data.dart';
+import '../../../core/services/verified_entitlement_registry.dart';
 
 /// Result of verifying whether a user has paid/unlocked calling access.
 class CallAccessResult {
@@ -27,20 +28,12 @@ class CallEntitlementService {
   CallEntitlementService._();
   static final CallEntitlementService instance = CallEntitlementService._();
 
-  static const Set<String> _unpaidTiers = {'', 'free', 'none'};
-
   /// Checks synchronously whether [user] currently holds a valid paid/unlocked plan.
   static bool isPaidProfile(UserProfile? user) {
-    if (user == null || user.id.trim().isEmpty || user.id == 'guest') return false;
-    final end = user.subscriptionEndDate;
-    if (end != null && end.isBefore(DateTime.now())) return false;
-    final tierStr = (user.planTier ?? '').trim().toLowerCase();
-    final statusStr = (user.accountStatusDetails.planStatus ?? '').trim().toLowerCase();
-    return user.subscriptionTier != SubscriptionTier.free ||
-        user.accountStatusDetails.isPremium ||
-        statusStr == 'active' ||
-        !_unpaidTiers.contains(tierStr) ||
-        user.videoCallEnabled;
+    return user != null &&
+        user.id.trim().isNotEmpty &&
+        user.id != 'guest' &&
+        VerifiedEntitlementRegistry.isActiveFor(user);
   }
 
   /// Verifies paid/unlocked calling entitlement before placing or connecting a call.
@@ -53,7 +46,6 @@ class CallEntitlementService {
     String? callId,
     UserProfile? currentProfileOverride,
   }) async {
-    if (isAdmin) return const CallAccessResult(allowed: true, hasPaidPlan: true);
     final uid = currentUserId.trim();
     final targetId = targetUserId.trim();
     if (uid.isEmpty || uid == 'guest') return _deniedResult();
@@ -62,10 +54,6 @@ class CallEntitlementService {
     if (localUser != null && localUser.id == uid && isPaidProfile(localUser)) {
       return const CallAccessResult(allowed: true, hasPaidPlan: true);
     }
-    if (unlockedProvider != null && unlockedProvider.isUnlocked(targetId)) {
-      return const CallAccessResult(allowed: true, hasUnlockedContact: true);
-    }
-
     try {
       final db = FirebaseFirestore.instance;
       if (await _hasPaidDoc(db, uid)) {
@@ -86,18 +74,27 @@ class CallEntitlementService {
   }
 
   Future<bool> _hasPaidDoc(FirebaseFirestore db, String uid) async {
-    for (final col in const ['users', 'kurichiyar_profiles']) {
-      final snap = await db.collection(col).doc(uid).get().timeout(const Duration(seconds: 3));
-      final data = snap.data();
-      if (data == null) continue;
-      if (data['isPremium'] == true || data['is_premium'] == true || data['video_call_enabled'] == true) {
-        return true;
-      }
-      final status = (data['planStatus'] ?? data['plan_status'] ?? '').toString().trim().toLowerCase();
-      final tier = (data['subscription_tier'] ?? data['planTier'] ?? data['plan_tier'] ?? '').toString().trim().toLowerCase();
-      if (status == 'active' || !_unpaidTiers.contains(tier)) return true;
+    final profile = MockData().currentUser;
+    if (profile == null || profile.id != uid) return false;
+    final entitlement = await db
+        .collection('subscription_entitlements')
+        .doc(profile.email.trim().toLowerCase())
+        .get(const GetOptions(source: Source.server))
+        .timeout(const Duration(seconds: 3));
+    final data = entitlement.data();
+    if (!entitlement.exists ||
+        data == null ||
+        data['payment_verified'] != true ||
+        data['verified_by'] != 'SERVER_PAYMENT_VERIFIER' ||
+        data['status']?.toString().toLowerCase().trim() != 'active') {
+      return false;
     }
-    return false;
+    if (data['is_lifetime_paid'] == true) return true;
+    final expiry = data['expires_at'];
+    final end = expiry is Timestamp
+        ? expiry.toDate()
+        : DateTime.tryParse(expiry?.toString() ?? '');
+    return end != null && end.isAfter(DateTime.now());
   }
 
   Future<bool> _isContactUnlockedRemote(FirebaseFirestore db, String uid, String targetId) async {

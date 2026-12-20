@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import '../backend/canonical_identity.dart';
 import 'local_cache_service.dart';
 import 'notification_manager.dart';
 
@@ -53,7 +54,8 @@ class FirestoreService {
   CollectionReference get screenRegistry => _db.collection('screen_registry');
   CollectionReference get screenVisits => _db.collection('screen_visits');
 
-  CollectionReference get kurichiyarProfiles => _db.collection('kurichiyar_profiles');
+  CollectionReference get kurichiyarProfiles =>
+      _db.collection('kurichiyar_profiles');
 
   /// Dynamic collection accessor
   CollectionReference collection(String name) => _db.collection(name);
@@ -61,36 +63,64 @@ class FirestoreService {
   // ── Users Service ────────────────────────────────────────────────────────
 
   Future<void> saveUserProfile(String userId, Map<String, dynamic> data) async {
-    data['updatedAt'] = FieldValue.serverTimestamp();
-    data['updated_at'] = FieldValue.serverTimestamp();
-    data['status'] ??= 'PENDING';
-    data['is_deleted'] ??= false;
-    data['created_at'] ??= FieldValue.serverTimestamp();
-
-    final batch = _db.batch();
-    batch.set(kurichiyarProfiles.doc(userId), data, SetOptions(merge: true));
-    batch.set(users.doc(userId), data, SetOptions(merge: true));
-    batch.set(profiles.doc(userId), data, SetOptions(merge: true));
-    await batch.commit();
-
-    final email = (data['email'] ?? '').toString().toLowerCase().trim();
-    if (email.isNotEmpty) {
+    final cleanEmail =
+        CanonicalIdentity.normalizeEmail(data['email']?.toString());
+    final canonicalUid = CanonicalIdentity.resolveEmailUid(
+      email: cleanEmail,
+      fallbackUid: userId,
+      rawData: data,
+    );
+    final sanitized = Map<String, dynamic>.from(data)
+      ..remove('is_approved')
+      ..remove('isApproved')
+      ..remove('admin_approved')
+      ..remove('approved')
+      ..remove('approval_status')
+      ..remove('isAdmin')
+      ..remove('is_admin')
+      ..remove('role')
+      ..addAll({
+        'email_uid': canonicalUid,
+        'updatedAt': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+        'is_deleted': false,
+      });
+    final ids = <String>{
+      if (userId.trim().isNotEmpty) userId.trim(),
+      if (canonicalUid.isNotEmpty) canonicalUid,
+    };
+    for (final id in ids) {
+      for (final col in CanonicalIdentity.primaryCollections) {
+        try {
+          await _db
+              .collection(col)
+              .doc(id)
+              .set(sanitized, SetOptions(merge: true));
+        } catch (_) {}
+      }
+      _userProfileCache.remove(id);
+    }
+    if (CanonicalIdentity.isRealEmail(cleanEmail)) {
       try {
-        await _db.collection('email_lookup').doc(email).set(
-          {'uid': userId, 'email': email, 'updated_at': FieldValue.serverTimestamp()},
+        await _db.collection('email_lookup').doc(cleanEmail).set(
+          {
+            'uid': userId,
+            'email': cleanEmail,
+            'email_uid': cleanEmail,
+            'updated_at': FieldValue.serverTimestamp()
+          },
           SetOptions(merge: true),
         );
       } catch (_) {}
     }
-
     try {
-      await LocalCacheService.instance.cacheUserProfile(userId, data);
+      await LocalCacheService.instance.cacheUserProfile(
+          canonicalUid.isNotEmpty ? canonicalUid : userId, sanitized);
     } catch (_) {}
-
-    _userProfileCache.remove(userId);
   }
 
-  Future<DocumentSnapshot> getUserProfile(String userId, {bool forceRefresh = false}) async {
+  Future<DocumentSnapshot> getUserProfile(String userId,
+      {bool forceRefresh = false}) async {
     if (!forceRefresh && _userProfileCache.containsKey(userId)) {
       final entry = _userProfileCache[userId]!;
       if (!entry.isExpired) {
@@ -99,8 +129,10 @@ class FirestoreService {
         _userProfileCache.remove(userId);
       }
     }
-    
-    final doc = await users.doc(userId).get(const GetOptions(source: Source.serverAndCache));
+
+    final doc = await users
+        .doc(userId)
+        .get(const GetOptions(source: Source.serverAndCache));
     if (doc.exists) {
       _userProfileCache[userId] = CacheEntry(doc, DateTime.now());
     }
@@ -108,7 +140,23 @@ class FirestoreService {
   }
 
   Future<void> updateUserStatus(String userId, String status) async {
-    await users.doc(userId).update({'registration_status': status});
+    final safeStatus = status.toLowerCase().trim();
+    if (safeStatus == 'approved' ||
+        safeStatus == 'live' ||
+        safeStatus == 'active') {
+      return;
+    }
+    for (final col in CanonicalIdentity.primaryCollections) {
+      try {
+        await _db.collection(col).doc(userId).set({
+          'registration_status': status,
+          'approval_status': safeStatus,
+          'is_approved': false,
+          'isApproved': false,
+          'updated_at': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      } catch (_) {}
+    }
     _userProfileCache.remove(userId);
   }
 
@@ -117,9 +165,8 @@ class FirestoreService {
     DocumentSnapshot? lastDocument,
     int limit = 15,
   }) async {
-    Query query = users
-        .where('account_status', isEqualTo: 'approved')
-        .limit(limit);
+    Query query =
+        users.where('account_status', isEqualTo: 'approved').limit(limit);
 
     if (lastDocument != null) {
       query = query.startAfterDocument(lastDocument);
@@ -146,10 +193,10 @@ class FirestoreService {
 
   // ── Tharavadu Master Service ─────────────────────────────────────────────
 
-  Future<QuerySnapshot> getTharavaduList({DocumentSnapshot? lastDocument, int limit = 10}) async {
-    Query query = tharavaduMaster
-        .where('is_approved', isEqualTo: true)
-        .limit(limit);
+  Future<QuerySnapshot> getTharavaduList(
+      {DocumentSnapshot? lastDocument, int limit = 10}) async {
+    Query query =
+        tharavaduMaster.where('is_approved', isEqualTo: true).limit(limit);
 
     if (lastDocument != null) {
       query = query.startAfterDocument(lastDocument);
@@ -173,12 +220,13 @@ class FirestoreService {
     });
   }
 
-  Future<QuerySnapshot> getIncomingInterests(String userId, {DocumentSnapshot? lastDocument, int limit = 10}) async {
+  Future<QuerySnapshot> getIncomingInterests(String userId,
+      {DocumentSnapshot? lastDocument, int limit = 10}) async {
     Query query = interests
         .where('to_user', isEqualTo: userId)
         .where('status', isEqualTo: 'PENDING')
         .limit(limit);
-        
+
     if (lastDocument != null) {
       query = query.startAfterDocument(lastDocument);
     }
@@ -188,11 +236,12 @@ class FirestoreService {
   // ── Chat Rooms Service ───────────────────────────────────────────────────
 
   Future<String> createOrGetChatRoom(String user1, String user2) async {
-    String roomId = user1.compareTo(user2) < 0
-        ? '${user1}_$user2'
-        : '${user2}_$user1';
+    String roomId =
+        user1.compareTo(user2) < 0 ? '${user1}_$user2' : '${user2}_$user1';
 
-    final roomDoc = await chatRooms.doc(roomId).get(const GetOptions(source: Source.serverAndCache));
+    final roomDoc = await chatRooms
+        .doc(roomId)
+        .get(const GetOptions(source: Source.serverAndCache));
     if (!roomDoc.exists) {
       await chatRooms.doc(roomId).set({
         'users': [user1, user2],
@@ -262,13 +311,15 @@ class FirestoreService {
         }
 
         if (recipientId != null && recipientId.isNotEmpty) {
-          final recipientToken = await NotificationManager.instance
-              .getUserFcmToken(recipientId);
+          final recipientToken =
+              await NotificationManager.instance.getUserFcmToken(recipientId);
           if (recipientToken != null && recipientToken.isNotEmpty) {
             String senderName = 'കുറിച്ച്യർ ചാറ്റ് സന്ദേശം';
             try {
-              final senderDoc =
-                  await _db.collection('kurichiyar_profiles').doc(senderId).get();
+              final senderDoc = await _db
+                  .collection('kurichiyar_profiles')
+                  .doc(senderId)
+                  .get();
               if (senderDoc.exists && senderDoc.data() != null) {
                 senderName =
                     senderDoc.data()?['name']?.toString().trim() ?? senderName;
@@ -291,9 +342,10 @@ class FirestoreService {
                 'room_id': roomId,
                 'sound': 'notification_sound',
                 'sound_name': 'notification_sound',
-                'channel_id': 'kurichiyar_chat_channel_v2',
                 'icon': 'ic_launcher',
               },
+              actorUid: senderId,
+              recipientUid: recipientId,
             );
           }
         }
@@ -306,11 +358,45 @@ class FirestoreService {
   // ── Admin & Governance ───────────────────────────────────────────────────
 
   Future<void> approveRegistration(String userId) async {
-    await users.doc(userId).update({
+    final snap = await kurichiyarProfiles.doc(userId).get();
+    final data =
+        (snap.data() as Map<String, dynamic>?) ?? const <String, dynamic>{};
+    final email = CanonicalIdentity.normalizeEmail(data['email']?.toString());
+    final emailUid = CanonicalIdentity.resolveEmailUid(
+      email: email,
+      fallbackUid: userId,
+      rawData: data,
+    );
+    final payload = <String, dynamic>{
+      'approval_status': 'APPROVED',
+      'account_status': 'APPROVED',
+      'registration_status': 'APPROVED',
+      'status': 'APPROVED',
       'is_approved': true,
-      'registration_status': 'ACTIVE',
-    });
-    _userProfileCache.remove(userId);
+      'isApproved': true,
+      'admin_approved': true,
+      'approved': true,
+      'is_verified': true,
+      'email_uid': emailUid,
+      'updated_at': FieldValue.serverTimestamp(),
+    };
+    final ids = <String>{
+      if (userId.trim().isNotEmpty) userId.trim(),
+      if (emailUid.isNotEmpty) emailUid,
+      if (CanonicalIdentity.isRealEmail(email))
+        ...await CanonicalIdentity.findMatchingDocIdsByEmail(_db, email),
+    };
+    for (final id in ids) {
+      for (final col in CanonicalIdentity.allCollections) {
+        try {
+          await _db
+              .collection(col)
+              .doc(id)
+              .set(payload, SetOptions(merge: true));
+        } catch (_) {}
+      }
+      _userProfileCache.remove(id);
+    }
   }
 
   Future<void> approveChatRoom(String roomId) async {
@@ -319,7 +405,7 @@ class FirestoreService {
 
   Future<DocumentSnapshot> getAppConfig({bool forceRefresh = false}) async {
     const configId = 'global_settings';
-    
+
     if (!forceRefresh && _appConfigCache.containsKey(configId)) {
       final entry = _appConfigCache[configId]!;
       if (!entry.isExpired) {
@@ -328,8 +414,10 @@ class FirestoreService {
         _appConfigCache.remove(configId);
       }
     }
-    
-    final doc = await appConfig.doc(configId).get(const GetOptions(source: Source.serverAndCache));
+
+    final doc = await appConfig
+        .doc(configId)
+        .get(const GetOptions(source: Source.serverAndCache));
     if (doc.exists) {
       _appConfigCache[configId] = CacheEntry(doc, DateTime.now());
     }
@@ -358,16 +446,22 @@ class FirestoreService {
       final batch = _db.batch();
       for (final screen in screens) {
         final docId = (screen['id'] as String?) ??
-            (screen['title'] as String).toLowerCase().replaceAll(RegExp(r'[^a-z0-9_]'), '_');
+            (screen['title'] as String)
+                .toLowerCase()
+                .replaceAll(RegExp(r'[^a-z0-9_]'), '_');
         final docRef = screenRegistry.doc(docId);
-        batch.set(docRef, {
-          ...screen,
-          'last_synced_at': FieldValue.serverTimestamp(),
-          'updated_at': DateTime.now().toIso8601String(),
-        }, SetOptions(merge: true));
+        batch.set(
+            docRef,
+            {
+              ...screen,
+              'last_synced_at': FieldValue.serverTimestamp(),
+              'updated_at': DateTime.now().toIso8601String(),
+            },
+            SetOptions(merge: true));
       }
       await batch.commit();
-      debugPrint('Firestore: Successfully synced ${screens.length} screens to `screen_registry`');
+      debugPrint(
+          'Firestore: Successfully synced ${screens.length} screens to `screen_registry`');
     } catch (e) {
       debugPrint('Firestore syncScreenRegistry error: $e');
     }
@@ -386,9 +480,12 @@ class FirestoreService {
   }
 
   /// Quick test write to test/verify connection for any screen collection
-  Future<bool> testCollectionWrite(String collectionName, {Map<String, dynamic>? sampleData}) async {
+  Future<bool> testCollectionWrite(String collectionName,
+      {Map<String, dynamic>? sampleData}) async {
     try {
-      final docRef = _db.collection(collectionName).doc('ping_${DateTime.now().millisecondsSinceEpoch}');
+      final docRef = _db
+          .collection(collectionName)
+          .doc('ping_${DateTime.now().millisecondsSinceEpoch}');
       await docRef.set({
         'ping': true,
         'collection': collectionName,
@@ -404,7 +501,9 @@ class FirestoreService {
   }
 
   /// Listen to real-time updates for any collection
-  Stream<QuerySnapshot<Map<String, dynamic>>> streamCollection(String collectionName, {int limit = 20}) {
+  Stream<QuerySnapshot<Map<String, dynamic>>> streamCollection(
+      String collectionName,
+      {int limit = 20}) {
     return _db.collection(collectionName).limit(limit).snapshots();
   }
 }

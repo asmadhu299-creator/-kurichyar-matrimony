@@ -75,32 +75,6 @@ class _MoietyCheckerCashfreePaywallSheetState
         tierName: 'MoietyPass',
         durationMonths: 12,
         onSuccess: () async {
-          try {
-            final passUntilIso = DateTime.now().add(const Duration(days: 365)).toIso8601String();
-            final passData = {
-              'moiety_pass_active': true,
-              'moiety_pass_until': passUntilIso,
-              'moiety_pass_order_id': orderId,
-              'updated_at': FieldValue.serverTimestamp(),
-            };
-
-            if (user?.uid != null && user!.uid.isNotEmpty) {
-              await FirebaseFirestore.instance.collection('users').doc(user.uid).set(passData, SetOptions(merge: true));
-              await FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(user.uid).set(passData, SetOptions(merge: true));
-            }
-            if (cleanEmail.isNotEmpty) {
-              await FirebaseFirestore.instance.collection('users').doc(cleanEmail).set(passData, SetOptions(merge: true));
-              await FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(cleanEmail).set(passData, SetOptions(merge: true));
-              await FirebaseFirestore.instance.collection('approved_emails').doc(cleanEmail).set(passData, SetOptions(merge: true));
-            }
-
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setBool('moiety_pass_active', true);
-            await prefs.setString('moiety_pass_until', passUntilIso);
-          } catch (e) {
-            debugPrint('Error saving moiety pass record: $e');
-          }
-
           if (!mounted) return;
           setState(() => _isProcessing = false);
           Navigator.pop(context);

@@ -12,6 +12,7 @@ class CashfreeService {
   CashfreeService._internal();
 
   final PaymentService _paymentService = PaymentService.instance;
+  bool _checkoutInFlight = false;
 
   /// Open checkout with pre-existing session token.
   void openCheckout({
@@ -30,6 +31,45 @@ class CashfreeService {
 
   /// Main method to start subscription checkout (Drop Checkout / Centralized flow).
   Future<void> startPayment({
+    required String orderId,
+    required double orderAmount,
+    required String customerId,
+    required String customerPhone,
+    required String customerName,
+    required String customerEmail,
+    required String planName,
+    required String tierName,
+    required int durationMonths,
+    required Function() onSuccess,
+    required Function(String) onFailure,
+    BuildContext? context,
+  }) async {
+    if (_checkoutInFlight) {
+      onFailure('A payment is already in progress.');
+      return;
+    }
+    _checkoutInFlight = true;
+    try {
+      await _startPayment(
+        orderId: orderId,
+        orderAmount: orderAmount,
+        customerId: customerId,
+        customerPhone: customerPhone,
+        customerName: customerName,
+        customerEmail: customerEmail,
+        planName: planName,
+        tierName: tierName,
+        durationMonths: durationMonths,
+        onSuccess: onSuccess,
+        onFailure: onFailure,
+        context: context,
+      );
+    } finally {
+      _checkoutInFlight = false;
+    }
+  }
+
+  Future<void> _startPayment({
     required String orderId,
     required double orderAmount,
     required String customerId,
@@ -95,16 +135,18 @@ class CashfreeService {
         return;
       }
 
+      final serverOrderId = (orderData['order_id'] ?? orderId).toString();
+
       _paymentService.openCheckout(
-        orderId: orderId,
+        orderId: serverOrderId,
         paymentSessionId: sessionId,
         isProduction: CashfreePaymentHelper.resolveOrderIsProduction(orderData),
         onVerify: (verifiedOrderId) async {
-          final isPaid = await _paymentService.verifyOrderStatus(verifiedOrderId, customerId, tierName);
+          final isPaid = await _paymentService.verifyOrderStatus(serverOrderId, customerId, tierName);
           if (isPaid) {
             await _paymentService.handleDatabaseUpdate(
               customerId,
-              verifiedOrderId,
+              serverOrderId,
               planTier: tierName,
               amount: orderAmount,
               purpose: planName,

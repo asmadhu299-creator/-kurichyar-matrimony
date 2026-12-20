@@ -1,11 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../services/feature_toggle_service.dart';
 import 'app_config_defaults.dart';
 
 /// Provides real-time application configuration streaming via Firestore `snapshots()`.
-/// Cleanly disposes stream subscriptions so remote config changes update live in real time.
+/// Cleanly disposes stream subscriptions and skips redundant notifications when values are unchanged.
 class AppConfigProvider with ChangeNotifier {
   Map<String, dynamic> visualTheme = Map.from(AppConfigDefaults.defaultVisualTheme);
   Map<String, dynamic> brandAssets = Map.from(AppConfigDefaults.defaultBrandAssets);
@@ -15,10 +16,26 @@ class AppConfigProvider with ChangeNotifier {
 
   bool isLoading = false;
   bool _isDisposed = false;
+  String _lastAppliedDigest = '';
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _configSubscription;
 
   AppConfigProvider() {
+    _lastAppliedDigest = _computeConfigDigest();
     _initRealtimeConfigStream();
+  }
+
+  String _computeConfigDigest() {
+    try {
+      return jsonEncode(<String, dynamic>{
+        'visual_theme': visualTheme,
+        'brand_assets': brandAssets,
+        'contact_info': contactInfo,
+        'pricing_tiers': pricingTiers,
+        'system_switches': systemSwitches,
+      });
+    } catch (_) {
+      return '$visualTheme|$brandAssets|$contactInfo|$pricingTiers|$systemSwitches';
+    }
   }
 
   void _initRealtimeConfigStream() {
@@ -40,12 +57,15 @@ class AppConfigProvider with ChangeNotifier {
       });
     } catch (e) {
       debugPrint('[AppConfigProvider] Init error: $e');
-      isLoading = false;
-      notifyListeners();
+      if (isLoading) {
+        isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
   Future<void> _fetchFallbackConfig() async {
+    final wasLoading = isLoading;
     try {
       final doc = await FirebaseFirestore.instance
           .collection('app_config')
@@ -53,24 +73,32 @@ class AppConfigProvider with ChangeNotifier {
           .get(const GetOptions(source: Source.serverAndCache));
       if (doc.exists && doc.data() != null) {
         _applyConfigData(doc.data()!);
+        return;
       }
     } catch (e) {
       debugPrint('[AppConfigProvider] Fallback config error: $e');
-    } finally {
-      isLoading = false;
+    }
+    if (_isDisposed) return;
+    isLoading = false;
+    if (wasLoading) {
       notifyListeners();
     }
   }
 
   void _applyConfigData(Map<String, dynamic> response) {
     if (_isDisposed) return;
+    final wasLoading = isLoading;
     visualTheme = response['visual_theme'] ?? visualTheme;
     brandAssets = response['brand_assets'] ?? brandAssets;
     contactInfo = response['contact_info'] ?? contactInfo;
     pricingTiers = response['pricing_tiers'] ?? pricingTiers;
     systemSwitches = response['system_switches'] ?? systemSwitches;
     isLoading = false;
-    notifyListeners();
+    final nextDigest = _computeConfigDigest();
+    if (wasLoading || nextDigest != _lastAppliedDigest) {
+      _lastAppliedDigest = nextDigest;
+      notifyListeners();
+    }
   }
 
   Future<void> updateConfig(String column, Map<String, dynamic> data) async {

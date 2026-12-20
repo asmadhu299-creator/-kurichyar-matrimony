@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/services/main_screen_access_guard.dart';
 import '../../../core/services/registration_route_helper.dart';
 import '../../registration/public_hub_cashfree_paywall_sheet.dart';
 import 'public_hub_search_bar.dart';
@@ -7,9 +8,9 @@ Future<void> handlePublicHubRegisterTap(BuildContext context) async {
   final status = await RegistrationRouteHelper.getUserVerificationStatus();
   if (!context.mounted) return;
   if (status == 'pending' || status == 'rejected') {
-    Navigator.pushNamed(context, '/verification_pending');
+    Navigator.pushNamed(context, '/waiting');
   } else if (status == 'approved') {
-    Navigator.pushNamed(context, '/home');
+    await MainScreenAccessGuard.navigateIfAllowed(context);
   } else {
     PublicHubCashfreePaywallSheet.show(context);
   }

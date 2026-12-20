@@ -1,5 +1,5 @@
 import 'dart:typed_data';
-import 'package:firebase_auth/firebase_auth.dart';
+import '../../backend/canonical_identity.dart';
 import '../user_profile.dart';
 import '../../utils/photo_helper.dart';
 import 'user_profile_parse_helpers.dart';
@@ -68,22 +68,59 @@ class UserProfileSerialization {
       return [];
     }
 
-    final email = UserProfileParseHelpers.extractNormalizedEmail(row);
-    final rawId = (row['id'] ?? row['uid'] ?? row['user_id'] ?? row['auth_uid'] ?? '').toString().trim();
-    final authUid = (FirebaseAuth.instance.currentUser?.uid ?? '').trim();
-    
-    // Stable ID resolution: prevent automatic ID mutation when email changes
-    String resolvedId = rawId;
-    if (resolvedId.isEmpty && authUid.isNotEmpty) {
-      resolvedId = authUid;
+    var email = UserProfileParseHelpers.extractNormalizedEmail(row);
+    if (email.isEmpty &&
+        CanonicalIdentity.isRealEmail(row['email_uid']?.toString())) {
+      email = CanonicalIdentity.normalizeEmail(row['email_uid']?.toString());
     }
-    if (resolvedId.isEmpty) {
-      resolvedId = (row['original_id'] ?? row['originalId'] ?? email).toString().trim();
-    }
+    final rawId =
+        (row['id'] ?? row['uid'] ?? row['user_id'] ?? row['auth_uid'] ?? '')
+            .toString()
+            .trim();
+    final rawDocId = (row['_docId'] ?? '').toString().trim();
+    final fallbackRawId = [
+      rawId,
+      rawDocId,
+      row['original_id'],
+      row['originalId'],
+    ].map((e) => (e ?? '').toString().trim()).firstWhere(
+          (e) => e.isNotEmpty,
+          orElse: () => '',
+        );
+
+    // Canonical email-derived ID takes priority whenever a real email exists.
+    // Never fall back to FirebaseAuth.instance.currentUser?.uid for arbitrary maps.
+    String resolvedId = CanonicalIdentity.resolveEmailUid(
+      email: email,
+      fallbackUid: fallbackRawId,
+      rawData: row,
+    );
     if (resolvedId.isEmpty) {
       resolvedId = 'user_${DateTime.now().millisecondsSinceEpoch}';
     }
     final id = resolvedId;
+    if (email.isEmpty && CanonicalIdentity.isRealEmail(id)) {
+      email = id;
+    }
+
+    final normalizedRaw = (row['rawProfileData'] is Map)
+        ? Map<String, dynamic>.from(row['rawProfileData'] as Map)
+        : ((row['raw_profile_data'] is Map)
+            ? Map<String, dynamic>.from(row['raw_profile_data'] as Map)
+            : Map<String, dynamic>.from(row));
+    if (CanonicalIdentity.isRealEmail(id)) {
+      if ((normalizedRaw['auth_uid'] ?? '').toString().trim().isEmpty &&
+          rawId.isNotEmpty &&
+          rawId != id &&
+          !CanonicalIdentity.isRealEmail(rawId)) {
+        normalizedRaw['auth_uid'] = rawId;
+      }
+      normalizedRaw['id'] = id;
+      normalizedRaw['uid'] = id;
+      normalizedRaw['user_id'] = id;
+      normalizedRaw['email_uid'] = id;
+      normalizedRaw['email'] = email;
+    }
     final name = UserProfileParseHelpers.extractBestName(row);
     final age = parseInt(row['age'], 21);
     final photoUrl = getSafePhotoUrl(row);
@@ -137,11 +174,7 @@ class UserProfileSerialization {
       fullLengthPhotoUrl: fullLengthPhotoUrl,
       additionalPhotos: additionalPhotos,
       imageBytes: imageBytes,
-      rawProfileData: (row['rawProfileData'] is Map)
-          ? Map<String, dynamic>.from(row['rawProfileData'] as Map)
-          : ((row['raw_profile_data'] is Map)
-              ? Map<String, dynamic>.from(row['raw_profile_data'] as Map)
-              : row),
+      rawProfileData: normalizedRaw,
       gender: parseGender(row['gender']),
       maritalStatus: parseMaritalStatus(row['marital_status'] ?? row['maritalStatus']),
       bio: row['bio']?.toString(),
@@ -179,9 +212,20 @@ class UserProfileSerialization {
   }
 
   static Map<String, dynamic> toMap(UserProfile p) {
+    final canonicalId = CanonicalIdentity.resolveEmailUid(
+      email: p.email,
+      fallbackUid: p.id,
+      rawData: p.rawProfileData,
+    );
+    final canonicalEmail = CanonicalIdentity.isRealEmail(canonicalId)
+        ? canonicalId
+        : CanonicalIdentity.normalizeEmail(p.email);
     return {
-      'id': p.id,
-      'email': p.email,
+      'id': canonicalId,
+      'uid': canonicalId,
+      'user_id': canonicalId,
+      if (CanonicalIdentity.isRealEmail(canonicalId)) 'email_uid': canonicalId,
+      'email': canonicalEmail.isNotEmpty ? canonicalEmail : p.email,
       'name': p.name,
       'age': p.age,
       'photo_url': p.photoUrl,

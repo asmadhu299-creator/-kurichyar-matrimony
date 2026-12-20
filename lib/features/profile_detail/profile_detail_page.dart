@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../core/backend/canonical_identity.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
+import '../../core/services/verified_entitlement_registry.dart';
 import '../../core/services/global_features_service.dart';
 import '../../core/services/admob_service.dart';
 import '../../core/services/matching_service.dart';
@@ -234,7 +236,7 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> with RouteAware {
         });
       }
 
-      debugPrint('DEBUG PROFILE ID: ${widget.profileId}, RAW DATA: $merged');
+      // Never log raw profile payloads containing sensitive documents or IDs.
 
       // Cross-populate sub-tharavad and house-name separately so house-name is never forced into sub-tharavad
       final candidateHouseName = merged['house_name'] ??
@@ -368,9 +370,26 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> with RouteAware {
       }
 
       if (merged.isNotEmpty) {
-        merged['id'] = widget.profileId;
+        final canonicalId = CanonicalIdentity.resolveEmailUid(
+          email: merged['email']?.toString(),
+          fallbackUid: widget.profileId,
+          rawData: merged,
+        );
+        if (CanonicalIdentity.isRealEmail(canonicalId)) {
+          if ((merged['auth_uid'] ?? '').toString().trim().isEmpty &&
+              widget.profileId.trim().isNotEmpty &&
+              widget.profileId.trim() != canonicalId &&
+              !CanonicalIdentity.isRealEmail(widget.profileId)) {
+            merged['auth_uid'] = widget.profileId.trim();
+          }
+          merged['id'] = canonicalId;
+          merged['uid'] = canonicalId;
+          merged['user_id'] = canonicalId;
+          merged['email_uid'] = canonicalId;
+        } else {
+          merged['id'] = widget.profileId;
+        }
         _rawProfileData = Map<String, dynamic>.from(merged);
-        debugPrint('FULL RAW PROFILE DATA: $merged');
         final loadedProfile = UserProfile.fromMap(merged);
         _actionRowsFetched = 1;
 
@@ -382,8 +401,17 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> with RouteAware {
         }
 
         // Keep local cache in sync so other screens receive comprehensive data
-        unawaited(LocalCacheService.instance.cacheUserProfile(widget.profileId, merged));
-        final idx = MockData().profiles.indexWhere((p) => p.id == widget.profileId);
+        unawaited(
+          LocalCacheService.instance.cacheUserProfile(loadedProfile.id, merged),
+        );
+        if (loadedProfile.id != widget.profileId) {
+          unawaited(
+            LocalCacheService.instance.cacheUserProfile(widget.profileId, merged),
+          );
+        }
+        final idx = MockData().profiles.indexWhere(
+              (p) => p.id == loadedProfile.id || p.id == widget.profileId,
+            );
         if (idx != -1) {
           MockData().profiles[idx] = loadedProfile;
         } else {
@@ -654,7 +682,6 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> with RouteAware {
       }
     }
 
-    debugPrint('RESOLVED SUB-NAME: $resolved, RAW DATA: $_rawProfileData');
     return resolved;
   }
 
@@ -876,7 +903,8 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> with RouteAware {
 
         final isGuest = me == null || me.role == 'guest';
         final bool isOwner = me != null && me.id == profile.id;
-        final bool isViewerPremium = me != null && (me.isPremium || me.isAdmin);
+          final bool isViewerPremium = me != null &&
+              VerifiedEntitlementRegistry.isActiveFor(me);
         final bool isClanAdUnlocked = _clanAdsWatched >= 3;
         final bool isLocked = !isViewerPremium && !isOwner;
         final bool isClanUnlocked = isOwner || isViewerPremium || isClanAdUnlocked;

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../core/backend/canonical_identity.dart';
+import '../../core/services/main_screen_access_guard.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/widgets/ad_banner_widget.dart';
 
@@ -33,16 +35,12 @@ class _AgentWaitingScreenState extends State<AgentWaitingScreen> {
         if (!snapshot.exists) return;
         final rec = snapshot.data() ?? {};
         final statusVal = (rec['approval_status'] ?? rec['status'] ?? rec['approvalStatus'])?.toString().toUpperCase();
-        final isApproved = statusVal == 'APPROVED' || rec['isApproved'] == true || rec['is_approved'] == true;
-        final isRejected = statusVal == 'REJECTED' || rec['isRejected'] == true;
+        final isApproved = CanonicalIdentity.isApprovedMap(rec);
+        final isRejected = statusVal == 'REJECTED' || rec['isRejected'] == true || rec['is_rejected'] == true;
 
         if (isApproved) {
           if (mounted) {
-            Navigator.pushNamedAndRemoveUntil(
-              context,
-              '/home',
-              (route) => false,
-            );
+            unawaited(MainScreenAccessGuard.navigateIfAllowed(context));
           }
         } else if (isRejected) {
           if (mounted) {
@@ -81,9 +79,9 @@ class _AgentWaitingScreenState extends State<AgentWaitingScreen> {
         if (agentDoc.exists) {
           final agentRecord = agentDoc.data() ?? {};
           final s = (agentRecord['approval_status'] ?? agentRecord['status'] ?? agentRecord['approvalStatus'])?.toString().toUpperCase();
-          if (s == 'APPROVED' || agentRecord['isApproved'] == true || agentRecord['is_approved'] == true) {
+          if (CanonicalIdentity.isApprovedMap(agentRecord)) {
             isApproved = true;
-          } else if (s == 'REJECTED') {
+          } else if (s == 'REJECTED' || agentRecord['is_rejected'] == true) {
             isRejected = true;
           }
         }
@@ -97,8 +95,7 @@ class _AgentWaitingScreenState extends State<AgentWaitingScreen> {
 
           if (profileDoc.exists) {
             final profileRecord = profileDoc.data() ?? {};
-            final s = (profileRecord['approval_status'] ?? profileRecord['status'] ?? profileRecord['account_status'])?.toString().toUpperCase();
-            if (s == 'APPROVED' || profileRecord['is_approved'] == true || profileRecord['isApproved'] == true) {
+            if (CanonicalIdentity.isApprovedMap(profileRecord)) {
               isApproved = true;
             }
           }
@@ -110,8 +107,7 @@ class _AgentWaitingScreenState extends State<AgentWaitingScreen> {
             final firestoreDoc = await FirebaseFirestore.instance.collection('users').doc(userId).get();
             if (firestoreDoc.exists) {
               final data = firestoreDoc.data() ?? {};
-              final s = (data['status'] ?? data['approvalStatus'] ?? data['approval_status'])?.toString().toUpperCase();
-              if (s == 'APPROVED' || data['isApproved'] == true || data['is_approved'] == true) {
+              if (CanonicalIdentity.isApprovedMap(data)) {
                 isApproved = true;
               }
             }
@@ -124,15 +120,11 @@ class _AgentWaitingScreenState extends State<AgentWaitingScreen> {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('Agent Application Approved! Welcome to Agent Portal.'),
+                content: Text('Agent Application Approved! Checking access...'),
                 backgroundColor: Colors.green,
               ),
             );
-            Navigator.pushNamedAndRemoveUntil(
-              context,
-              '/home',
-              (route) => false,
-            );
+            await MainScreenAccessGuard.navigateIfAllowed(context);
           }
           return;
         } else if (isRejected) {

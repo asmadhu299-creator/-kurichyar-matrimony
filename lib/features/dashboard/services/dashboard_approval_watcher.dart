@@ -4,99 +4,260 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/backend/canonical_identity.dart';
+import '../../../core/services/main_screen_access_guard.dart';
+import '../../../core/services/network_error_classifier.dart';
 import '../../../core/services/profile_email_lookup_helper.dart';
-import '../../../core/services/registration_route_helper.dart';
+import '../../../core/services/session_identity_guard.dart';
 
-/// Real-time approval watcher for DashboardShell.
-/// Immediately boots unapproved/pending users from the Main Screen.
+/// Real-time & resume approval + consent watcher for DashboardShell.
+/// Immediately boots any unapproved or non-consented user back to WaitingScreen.
 class DashboardApprovalWatcher {
   final List<StreamSubscription> _subscriptions = [];
+  bool _hasRedirected = false;
 
-  Future<void> startListening(BuildContext context, String? uid) async {
+  Future<void> _evict(
+    BuildContext context, {
+    MainScreenAccessStatus status = MainScreenAccessStatus.waitingRequired,
+  }) async {
+    if (_hasRedirected) return;
+    _hasRedirected = true;
     dispose();
-    if (Firebase.apps.isEmpty) return;
+    if (!context.mounted) return;
+    await MainScreenAccessGuard.redirectForDecision(context, status);
+  }
 
-    // 1. Initial immediate check
-    final prefs = await SharedPreferences.getInstance();
-    final isApprovedLocally = (prefs.getString('approval_status')?.toLowerCase() == 'approved') ||
-        (prefs.getBool('is_approved') == true) ||
-        (prefs.getBool('isApproved') == true);
+  Future<void> startListening(
+    BuildContext context,
+    String? uid, {
+    FirebaseFirestore? dbOverride,
+    User? userOverride,
+  }) async {
+    try {
+      await _startListening(
+        context,
+        uid,
+        dbOverride: dbOverride,
+        userOverride: userOverride,
+      );
+    } catch (_) {
+      if (context.mounted) {
+        await _evict(context);
+      }
+    }
+  }
 
-    if (isApprovedLocally) {
-      await prefs.setString('approval_status', 'approved');
-      await prefs.setBool('is_approved', true);
-      await prefs.setBool('isApproved', true);
+  Future<void> _startListening(
+    BuildContext context,
+    String? uid, {
+    FirebaseFirestore? dbOverride,
+    User? userOverride,
+  }) async {
+    dispose();
+    _hasRedirected = false;
+    final db = dbOverride ??
+        (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
+    if (db == null) {
+      await _evict(context);
       return;
     }
 
-    final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails()
-        .timeout(const Duration(seconds: 2), onTimeout: () => const UserRegistrationResult(
-              isRegistered: true, category: RegisteredCategory.matrimonial, status: 'approved'));
+    // Strict double-approval + waiting consent verification before staying on Main Screen.
+    final decision = await MainScreenAccessGuard.verifyAccess(
+      userOverride: userOverride,
+      dbOverride: dbOverride,
+    );
     if (!context.mounted) return;
 
-    if (regResult.isApproved) {
-      await prefs.setString('approval_status', 'approved');
-      await prefs.setBool('is_approved', true);
-      await prefs.setBool('isApproved', true);
+    if (!decision.isAllowed) {
+      await _evict(context, status: decision.status);
       return;
     }
 
-    if (!regResult.isAdmin) {
-      if (regResult.isRegistered || regResult.isPending) {
-        Navigator.of(context).pushReplacementNamed('/verification_pending');
-      } else {
-        await RegistrationRouteHelper.clearStaleSession();
-        if (context.mounted) Navigator.of(context).pushReplacementNamed('/guest');
-      }
-      return;
-    }
-
-    final db = FirebaseFirestore.instance;
-    final activeUid = uid ?? FirebaseAuth.instance.currentUser?.uid;
+    final prefs = await SharedPreferences.getInstance();
+    final fbUser = userOverride ??
+        (Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null);
     final email = ProfileEmailLookupHelper.normalizeEmail(
-      FirebaseAuth.instance.currentUser?.email,
+      fbUser?.email ??
+          decision.email ??
+          prefs.getString('pending_user_email') ??
+          prefs.getString('auth_user_email'),
     );
+    final activeUid = CanonicalIdentity.resolveEmailUid(
+      email: email,
+      fallbackUid: decision.effectiveUid.isNotEmpty
+          ? decision.effectiveUid
+          : (uid ??
+              NetworkErrorClassifier.resolveCachedOwnerUid(
+                prefs,
+                fbUser: fbUser,
+              )),
+    );
+    final watchIds = <String>{
+      if (activeUid.isNotEmpty) activeUid,
+      if ((fbUser?.uid ?? '').trim().isNotEmpty) fbUser!.uid.trim(),
+    };
 
-    void evaluateDocData(Map<String, dynamic>? data) {
-      if (data == null) return;
-      if (!context.mounted) return;
+    Future<void> evaluateDocData(
+      Map<String, dynamic>? data, {
+      required String collectionName,
+      String? docId,
+    }) async {
+      if (data == null || _hasRedirected || !context.mounted) return;
+      final normalized = <String, dynamic>{
+        ...data,
+        if ((data['id'] ?? '').toString().trim().isEmpty &&
+            docId != null &&
+            docId.isNotEmpty)
+          'id': docId,
+      };
+      if (!SessionIdentityGuard.profileMapMatchesIdentity(
+        normalized,
+        uid: activeUid,
+        email: email,
+      )) {
+        return;
+      }
 
-      final isDeleted = ProfileEmailLookupHelper.isDeletedMap(data);
-      final isApproved = ProfileEmailLookupHelper.isApprovedMap(data) ||
-          data['approval_status'] == 'approved' ||
-          data['approval_status'] == 'APPROVED' ||
-          data['is_approved'] == true ||
-          data['isApproved'] == true;
+      final isAuthoritativeDoc = collectionName == 'kurichiyar_profiles' &&
+          (docId == activeUid || activeUid.isEmpty);
 
-      final role = (data['role'] ?? '').toString().toLowerCase().trim();
-      final isAdmin = role == 'admin' || role == 'super_admin';
+      if (CanonicalIdentity.isDeletedMap(normalized)) {
+        if (!isAuthoritativeDoc) {
+          final check = await MainScreenAccessGuard.verifyAccess(
+            userOverride: userOverride,
+            dbOverride: dbOverride,
+          );
+          if (check.isAllowed || !context.mounted) {
+            return;
+          }
+        }
+        await _evict(
+          context,
+          status: MainScreenAccessStatus.deletedOrGuest,
+        );
+        return;
+      }
 
-      if (isDeleted) {
-        RegistrationRouteHelper.clearStaleSession();
-        Navigator.of(context).pushReplacementNamed('/guest');
-      } else if (isApproved) {
-        SharedPreferences.getInstance().then((p) {
-          p.setString('approval_status', 'approved');
-          p.setBool('is_approved', true);
-          p.setBool('isApproved', true);
-        });
-      } else if (!isApproved && !isAdmin && !isApprovedLocally) {
-        debugPrint('[DashboardApprovalWatcher] Unapproved state detected in real-time. Booting from Main Screen...');
-        Navigator.of(context).pushReplacementNamed('/verification_pending');
+      final rawStatus =
+          (normalized['approval_status'] ?? normalized['status'] ?? '')
+              .toString()
+              .toLowerCase()
+              .trim();
+      if (normalized['is_rejected'] == true || rawStatus == 'rejected') {
+        if (!isAuthoritativeDoc) {
+          final check = await MainScreenAccessGuard.verifyAccess(
+            userOverride: userOverride,
+            dbOverride: dbOverride,
+          );
+          if (check.isAllowed || !context.mounted) {
+            return;
+          }
+        }
+        await _evict(context, status: MainScreenAccessStatus.rejected);
+        return;
+      }
+
+      if (CanonicalIdentity.isKinshipOnlyMap(normalized)) {
+        if (collectionName == 'kurichiyar_profiles') {
+          await _evict(
+            context,
+            status: MainScreenAccessStatus.waitingRequired,
+          );
+        }
+        return;
+      }
+
+      if (!CanonicalIdentity.isMainScreenEligibleMap(
+        normalized,
+        uid: activeUid,
+        email: email,
+        requireWaitingConsent: true,
+      )) {
+        if (!isAuthoritativeDoc) {
+          final check = await MainScreenAccessGuard.verifyAccess(
+            userOverride: userOverride,
+            dbOverride: dbOverride,
+          );
+          if (check.isAllowed || !context.mounted) {
+            return;
+          }
+          await _evict(context, status: check.status);
+          return;
+        }
+        debugPrint(
+          '[DashboardApprovalWatcher] Gate failed in real-time. Booting from Main Screen...',
+        );
+        await _evict(
+          context,
+          status: MainScreenAccessStatus.waitingRequired,
+        );
+        return;
+      }
+
+      if (collectionName == 'kurichiyar_profiles') {
+        final doubleOk = await CanonicalIdentity.verifyDoubleApproval(
+          db: db,
+          emailUid: activeUid,
+          primaryData: normalized,
+          requireWaitingConsent: true,
+        );
+        if (doubleOk.approved) {
+          final p = await SharedPreferences.getInstance();
+          await SessionIdentityGuard.recordApprovedOwner(
+            p,
+            uid: activeUid,
+            email: email.isNotEmpty ? email : normalized['email']?.toString(),
+            consentAccepted: true,
+          );
+          MainScreenAccessGuard.markSessionVerified(
+            activeUid,
+            authUid: fbUser?.uid,
+          );
+        } else if (context.mounted) {
+          await _evict(
+            context,
+            status: MainScreenAccessStatus.waitingRequired,
+          );
+        }
       }
     }
 
     // 2. Real-time stream listeners on kurichiyar_profiles & users
-    if (activeUid != null && activeUid.isNotEmpty) {
+    for (final targetId in watchIds) {
       for (final col in ['kurichiyar_profiles', 'users']) {
         _subscriptions.add(
-          db.collection(col).doc(activeUid).snapshots().listen(
+          db.collection(col).doc(targetId).snapshots().listen(
             (snap) {
+              if (_hasRedirected || !context.mounted) return;
               if (snap.exists && snap.data() != null) {
-                evaluateDocData(snap.data());
+                unawaited(
+                  evaluateDocData(
+                    snap.data(),
+                    collectionName: col,
+                    docId: snap.id,
+                  ),
+                );
+              } else if (col == 'kurichiyar_profiles' &&
+                  targetId == activeUid) {
+                unawaited(
+                  MainScreenAccessGuard.verifyAccess(
+                    userOverride: userOverride,
+                    dbOverride: dbOverride,
+                  ).then((res) {
+                    if (!res.isAllowed && context.mounted) {
+                      return _evict(context, status: res.status);
+                    }
+                    return Future<void>.value();
+                  }),
+                );
               }
             },
-            onError: (_) {},
+            onError: (_) {
+              if (context.mounted) {
+                unawaited(_evict(context));
+              }
+            },
           ),
         );
       }
@@ -110,11 +271,22 @@ class DashboardApprovalWatcher {
             .snapshots()
             .listen(
           (snap) {
+            if (_hasRedirected || !context.mounted) return;
             for (final doc in snap.docs) {
-              evaluateDocData(doc.data());
+              unawaited(
+                evaluateDocData(
+                  doc.data(),
+                  collectionName: 'kurichiyar_profiles',
+                  docId: doc.id,
+                ),
+              );
             }
           },
-          onError: (_) {},
+          onError: (_) {
+            if (context.mounted) {
+              unawaited(_evict(context));
+            }
+          },
         ),
       );
     }

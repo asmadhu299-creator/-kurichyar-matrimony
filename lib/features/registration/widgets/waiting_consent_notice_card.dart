@@ -1,14 +1,23 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../services/waiting_consent_persistence_service.dart';
 import 'waiting_consent_notice_content.dart';
 
 /// Dismissible Malayalam guidance & family-verification consent card for waiting screens.
+/// Ticking saves consent metadata per email-derived UID + timestamp but never grants approval.
 class WaitingConsentNoticeCard extends StatefulWidget {
   final String storageKey;
+  final String? explicitEmailUid;
+  final bool remoteAccepted;
+  final String? remoteAcceptedAt;
+  final VoidCallback? onAccepted;
 
   const WaitingConsentNoticeCard({
     super.key,
-    this.storageKey = 'waiting_platform_consent_dismissed',
+    this.storageKey = WaitingConsentPersistenceService.defaultBaseKey,
+    this.explicitEmailUid,
+    this.remoteAccepted = false,
+    this.remoteAcceptedAt,
+    this.onAccepted,
   });
 
   @override
@@ -19,33 +28,83 @@ class WaitingConsentNoticeCard extends StatefulWidget {
 class _WaitingConsentNoticeCardState extends State<WaitingConsentNoticeCard> {
   bool _isDismissed = false;
   bool _isChecked = false;
+  bool _isSaving = false;
+  String _lastCheckedKey = '';
+
+  String _ownerKeyForWidget() =>
+      '${widget.storageKey}::${(widget.explicitEmailUid ?? '').trim().toLowerCase()}';
 
   @override
   void initState() {
     super.initState();
-    _loadSavedDismissal();
+    _lastCheckedKey = _ownerKeyForWidget();
+    if (widget.remoteAccepted) {
+      _isDismissed = true;
+      _syncRemoteAcceptance();
+    } else {
+      _loadSavedDismissal();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant WaitingConsentNoticeCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextKey = _ownerKeyForWidget();
+    if (widget.remoteAccepted && !_isDismissed) {
+      setState(() => _isDismissed = true);
+      _syncRemoteAcceptance();
+    } else if (nextKey != _lastCheckedKey && !_isDismissed) {
+      _lastCheckedKey = nextKey;
+      _loadSavedDismissal();
+    }
+  }
+
+  Future<void> _syncRemoteAcceptance() async {
+    try {
+      await WaitingConsentPersistenceService.syncLocalFromRemote(
+        baseKey: widget.storageKey,
+        explicitEmailUid: widget.explicitEmailUid,
+        timestampIso: widget.remoteAcceptedAt,
+      );
+    } catch (_) {}
   }
 
   Future<void> _loadSavedDismissal() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final saved = prefs.getBool(widget.storageKey) ?? false;
-      if (saved && mounted) {
+      final state = await WaitingConsentPersistenceService.load(
+        baseKey: widget.storageKey,
+        explicitEmailUid: widget.explicitEmailUid,
+      );
+      if (state.accepted && mounted) {
         setState(() => _isDismissed = true);
+        if (widget.onAccepted != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) widget.onAccepted?.call();
+          });
+        }
       }
     } catch (_) {}
   }
 
   Future<void> _handleConsentToggle(bool? checked) async {
-    if (checked != true) return;
+    if (checked != true || _isDismissed || _isSaving) return;
+    _isSaving = true;
     setState(() {
       _isChecked = true;
       _isDismissed = true;
     });
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(widget.storageKey, true);
-    } catch (_) {}
+      await WaitingConsentPersistenceService.saveAcknowledged(
+        baseKey: widget.storageKey,
+        explicitEmailUid: widget.explicitEmailUid,
+      );
+    } catch (_) {
+    } finally {
+      _isSaving = false;
+      if (mounted) {
+        widget.onAccepted?.call();
+      }
+    }
   }
 
   @override
@@ -56,7 +115,7 @@ class _WaitingConsentNoticeCardState extends State<WaitingConsentNoticeCard> {
       switchOutCurve: Curves.easeIn,
       transitionBuilder: (child, anim) => SizeTransition(
         sizeFactor: anim,
-        axisAlignment: -1,
+        alignment: Alignment.topCenter,
         child: FadeTransition(opacity: anim, child: child),
       ),
       child: _isDismissed

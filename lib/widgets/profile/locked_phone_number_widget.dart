@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/providers/unlocked_contacts_provider.dart';
 import '../../core/services/payment_service.dart';
 import '../../core/utils/mock_data.dart';
+import '../../core/services/verified_entitlement_registry.dart';
 import '../../features/subscriptions/subscription_page.dart';
 
 /// Reusable Widget for displaying phone numbers locked behind a Cashfree paywall.
@@ -482,7 +483,7 @@ class LockedPhoneNumberWidget extends StatelessWidget {
 
   void _handleUnlockTap(BuildContext context, String displayPhone) {
     final me = MockData().currentUser;
-    if (me == null || !me.isPremium) {
+    if (me == null || !VerifiedEntitlementRegistry.isActiveFor(me)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(

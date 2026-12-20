@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../core/backend/canonical_identity.dart';
 import '../../core/models/models.dart';
 import '../../core/theme/subscription_theme.dart';
 import '../../core/widgets/watermarked_image.dart';
@@ -12,6 +13,7 @@ import '../../features/profile_detail/partner_preferences_edit_sheet.dart';
 import '../../core/services/image_validation_service.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import '../../core/utils/mock_data.dart';
+import '../../core/services/verified_entitlement_registry.dart';
 import '../../core/utils/photo_helper.dart';
 import '../../core/services/profile_email_lookup_helper.dart';
 
@@ -123,12 +125,16 @@ class _ProfileHeaderWidgetState extends State<ProfileHeaderWidget> {
               const SizedBox(height: 4),
               Builder(
                 builder: (_) {
-                  final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(widget.me.email);
-                  final displayId = (cleanEmail.isNotEmpty && !cleanEmail.endsWith('@auth.kurichiyar.com'))
-                      ? cleanEmail
-                      : (widget.me.id.contains('@') ? widget.me.id.toLowerCase().trim() : (cleanEmail.isNotEmpty ? cleanEmail : widget.me.id.toLowerCase().trim()));
+                  final displayId = CanonicalIdentity.resolveEmailUid(
+                    email: widget.me.email,
+                    fallbackUid: widget.me.id,
+                    rawData: widget.me.rawProfileData,
+                  );
                   return Text(
                     'Profile ID: $displayId',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.grey,
                       fontWeight: FontWeight.w600,
@@ -252,7 +258,7 @@ class _ProfileHeaderWidgetState extends State<ProfileHeaderWidget> {
                   ),
                 );
               }(),
-              if (widget.me.isPremium &&
+              if (VerifiedEntitlementRegistry.isActiveFor(widget.me) &&
                   widget.me.planTier != null &&
                   widget.me.planTier!.toLowerCase() != 'free')
                 Chip(

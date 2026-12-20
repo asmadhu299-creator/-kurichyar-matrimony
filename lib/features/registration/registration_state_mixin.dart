@@ -106,6 +106,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
 
   Future<void> _pickAndUploadImage(bool isProfile, ImageSource source) async {
     _isPickerOrCameraActive = true;
+    RegistrationSessionGuard.isCameraOrPickerActive = true;
     AppOpenAdManager.suppressAdOnResume = true;
     try {
       // 1. Proactively save draft so current step and data are safe before camera/gallery opens
@@ -151,6 +152,15 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         return;
       }
 
+      if (!isProfile && !kIsWeb && img.path.isNotEmpty) {
+        if (mounted) {
+          setState(() {
+            _idDocumentLocalPath = img!.path;
+          });
+        }
+        await _saveDraft();
+      }
+
       if (isProfile) {
         await _handlePickedStep8ProfilePhoto(img);
         await prefs.remove('picker_pending_target');
@@ -163,6 +173,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       _showError('Error: $e');
     } finally {
       _isPickerOrCameraActive = false;
+      RegistrationSessionGuard.isCameraOrPickerActive = false;
       AppOpenAdManager.suppressAdOnResume = false;
     }
   }
@@ -338,9 +349,8 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
     }
   }
 
-  void _showImageSourceActionSheet(bool isProfile) {
-    bool actionSelected = false;
-    showModalBottomSheet(
+  Future<void> _showImageSourceActionSheet(bool isProfile) async {
+    final chosenSource = await showModalBottomSheet<ImageSource>(
       context: context,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -363,26 +373,32 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
                       style: TextStyle(fontSize: 12),
                     ),
               onTap: () {
-                if (actionSelected) return;
-                actionSelected = true;
-                if (Navigator.of(ctx).canPop()) Navigator.of(ctx).pop();
-                _pickAndUploadImage(isProfile, ImageSource.camera);
+                if (ctx.mounted && (ModalRoute.of(ctx)?.isCurrent ?? false)) {
+                  Navigator.of(ctx).pop(ImageSource.camera);
+                }
               },
             ),
             ListTile(
               leading: const Icon(Icons.photo_library),
               title: const Text('Choose from Gallery'),
               onTap: () {
-                if (actionSelected) return;
-                actionSelected = true;
-                if (Navigator.of(ctx).canPop()) Navigator.of(ctx).pop();
-                _pickAndUploadImage(isProfile, ImageSource.gallery);
+                if (ctx.mounted && (ModalRoute.of(ctx)?.isCurrent ?? false)) {
+                  Navigator.of(ctx).pop(ImageSource.gallery);
+                }
               },
             ),
           ],
         ),
       ),
     );
+    if (chosenSource != null && mounted) {
+      await _pickAndUploadImage(isProfile, chosenSource);
+    }
+  }
+
+  Future<void> _initDraftAndRecoverLostData() async {
+    await _loadDraft();
+    await _retrieveLostData();
   }
 
   @override
@@ -390,10 +406,8 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
 
-    // 2. lazy local cache initialization: DO NOT BLOCK!
-    // SHOW THE REGISTRATION STEP IMMEDIATELY AND POPULATE
-    _loadDraft();
-    _retrieveLostData();
+    // Load saved draft sequentially BEFORE recovering any killed camera result
+    unawaited(_initDraftAndRecoverLostData());
 
     TharavaduService.instance.addListener(_onClansUpdated);
     TharavaduService.instance.syncClans(); // Fetch latest from DB
@@ -401,6 +415,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
     _loadSystemSettings();
     for (var c in [
       _nameController,
+      _emailController,
       _phoneController,
       _primaryTharavaduController,
       _fatherNameController,
@@ -629,7 +644,12 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
   Future<void> _saveDraft() async {
     final d = {
       'currentStep': _currentStep,
+      'email': _emailController.text.trim(),
       'name': _nameController.text,
+      'legalCheck1': _legalCheck1,
+      'legalCheck2': _legalCheck2,
+      'legalCheck3': _legalCheck3,
+      'legalCheck4': _legalCheck4,
       'phone': _phoneController.text,
       'publicDisplayNumber': _publicDisplayNumberController.text,
       'dob': _dob?.toIso8601String(),
@@ -781,6 +801,14 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       }
       final d = jsonDecode(ds) as Map<String, dynamic>;
       setState(() {
+        if ((d['email'] ?? '').toString().trim().isNotEmpty &&
+            _emailController.text.trim().isEmpty) {
+          _emailController.text = d['email'].toString().trim();
+        }
+        _legalCheck1 = d['legalCheck1'] == true;
+        _legalCheck2 = d['legalCheck2'] == true;
+        _legalCheck3 = d['legalCheck3'] == true;
+        _legalCheck4 = d['legalCheck4'] == true;
         _nameController.text = d['name'] ?? '';
         _phoneController.text = d['phone'] ?? '';
         _publicDisplayNumberController.text = d['publicDisplayNumber'] ?? '';
@@ -1381,9 +1409,26 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
     }
   }
 
+  Future<void> _promptMissingIdAtSubmit() async {
+    await _saveDraft();
+    if (!mounted) return;
+    final action = await Step9MissingIdDialog.show(context);
+    if (!mounted || action == null) return;
+    if (action == MissingIdAction.camera) {
+      await _pickAndUploadImage(false, ImageSource.camera);
+    } else if (action == MissingIdAction.gallery) {
+      await _pickAndUploadImage(false, ImageSource.gallery);
+    } else if (action == MissingIdAction.goToStep7) {
+      setState(() => _currentStep = 6);
+      await _saveDraft();
+    }
+  }
+
   Future<void> _submitFinal() async {
+    if (_isSubmitting) return;
     setState(() {
       _submitError = null;
+      _isSubmitting = true;
     });
     debugPrint('\n=======================================');
     debugPrint('--- SUBMIT FINAL STARTED ---');
@@ -1393,6 +1438,33 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         cleanEmail.isNotEmpty &&
         cleanEmail.contains('@') &&
         !isSyntheticEmail(cleanEmail);
+
+    // Pre-validate required local inputs & media BEFORE changing FirebaseAuth state
+    final preTrimmedName = _nameController.text.trim();
+    if (preTrimmedName.length < 2) {
+      _showError(
+        'ദയവായി ശരിയായ പേര് നൽകുക (Please enter your full name)',
+      );
+      setState(() => _isSubmitting = false);
+      return;
+    }
+
+    if (!hasSelectedPhoto) {
+      _showError(
+        'ദയവായി പ്രൊഫൈൽ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക (Valid profile photo upload is required before submission).',
+      );
+      setState(() => _isSubmitting = false);
+      return;
+    }
+
+    if (!hasSelectedIdDocument) {
+      _showError(
+        'ദയവായി തിരിച്ചറിയൽ രേഖയുടെ (PAN / Aadhaar) വ്യക്തമായ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക.',
+      );
+      setState(() => _isSubmitting = false);
+      await _promptMissingIdAtSubmit();
+      return;
+    }
 
     // Synthetic auth email used only as fallback for password authentication
     final authEmail = hasRealEmail ? cleanEmail : '$phone@auth.kurichiyar.com';
@@ -1587,6 +1659,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         'ദയവായി തിരിച്ചറിയൽ രേഖയുടെ (PAN / Aadhaar) വ്യക്തമായ ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യുക.',
       );
       setState(() => _isSubmitting = false);
+      await _promptMissingIdAtSubmit();
       return;
     }
 
@@ -1793,7 +1866,8 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
           final existingFs = await FirebaseFirestore.instance
               .collection('users')
               .where('phone', isEqualTo: phoneToCheck)
-              .get();
+              .get()
+              .timeout(const Duration(seconds: 4));
           for (final doc in existingFs.docs) {
             final docData = doc.data();
             final docEmail = ProfileEmailLookupHelper.normalizeEmail(docData['email']?.toString());
@@ -1821,7 +1895,8 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
           final existingKp = await FirebaseFirestore.instance
               .collection('kurichiyar_profiles')
               .where('phone', isEqualTo: phoneToCheck)
-              .get();
+              .get()
+              .timeout(const Duration(seconds: 4));
 
           for (final doc in existingKp.docs) {
             final docData = doc.data();
@@ -1892,114 +1967,123 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         data['bandhu_list'] = [bandhuClanForData];
         data['panthi_list'] = [panthiClanForData];
 
-        final batch = FirebaseFirestore.instance.batch();
-        final kurichiyarRef = FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(primaryDocId);
-        final usersRef = FirebaseFirestore.instance.collection('users').doc(primaryDocId);
-        final profilesRef = FirebaseFirestore.instance.collection('profiles').doc(primaryDocId);
-
-        batch.set(kurichiyarRef, data, SetOptions(merge: true));
-        batch.set(usersRef, data, SetOptions(merge: true));
-        batch.set(profilesRef, data, SetOptions(merge: true));
-
-        final authUid = FirebaseAuth.instance.currentUser?.uid;
-        if (authUid != null && authUid.isNotEmpty && authUid != primaryDocId) {
-          batch.set(FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(authUid), data, SetOptions(merge: true));
-          batch.set(FirebaseFirestore.instance.collection('users').doc(authUid), data, SetOptions(merge: true));
-          batch.set(FirebaseFirestore.instance.collection('profiles').doc(authUid), data, SetOptions(merge: true));
+        final authUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+        data['is_lifetime_paid'] = false;
+        data['is_premium'] = false;
+        data['isAdmin'] = false;
+        data['is_admin'] = false;
+        data['is_approved'] = false;
+        data['isApproved'] = false;
+        data['email_uid'] = primaryDocId;
+        if (authUid.isNotEmpty) {
+          data['auth_uid'] = authUid;
         }
 
-        // 2. Auto-sync matrimony registration directly to ft_members (Family Tree module) in atomic batch
-        final effectiveFtUid = uid.isNotEmpty
-            ? uid
-            : (FirebaseAuth.instance.currentUser?.uid ?? '');
-        if (effectiveFtUid.isNotEmpty) {
-          final bool mIsBandhu = _motherClan?.isBandhu ?? false;
-          final motherName = _motherClan?.displayName ??
-              _motherClan?.nameMl ??
-              _motherClan?.name ??
-              _motherClanController.text.trim();
-          final fatherName = _fatherClan?.displayName ??
-              _fatherClan?.nameMl ??
-              _fatherClan?.name ??
-              _fatherClanController.text.trim();
+        // 2. Auto-sync matrimony registration directly to ft_members (Family Tree module)
+        final effectiveFtUid = uid.isNotEmpty ? uid : authUid;
+        final bool mIsBandhu = _motherClan?.isBandhu ?? false;
+        final motherName = _motherClan?.displayName ??
+            _motherClan?.nameMl ??
+            _motherClan?.name ??
+            _motherClanController.text.trim();
+        final fatherName = _fatherClan?.displayName ??
+            _fatherClan?.nameMl ??
+            _fatherClan?.name ??
+            _fatherClanController.text.trim();
+        final panthiClan = mIsBandhu ? fatherName : motherName;
+        final bandhuClan = mIsBandhu ? motherName : fatherName;
 
-          final panthiClan = mIsBandhu ? fatherName : motherName;
-          final bandhuClan = mIsBandhu ? motherName : fatherName;
-          final ftMembersRef = FirebaseFirestore.instance.collection('ft_members').doc(effectiveFtUid);
-          batch.set(ftMembersRef, {
-            'uid': effectiveFtUid,
-            'full_name': _nameController.text.trim(),
-            'phone': phone,
-            'gender': _gender.name,
-            'dob': _dob != null
-                ? '${_dob!.year}-${_dob!.month.toString().padLeft(2, '0')}-${_dob!.day.toString().padLeft(2, '0')}'
-                : null,
-            'date_of_birth': _dob != null
-                ? '${_dob!.year}-${_dob!.month.toString().padLeft(2, '0')}-${_dob!.day.toString().padLeft(2, '0')}'
-                : null,
-            'father_name': _fatherNameController.text.trim(),
-            'fatherName': _fatherNameController.text.trim(),
-            'father_full_name': _fatherNameController.text.trim(),
-            'mother_name': _motherNameController.text.trim(),
-            'motherName': _motherNameController.text.trim(),
-            'mother_full_name': _motherNameController.text.trim(),
-            'house_name': _houseNameController.text.trim(),
-            'houseName': _houseNameController.text.trim(),
-            'tharavadu': primaryTharavadu,
-            'primary_tharavadu': primaryTharavadu,
-            'primaryTharavadu': primaryTharavadu,
-            'mother_tharavadu': motherName,
-            'motherTharavadu': motherName,
-            'father_tharavadu': fatherName,
-            'fatherTharavadu': fatherName,
-            'panthi_tharavadu': panthiClan,
-            'bandhu_tharavadu': bandhuClan,
-            'bandhu_list': [bandhuClan],
-            'panthi_list': [panthiClan],
-            'mother_category': mIsBandhu ? 'Bandhu' : 'Panthi',
-            'father_category': mIsBandhu ? 'Panthi' : 'Bandhu',
-            'mother_tharavadu_name': motherName,
-            'father_tharavadu_name': fatherName,
-            'profile_photo': finalPhotoUrl,
-            'profilePhoto': finalPhotoUrl,
-            'profile_photo_url': finalPhotoUrl,
-            'profilePhotoUrl': finalPhotoUrl,
-            'photo_url': finalPhotoUrl,
-            'photoUrl': finalPhotoUrl,
-            'image_url': finalPhotoUrl,
-            'imageUrl': finalPhotoUrl,
-            'profile_image': finalPhotoUrl,
-            'profileImage': finalPhotoUrl,
-            'id_document_url': finalIdUrl,
-            'idDocumentUrl': finalIdUrl,
-            'pan_card_url': finalIdUrl,
-            'approval_status': 'pending',
-            'photo_review_status': _photoReviewStatus ?? 'pending_review',
-            'photo_moderation_status': _photoReviewStatus ?? 'pending_review',
-            'source': 'matrimony_auto_sync',
-            'created_at': FieldValue.serverTimestamp(),
-            'updated_at': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
+        final Map<String, dynamic>? ftData = effectiveFtUid.isNotEmpty
+            ? {
+                'uid': effectiveFtUid,
+                'full_name': _nameController.text.trim(),
+                'phone': phone,
+                'gender': _gender.name,
+                'dob': _dob != null
+                    ? '${_dob!.year}-${_dob!.month.toString().padLeft(2, '0')}-${_dob!.day.toString().padLeft(2, '0')}'
+                    : null,
+                'date_of_birth': _dob != null
+                    ? '${_dob!.year}-${_dob!.month.toString().padLeft(2, '0')}-${_dob!.day.toString().padLeft(2, '0')}'
+                    : null,
+                'father_name': _fatherNameController.text.trim(),
+                'fatherName': _fatherNameController.text.trim(),
+                'father_full_name': _fatherNameController.text.trim(),
+                'mother_name': _motherNameController.text.trim(),
+                'motherName': _motherNameController.text.trim(),
+                'mother_full_name': _motherNameController.text.trim(),
+                'house_name': _houseNameController.text.trim(),
+                'houseName': _houseNameController.text.trim(),
+                'tharavadu': primaryTharavadu,
+                'primary_tharavadu': primaryTharavadu,
+                'primaryTharavadu': primaryTharavadu,
+                'mother_tharavadu': motherName,
+                'motherTharavadu': motherName,
+                'father_tharavadu': fatherName,
+                'fatherTharavadu': fatherName,
+                'panthi_tharavadu': panthiClan,
+                'bandhu_tharavadu': bandhuClan,
+                'bandhu_list': [bandhuClan],
+                'panthi_list': [panthiClan],
+                'mother_category': mIsBandhu ? 'Bandhu' : 'Panthi',
+                'father_category': mIsBandhu ? 'Panthi' : 'Bandhu',
+                'mother_tharavadu_name': motherName,
+                'father_tharavadu_name': fatherName,
+                'profile_photo': finalPhotoUrl,
+                'profilePhoto': finalPhotoUrl,
+                'profile_photo_url': finalPhotoUrl,
+                'profilePhotoUrl': finalPhotoUrl,
+                'photo_url': finalPhotoUrl,
+                'photoUrl': finalPhotoUrl,
+                'image_url': finalPhotoUrl,
+                'imageUrl': finalPhotoUrl,
+                'profile_image': finalPhotoUrl,
+                'profileImage': finalPhotoUrl,
+                'id_document_url': finalIdUrl,
+                'idDocumentUrl': finalIdUrl,
+                'pan_card_url': finalIdUrl,
+                'approval_status': 'pending',
+                'photo_review_status': _photoReviewStatus ?? 'pending_review',
+                'photo_moderation_status': _photoReviewStatus ?? 'pending_review',
+                'source': 'matrimony_auto_sync',
+                'created_at': FieldValue.serverTimestamp(),
+                'updated_at': FieldValue.serverTimestamp(),
+              }
+            : null;
+
+        final writeResult = await RegistrationFirestoreWriter.writePendingProfile(
+          db: FirebaseFirestore.instance,
+          profileData: data,
+          primaryEmailUid: primaryDocId,
+          authUid: authUid,
+          ftUid: effectiveFtUid,
+          ftData: ftData,
+        );
+        if (!writeResult.savedPrimary) {
+          throw Exception(
+            writeResult.lastError ?? 'Firestore save returned no persisted record',
+          );
         }
 
-        await batch.commit();
         await LocalCacheService.instance.unmarkProfileDeleted(uid);
+        if (authUid.isNotEmpty) {
+          await LocalCacheService.instance.unmarkProfileDeleted(authUid);
+        }
         await AdminProfileApprovalService.syncEmailLookup(
           db: FirebaseFirestore.instance,
-          uid: uid,
+          uid: primaryDocId,
+          authUid: authUid.isNotEmpty ? authUid : uid,
           email: profileEmail,
           fields: {
             'approval_status': 'pending',
+            'email_uid': primaryDocId,
             'photo_review_status': _photoReviewStatus ?? 'pending_review',
             'photo_moderation_status': _photoReviewStatus ?? 'pending_review',
             'is_approved': false,
             'is_verified': false,
           },
         );
-        debugPrint('ATOMIC FIRESTORE BATCH SAVE COMPLETE.');
+        debugPrint('FIRESTORE PROFILE SAVE COMPLETE: ${writeResult.savedPaths}');
 
-        // 1. In the registration form submit function, ensure that after await batch.commit(),
-        // any local loading states (_isLoading = false) are properly reset inside a setState.
         if (mounted) {
           setState(() {
             _isSubmitting = false;
@@ -2021,19 +2105,35 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         );
       } catch (fsErr) {
         debugPrint('FIRESTORE SAVE FAILED: $fsErr');
+        _showError(
+          'പ്രൊഫൈൽ വിവരങ്ങൾ സെർവറിലേക്ക് സേവ് ചെയ്യാൻ സാധിച്ചില്ല. ഇന്റർനെറ്റ് പരിശോധിച്ചു വീണ്ടും ശ്രമിക്കുക.',
+        );
+        if (mounted) {
+          setState(() => _isSubmitting = false);
+        }
+        return;
       }
 
       debugPrint('CLEARING DRAFT & TRIGGERING NAVIGATION...');
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('registration_submitted', true);
-      final currentUserId =
-          FirebaseAuth.instance.currentUser?.uid ?? uid;
-      if (currentUserId.isNotEmpty) {
-        await prefs.setString('pending_user_id', currentUserId);
+      final fbAuthUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+      final canonicalUserId = profileEmail.isNotEmpty
+          ? profileEmail
+          : (uid.isNotEmpty ? uid : fbAuthUid);
+      if (canonicalUserId.isNotEmpty) {
+        await prefs.setString('pending_user_id', canonicalUserId);
+        await prefs.setString('auth_user_id', canonicalUserId);
         await prefs.setString('pending_user_email', authEmail);
         await prefs.setString('pending_user_password', password);
       }
-      await _clearDraft(uid: currentUserId, email: profileEmail);
+      if (fbAuthUid.isNotEmpty && fbAuthUid != canonicalUserId) {
+        await prefs.setString('firebase_auth_uid', fbAuthUid);
+      }
+      await _clearDraft(uid: canonicalUserId, email: profileEmail);
+      if (fbAuthUid.isNotEmpty && fbAuthUid != canonicalUserId) {
+        await _clearDraft(uid: fbAuthUid, email: profileEmail);
+      }
 
       // Trigger Instant High-Priority Admin Notification with Sound
       try {
@@ -2041,7 +2141,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
             data['name']?.toString() ?? _nameController.text.trim();
         final registeredPhone =
             data['phone']?.toString() ?? _phoneController.text.trim();
-        final registeredUserId = currentUserId;
+        final registeredUserId = canonicalUserId;
         NotificationManager.instance.notifyAdminNewRegistration(
           userName: registeredName,
           userPhone: registeredPhone,
@@ -2054,17 +2154,21 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       // NAVIGATE DIRECTLY TO VERIFICATION PENDING SCREEN (POST-REGISTRATION REDIRECTION)
       try {
         final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool('registration_submitted', true);
-        await prefs.setString('pending_user_id', uid);
-        await prefs.setString('auth_user_id', uid);
-        await prefs.setString('pending_user_phone', phone);
-        await prefs.setString('approval_status', 'pending');
+        await SessionIdentityGuard.markPendingSubmission(
+          prefs,
+          uid: canonicalUserId,
+          email: hasRealEmail ? profileEmail : authEmail,
+          phone: phone,
+        );
         await RegistrationRouteHelper.persistWebSession(
-          uid: uid,
-          email: authEmail,
+          uid: canonicalUserId,
+          email: hasRealEmail ? profileEmail : authEmail,
+          authUid: fbAuthUid,
           status: 'pending',
           isSubmitted: true,
         );
+        await LocalCacheService.instance.clearAllProfileCaches();
+        MockData().clearCurrentUserMemory();
       } catch (e) {
         debugPrint('Notice saving pending flags to prefs: $e');
       }
@@ -2080,10 +2184,10 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
             duration: Duration(seconds: 4),
           ),
         );
-        // അഡ്മിൻ അപ്രൂവലിനായി വെരിഫിക്കേഷൻ വെയിറ്റിംഗ് സ്ക്രീനിലേക്ക് റീഡയറക്റ്റ് ചെയ്യുന്നു
+        // അഡ്മിൻ അപ്രൂവലിനായി വെയിറ്റിംഗ് സ്ക്രീനിലേക്ക് റീഡയറക്റ്റ് ചെയ്യുന്നു
         Navigator.pushNamedAndRemoveUntil(
           context,
-          '/verification_pending',
+          '/waiting',
           (r) => false,
         );
       }

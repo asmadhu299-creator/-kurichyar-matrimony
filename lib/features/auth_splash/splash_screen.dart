@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/services/network_error_classifier.dart';
 import '../../core/services/predictive_cache_service.dart';
 import '../../core/services/status_service.dart';
 import '../../core/widgets/auth_wrapper.dart';
@@ -23,6 +24,10 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen> {
   bool _isLogoAnimate = false;
   bool _isTextAnimate = false;
+  bool _hasNavigated = false;
+  Timer? _logoTimer;
+  Timer? _textTimer;
+  Timer? _navTimer;
 
   @override
   void initState() {
@@ -30,14 +35,24 @@ class _SplashScreenState extends State<SplashScreen> {
     _checkFirstOpenAndNavigate();
   }
 
+  @override
+  void dispose() {
+    _logoTimer?.cancel();
+    _textTimer?.cancel();
+    _navTimer?.cancel();
+    super.dispose();
+  }
+
   Future<void> _checkFirstOpenAndNavigate() async {
     _preloadAppData();
+    bool hasCachedSession = false;
     try {
       final prefs = await SharedPreferences.getInstance();
+      hasCachedSession = NetworkErrorClassifier.hasAnyCachedSession(prefs);
       final bool hasSeenInitialSplash = prefs.getBool('has_seen_initial_splash') ?? false;
 
       if (hasSeenInitialSplash && mounted) {
-        _navigateImmediately();
+        _navigateImmediately(hasCachedSession: hasCachedSession);
         return;
       }
 
@@ -47,19 +62,26 @@ class _SplashScreenState extends State<SplashScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) PredictiveCacheService.instance.prewarmApp(context);
     });
-    Timer(const Duration(milliseconds: 100), () {
+    _logoTimer = Timer(const Duration(milliseconds: 100), () {
       if (mounted) setState(() => _isLogoAnimate = true);
     });
-    Timer(const Duration(milliseconds: 600), () {
+    _textTimer = Timer(const Duration(milliseconds: 600), () {
       if (mounted) setState(() => _isTextAnimate = true);
     });
-    Timer(const Duration(milliseconds: 2600), _navigateFromSplash);
+    _navTimer = Timer(
+      const Duration(milliseconds: 2600),
+      () => _navigateFromSplash(hasCachedSession: hasCachedSession),
+    );
   }
 
-  void _navigateImmediately() {
-    if (!mounted) return;
-    final bool hasAuthUser = Firebase.apps.isNotEmpty &&
-        FirebaseAuth.instance.currentUser != null;
+  void _navigateImmediately({bool hasCachedSession = false}) {
+    if (!mounted || _hasNavigated) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    _hasNavigated = true;
+    final bool hasAuthUser = (Firebase.apps.isNotEmpty &&
+            FirebaseAuth.instance.currentUser != null) ||
+        hasCachedSession;
     final Widget destination = hasAuthUser
         ? const AuthWrapper(child: DashboardShell())
         : const GuestScreen();
@@ -69,10 +91,14 @@ class _SplashScreenState extends State<SplashScreen> {
     );
   }
 
-  void _navigateFromSplash() {
-    if (!mounted) return;
-    final bool hasAuthUser = Firebase.apps.isNotEmpty &&
-        FirebaseAuth.instance.currentUser != null;
+  void _navigateFromSplash({bool hasCachedSession = false}) {
+    if (!mounted || _hasNavigated) return;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return;
+    _hasNavigated = true;
+    final bool hasAuthUser = (Firebase.apps.isNotEmpty &&
+            FirebaseAuth.instance.currentUser != null) ||
+        hasCachedSession;
     final Widget destination = hasAuthUser
         ? const AuthWrapper(child: DashboardShell())
         : const GuestScreen();

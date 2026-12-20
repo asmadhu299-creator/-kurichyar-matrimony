@@ -16,6 +16,10 @@ import '../../features/clan_feed/tharavadu_list.dart';
 import 'photo_helper.dart';
 import 'email_helper.dart';
 import '../services/locked_profile_persistence_service.dart';
+import '../services/profile_email_lookup_helper.dart';
+import '../services/session_identity_guard.dart';
+import '../backend/canonical_identity.dart';
+import '../services/verified_entitlement_registry.dart';
 
 class MockData extends ChangeNotifier {
   static final MockData _instance = MockData._internal();
@@ -91,7 +95,10 @@ class MockData extends ChangeNotifier {
     notifyListeners();
   }
 
-  void syncProfileData(UserProfile updatedProfile) {
+  void syncProfileData(
+    UserProfile updatedProfile, {
+    bool allowAssignCurrentUser = false,
+  }) {
     if (LocalCacheService.instance.isProfileDeleted(updatedProfile.id) ||
         updatedProfile.accountStatus.name.toLowerCase() == 'deleted') {
       removeProfile(updatedProfile.id);
@@ -131,12 +138,25 @@ class MockData extends ChangeNotifier {
     }
     User? authUser;
     try {
-      authUser = FirebaseAuth.instance.currentUser;
+      if (Firebase.apps.isNotEmpty) {
+        authUser = FirebaseAuth.instance.currentUser;
+      }
     } catch (_) {}
-    if (_currentUser == null ||
-        _currentUser?.id == updatedProfile.id ||
-        (_currentUser?.email.isNotEmpty == true && _currentUser?.email == updatedProfile.email) ||
-        (authUser != null && (authUser.uid == updatedProfile.id || authUser.email == updatedProfile.email))) {
+
+    final matchesExistingCurrent = _currentUser != null &&
+        (_currentUser!.id == updatedProfile.id ||
+            (_currentUser!.email.isNotEmpty && _currentUser!.email == updatedProfile.email));
+    final matchesFirebaseAuth = authUser != null &&
+        SessionIdentityGuard.profileMatchesFirebaseUser(updatedProfile, authUser);
+
+    final canAssignCurrent = matchesExistingCurrent ||
+        matchesFirebaseAuth ||
+        (allowAssignCurrentUser &&
+            _currentUser == null &&
+            (authUser == null ||
+                SessionIdentityGuard.profileMatchesFirebaseUser(updatedProfile, authUser)));
+
+    if (canAssignCurrent) {
       _currentUser = updatedProfile;
       unawaited(LockedProfilePersistenceService.saveLockedProfile(updatedProfile));
     }
@@ -145,6 +165,12 @@ class MockData extends ChangeNotifier {
 
   UserProfile? _currentUser;
   UserProfile? get currentUser => _currentUser;
+
+  void clearCurrentUserMemory() {
+    _currentUserFirestoreSub?.cancel();
+    _currentUser = null;
+    notifyListeners();
+  }
 
   void setCurrentUser(UserProfile user) {
     _currentUser = user;
@@ -157,41 +183,85 @@ class MockData extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Checks user document in Firestore: `isPremium: boolean` (or `planStatus: 'active'`)
-  /// and updates subscription state.
+  /// Refreshes subscription state only from a server-verified entitlement record.
   Future<void> syncUserSubscriptionFromFirestore([String? userId]) async {
-    final uid = userId ?? _currentUser?.id;
-    if (uid == null || uid.isEmpty || uid == 'guest') return;
+    final authUser = FirebaseAuth.instance.currentUser;
+    final email = CanonicalIdentity.normalizeEmail(authUser?.email);
+    if (!CanonicalIdentity.isRealEmail(email)) return;
+    final uid = CanonicalIdentity.resolveEmailUid(email: email);
+    VerifiedEntitlementRegistry.clear(uid);
+    final current = _currentUser;
+    if (current == null ||
+        !SessionIdentityGuard.profileMatchesIdentity(
+          current,
+          uid: uid,
+          email: email,
+        )) {
+      return;
+    }
 
     try {
-      final doc = await FirebaseFirestore.instance.collection('users').doc(uid).get();
-      if (doc.exists && doc.data() != null) {
-        final data = doc.data()!;
-        final bool isPrem = data['isPremium'] == true ||
-            data['is_premium'] == true ||
-            (data['planStatus']?.toString().toLowerCase() == 'active') ||
-            (data['plan_status']?.toString().toLowerCase() == 'active');
-        final String? planStat = (data['planStatus'] ?? data['plan_status'])?.toString();
-        final String? planTier = (data['planTier'] ?? data['plan_tier'])?.toString();
-
-        if (_currentUser != null && _currentUser!.id == uid) {
-          final updatedStatus = _currentUser!.accountStatusDetails.copyWith(
-            isPremium: isPrem,
-            planStatus: planStat,
-            planTier: planTier,
-          );
-          _currentUser = _currentUser!.copyWith(
-            accountStatusDetails: updatedStatus,
-            planTier: planTier,
-          );
-          final idx = _profiles.indexWhere((p) => p.id == uid);
-          if (idx != -1) {
-            _profiles[idx] = _currentUser!;
-          }
-          notifyListeners();
-        }
+      final snapshot = await FirebaseFirestore.instance
+          .collection('subscription_entitlements')
+          .doc(uid)
+          .get(const GetOptions(source: Source.server));
+      final data = snapshot.data();
+      final expiryValue = data?['expires_at'];
+      final expiry = expiryValue is Timestamp
+          ? expiryValue.toDate()
+          : DateTime.tryParse(expiryValue?.toString() ?? '');
+      final isLifetime = data?['is_lifetime_paid'] == true;
+      final rawTier = data == null
+          ? null
+          : (data['tier_id'] ?? data['subscription_tier'] ?? data['plan_tier'])
+              ?.toString()
+              .toLowerCase()
+              .trim();
+      final hasKnownTier = const {
+        'tier1', 'gold', 'tier2', 'diamond', 'tier3', 'platinum', 'stealth', 'lifetime',
+      }.contains(rawTier);
+      final verified = snapshot.exists &&
+          data != null &&
+          CanonicalIdentity.normalizeEmail(data['email_uid']?.toString()) == uid &&
+          data['status']?.toString().toLowerCase().trim() == 'active' &&
+          data['payment_verified'] == true &&
+          data['verified_by'] == 'SERVER_PAYMENT_VERIFIER' &&
+          hasKnownTier &&
+          (isLifetime || (expiry != null && expiry.isAfter(DateTime.now())));
+      if (verified) {
+        VerifiedEntitlementRegistry.setVerifiedActive(
+          uid,
+          isLifetime ? DateTime.utc(9999, 12, 31) : expiry!,
+        );
+      } else {
+        VerifiedEntitlementRegistry.clear(uid);
       }
+      final effectiveTier = verified ? rawTier : null;
+      final tier = switch (effectiveTier) {
+        'tier1' || 'gold' => SubscriptionTier.tier1,
+        'tier2' || 'diamond' => SubscriptionTier.tier2,
+        'tier3' || 'platinum' || 'lifetime' => SubscriptionTier.tier3,
+        'stealth' => SubscriptionTier.stealth,
+        _ => SubscriptionTier.free,
+      };
+      final activeTier = verified ? tier : SubscriptionTier.free;
+      final planTier = effectiveTier;
+      final updatedStatus = current.accountStatusDetails.copyWith(
+        isPremium: verified,
+        planStatus: verified ? 'active' : 'inactive',
+        planTier: planTier,
+      );
+      _currentUser = current.copyWith(
+        subscriptionTier: activeTier,
+        subscriptionEndDate: verified ? expiry : null,
+        accountStatusDetails: updatedStatus,
+        planTier: planTier,
+      );
+      final idx = _profiles.indexWhere((profile) => profile.id == current.id);
+      if (idx != -1) _profiles[idx] = _currentUser!;
+      notifyListeners();
     } catch (e) {
+      VerifiedEntitlementRegistry.clear(uid);
       debugPrint('[MockData] Error syncing subscription from Firestore: $e');
     }
   }
@@ -738,13 +808,24 @@ class MockData extends ChangeNotifier {
     _currentUserFirestoreSub?.cancel();
     if (userId.isEmpty) return;
 
-    // Check Hive cache first to avoid unnecessary read
+    User? authUser;
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        authUser = FirebaseAuth.instance.currentUser;
+      }
+    } catch (_) {}
+
+    // Check Hive cache first ONLY if it genuinely matches active user identity
     final cached = LocalCacheService.instance.getCachedUserProfile(userId);
     if (cached != null) {
       try {
         final profile = UserProfile.fromMap(cached);
-        syncProfileData(profile);
-        debugPrint('[MockData] Current user loaded from LocalCacheService (0 reads)');
+        final identityOk = authUser == null ||
+            SessionIdentityGuard.profileMatchesFirebaseUser(profile, authUser);
+        if (identityOk) {
+          syncProfileData(profile, allowAssignCurrentUser: true);
+          debugPrint('[MockData] Current user loaded from LocalCacheService (0 reads)');
+        }
       } catch (_) {}
     }
 
@@ -753,33 +834,89 @@ class MockData extends ChangeNotifier {
   }
 
   Future<void> refreshCurrentUserProfile() async {
-    final uid = _currentUser?.id ?? FirebaseAuth.instance.currentUser?.uid;
-    
-    // Fast locked local cache restoration
+    User? authUser;
     try {
-      final locked = await LockedProfilePersistenceService.getLockedProfile(uid);
-      if (locked != null && (_currentUser == null || _currentUser!.name == 'അംഗം')) {
+      if (Firebase.apps.isNotEmpty) {
+        authUser = FirebaseAuth.instance.currentUser;
+      }
+    } catch (_) {}
+
+    if (authUser != null &&
+        _currentUser != null &&
+        !SessionIdentityGuard.profileMatchesFirebaseUser(_currentUser!, authUser)) {
+      _currentUser = null;
+      notifyListeners();
+    }
+
+    final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
+      authUser?.email ?? _currentUser?.email,
+    );
+    final uid = authUser?.uid ?? _currentUser?.id;
+    final primaryLookupKey = SessionIdentityGuard.isRealUserEmail(cleanEmail)
+        ? cleanEmail
+        : uid;
+
+    // Fast locked local cache restoration (strictly identity-verified)
+    try {
+      final locked = await LockedProfilePersistenceService.getLockedProfile(
+        primaryLookupKey,
+      );
+      final lockedOk = locked != null &&
+          (authUser == null ||
+              SessionIdentityGuard.profileMatchesFirebaseUser(locked, authUser));
+      if (lockedOk && (_currentUser == null || _currentUser!.name == 'അംഗം')) {
         _currentUser = locked;
         notifyListeners();
       }
     } catch (_) {}
 
-    if (uid != null && uid.isNotEmpty) {
+    if (Firebase.apps.isNotEmpty &&
+        ((uid != null && uid.isNotEmpty) ||
+            SessionIdentityGuard.isRealUserEmail(cleanEmail))) {
       try {
         debugPrint('refreshCurrentUserProfile: Fetching current user profile...');
-        final doc = await FirebaseFirestore.instance
-            .collection('kurichiyar_profiles')
-            .doc(uid)
-            .get(const GetOptions(source: Source.serverAndCache));
-        if (doc.exists && doc.data() != null) {
-          final data = Map<String, dynamic>.from(doc.data()!);
-          data['id'] = data['id'] ?? doc.id;
-          final updated = UserProfile.fromMap(data);
-          updateCurrentUser(updated);
-          LocalCacheService.instance.cacheUserProfile(uid, data);
-          debugPrint(
-            'refreshCurrentUserProfile: Updated profile tier: ${updated.subscriptionTier}',
-          );
+        final candidateDocIds = <String>{
+          if (SessionIdentityGuard.isRealUserEmail(cleanEmail)) cleanEmail,
+          if (uid != null && uid.isNotEmpty) uid,
+        };
+
+        if (SessionIdentityGuard.isRealUserEmail(cleanEmail)) {
+          try {
+            final lookupDoc = await FirebaseFirestore.instance
+                .collection('email_lookup')
+                .doc(cleanEmail)
+                .get(const GetOptions(source: Source.serverAndCache));
+            final mappedUid = lookupDoc.data()?['uid']?.toString().trim() ?? '';
+            if (mappedUid.isNotEmpty) candidateDocIds.add(mappedUid);
+          } catch (_) {}
+        }
+
+        for (final docId in candidateDocIds) {
+          final doc = await FirebaseFirestore.instance
+              .collection('kurichiyar_profiles')
+              .doc(docId)
+              .get(const GetOptions(source: Source.serverAndCache));
+          if (doc.exists && doc.data() != null) {
+            final data = Map<String, dynamic>.from(doc.data()!);
+            data['id'] = data['id'] ?? doc.id;
+            if (!SessionIdentityGuard.profileMapMatchesIdentity(
+              data,
+              uid: uid,
+              email: cleanEmail,
+            )) {
+              continue;
+            }
+            final updated = UserProfile.fromMap(data);
+            updateCurrentUser(updated);
+            await LocalCacheService.instance.cacheUserProfile(docId, data);
+            if (SessionIdentityGuard.isRealUserEmail(cleanEmail)) {
+              await LocalCacheService.instance.cacheUserProfile(cleanEmail, data);
+            }
+            debugPrint(
+              'refreshCurrentUserProfile: Updated profile tier: ${updated.subscriptionTier}',
+            );
+            return;
+          }
         }
       } catch (e) {
         debugPrint('refreshCurrentUserProfile error: $e');
@@ -788,11 +925,22 @@ class MockData extends ChangeNotifier {
   }
 
   void registerUser(UserProfile profile) {
+    User? authUser;
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        authUser = FirebaseAuth.instance.currentUser;
+      }
+    } catch (_) {}
+    if (authUser != null &&
+        !SessionIdentityGuard.profileMatchesFirebaseUser(profile, authUser)) {
+      return;
+    }
+
     if (_currentUser != null &&
         (_currentUser!.id == profile.id ||
             (_currentUser!.email.isNotEmpty &&
                 _currentUser!.email == profile.email))) {
-      syncProfileData(profile);
+      syncProfileData(profile, allowAssignCurrentUser: true);
     } else {
       _currentUser = profile;
       setupCurrentUserRealtimeSync(profile.id);
@@ -1085,7 +1233,7 @@ class MockData extends ChangeNotifier {
     }
   }
 
-  Future<void> logout() async {
+  Future<void> logout({bool signOutFirebase = true}) async {
     _currentUserFirestoreSub?.cancel();
     _storiesSub?.cancel();
     _globalProfilesSub?.cancel();
@@ -1094,12 +1242,18 @@ class MockData extends ChangeNotifier {
     _interactedProfileIds.clear();
     _isProfilesSynced = false;
     notifyListeners();
-    try {
-      await FirebaseAuth.instance.signOut().timeout(
-        const Duration(seconds: 3),
-      );
-    } catch (e) {
-      debugPrint('Firebase sign out timeout/error: $e');
+    await SessionIdentityGuard.clearSessionPreferences();
+    await LocalCacheService.instance.clearAllProfileCaches();
+    if (signOutFirebase) {
+      try {
+        if (Firebase.apps.isNotEmpty) {
+          await FirebaseAuth.instance.signOut().timeout(
+            const Duration(seconds: 3),
+          );
+        }
+      } catch (e) {
+        debugPrint('Firebase sign out timeout/error: $e');
+      }
     }
   }
 
@@ -1129,54 +1283,9 @@ class MockData extends ChangeNotifier {
     String? planTierName,
     int? durationMonths,
   }) async {
-    if (_currentUser != null) {
-      _currentUser = SubscriptionService.instance.activateTier(
-        _currentUser!,
-        tier,
-      );
-      if (planTierName != null) {
-        _currentUser = _currentUser!.copyWith(planTier: planTierName);
-      }
-      notifyListeners();
-
-      try {
-        final Map<String, dynamic> updateMap = {
-          'subscription_tier': tier.name,
-          'plan_tier':
-              planTierName ??
-              (tier == SubscriptionTier.tier3
-                  ? 'platinum'
-                  : (tier == SubscriptionTier.tier2
-                        ? 'diamond'
-                        : (tier == SubscriptionTier.tier1
-                              ? 'gold'
-                              : 'stealth'))),
-          'subscription_start_date': _currentUser!.subscriptionStartDate
-              ?.toIso8601String(),
-          'subscription_end_date': _currentUser!.subscriptionEndDate
-              ?.toIso8601String(),
-          'plan_expiry': _currentUser!.subscriptionEndDate?.toIso8601String(),
-          'is_stealth_active': tier == SubscriptionTier.stealth,
-          'stealth_expiry_date': tier == SubscriptionTier.stealth
-              ? _currentUser!.subscriptionEndDate?.toIso8601String()
-              : null,
-          'updated_at': FieldValue.serverTimestamp(),
-        };
-        await FirebaseFirestore.instance
-            .collection('kurichiyar_profiles')
-            .doc(_currentUser!.id)
-            .set(updateMap, SetOptions(merge: true));
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(_currentUser!.id)
-            .set(updateMap, SetOptions(merge: true));
-        debugPrint('Persisted upgraded subscription tier to Firestore');
-      } catch (e) {
-        debugPrint(
-          'Failed to persist upgraded subscription tier to Firestore: $e',
-        );
-      }
-    }
+    // Payment SDK success is client-controlled; only a server entitlement may
+    // update local premium state. The arguments are presentation-only.
+    await syncUserSubscriptionFromFirestore();
   }
 
   /// Records that the current user has viewed [targetProfileId] in full.

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/backend/canonical_identity.dart';
+import '../../core/services/registration_route_helper.dart';
+import '../../core/services/session_identity_guard.dart';
 import '../../core/utils/app_toast.dart';
 import '../../core/utils/haptic_helper.dart';
 import '../../core/widgets/universal_tharavadu_dropdown.dart';
@@ -83,11 +87,30 @@ class _CommunityRegistrationScreenState
 
     try {
       final user = FirebaseAuth.instance.currentUser;
-      final userId = user?.uid ?? 'usr_${DateTime.now().millisecondsSinceEpoch}';
+      final prefs = await SharedPreferences.getInstance();
+      final authUid = (user?.uid ?? '').trim();
+      final cleanEmail = CanonicalIdentity.normalizeEmail(
+        user?.email ??
+            prefs.getString('pending_user_email') ??
+            prefs.getString('auth_user_email'),
+      );
+      final userId = CanonicalIdentity.resolveEmailUid(
+        email: cleanEmail,
+        fallbackUid: authUid.isNotEmpty
+            ? authUid
+            : 'usr_${DateTime.now().millisecondsSinceEpoch}',
+      );
 
       // Insert into users_core
       await FirebaseFirestore.instance.collection('users_core').doc(userId).set({
         'id': userId,
+        'uid': userId,
+        'user_id': userId,
+        if (CanonicalIdentity.isRealEmail(cleanEmail)) ...{
+          'email': cleanEmail,
+          'email_uid': userId,
+        },
+        if (authUid.isNotEmpty && authUid != userId) 'auth_uid': authUid,
         'phone_number': _phoneController.text.isNotEmpty
             ? _phoneController.text.trim()
             : (user?.phoneNumber ?? '9000000000'),
@@ -99,7 +122,6 @@ class _CommunityRegistrationScreenState
         )[0],
         'marital_status': selectedMaritalStatus ?? 'unmarried',
         'is_community_member': true,
-        'is_lifetime_paid': true,
         'payment_id': widget.cashfreeOrderId,
         'is_approved': false, // Admin pending
         'created_at': FieldValue.serverTimestamp(),
@@ -108,13 +130,15 @@ class _CommunityRegistrationScreenState
       // Insert into admin_verifications queue
       await FirebaseFirestore.instance.collection('admin_verifications').doc(userId).set({
         'user_id': userId,
+        if (CanonicalIdentity.isRealEmail(cleanEmail)) 'email_uid': userId,
+        if (authUid.isNotEmpty && authUid != userId) 'auth_uid': authUid,
         'is_verified': false,
         'created_at': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
       // Auto-sync directly to Firestore collection ft_members (Family Tree module)
       try {
-        final fbUid = FirebaseAuth.instance.currentUser?.uid ?? userId;
+        final fbUid = userId;
         await FirebaseFirestore.instance.collection('ft_members').doc(fbUid).set({
           'uid': fbUid,
           'full_name': _nameController.text.trim(),
@@ -142,7 +166,15 @@ class _CommunityRegistrationScreenState
       }
 
       // 1. ഡാറ്റ ഫയർസ്റ്റോറിലേക്ക് ബാച്ച് ആയി സേവ് ചെയ്യുന്നു (users & kurichiyar_profiles)
-      final submissionData = {
+      final submissionData = <String, dynamic>{
+        'id': userId,
+        'uid': userId,
+        'user_id': userId,
+        if (CanonicalIdentity.isRealEmail(cleanEmail)) ...{
+          'email': cleanEmail,
+          'email_uid': userId,
+        },
+        if (authUid.isNotEmpty && authUid != userId) 'auth_uid': authUid,
         'status': 'PENDING',
         'approval_status': 'pending',
         'is_approved': false,
@@ -150,17 +182,36 @@ class _CommunityRegistrationScreenState
         'updated_at': FieldValue.serverTimestamp(),
       };
       final batch = FirebaseFirestore.instance.batch();
-      batch.set(
-        FirebaseFirestore.instance.collection('users').doc(userId),
-        submissionData,
-        SetOptions(merge: true),
-      );
-      batch.set(
-        FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(userId),
-        submissionData,
-        SetOptions(merge: true),
-      );
+      final writeDocIds = <String>{
+        userId,
+        if (authUid.isNotEmpty) authUid,
+      };
+      for (final targetId in writeDocIds) {
+        batch.set(
+          FirebaseFirestore.instance.collection('users').doc(targetId),
+          submissionData,
+          SetOptions(merge: true),
+        );
+        batch.set(
+          FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(targetId),
+          submissionData,
+          SetOptions(merge: true),
+        );
+      }
       await batch.commit();
+      await SessionIdentityGuard.markPendingSubmission(
+        prefs,
+        uid: userId,
+        email: cleanEmail,
+        phone: _phoneController.text.trim(),
+      );
+      await RegistrationRouteHelper.persistWebSession(
+        uid: userId,
+        email: cleanEmail,
+        authUid: authUid,
+        status: 'pending',
+        isSubmitted: true,
+      );
 
       // 1. In the registration form submit function, ensure that after await batch.commit(),
       // any local loading states (_isLoading = false) are properly reset inside a setState.
@@ -178,12 +229,11 @@ class _CommunityRegistrationScreenState
         'Pending Approval',
       );
 
-      // 2. Directly force the navigation using:
-      // Navigator.pushNamedAndRemoveUntil(context, '/verification_pending', (route) => false);
+      // 2. Directly force navigation to WaitingScreen until Admin approves
       if (mounted) {
         Navigator.pushNamedAndRemoveUntil(
           context,
-          '/verification_pending',
+          '/waiting',
           (route) => false,
         );
       }

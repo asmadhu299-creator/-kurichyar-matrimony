@@ -1,205 +1,29 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:http/http.dart' as http;
 import '../../../core/services/in_app_update/in_app_update_models.dart';
 import '../../../core/services/in_app_update/remote_update_resolver.dart';
 import '../../../core/services/in_app_update_service.dart';
+import 'admin_app_update_models.dart';
+import 'admin_supabase_update_helper.dart';
 import 'cloud_storage_apk_service.dart';
 
-/// Represents a single app release entry visible in the Admin Update Manager.
-class AdminReleaseRecord {
-  final String id;
-  final String versionName;
-  final int versionCode;
-  final String apkUrl;
-  final String releaseNotes;
-  final String fileSize;
-  final String fileName;
-  final bool forceUpdate;
-  final String createdAtIso;
-  final String publishedBy;
-  final String source;
-  final String? directFirestorePath;
-  final String? supabaseId;
-  final bool isActiveLive;
-
-  const AdminReleaseRecord({
-    required this.id,
-    required this.versionName,
-    required this.versionCode,
-    required this.apkUrl,
-    required this.releaseNotes,
-    required this.forceUpdate,
-    this.fileSize = '',
-    this.fileName = '',
-    this.createdAtIso = '',
-    this.publishedBy = '',
-    this.source = 'history',
-    this.directFirestorePath,
-    this.supabaseId,
-    this.isActiveLive = false,
-  });
-
-  String get identityKey =>
-      DeletedReleaseBlocklist.releaseKey(versionName, versionCode);
-
-  AdminReleaseRecord copyWith({
-    bool? isActiveLive,
-    String? source,
-    String? fileName,
-  }) {
-    return AdminReleaseRecord(
-      id: id,
-      versionName: versionName,
-      versionCode: versionCode,
-      apkUrl: apkUrl,
-      releaseNotes: releaseNotes,
-      fileSize: fileSize,
-      fileName: fileName ?? this.fileName,
-      forceUpdate: forceUpdate,
-      createdAtIso: createdAtIso,
-      publishedBy: publishedBy,
-      source: source ?? this.source,
-      directFirestorePath: directFirestorePath,
-      supabaseId: supabaseId,
-      isActiveLive: isActiveLive ?? this.isActiveLive,
-    );
-  }
-
-  Map<String, dynamic> toHistoryMap() {
-    return {
-      'release_id': id,
-      'version_name': versionName,
-      'version_code': versionCode,
-      'apk_url': apkUrl,
-      'apk_file_name': fileName,
-      'file_name': fileName,
-      'release_notes': releaseNotes,
-      'file_size': fileSize,
-      'force_update': forceUpdate,
-      'published_at_iso': createdAtIso,
-      'published_by': publishedBy,
-    };
-  }
-
-  factory AdminReleaseRecord.fromMap(
-    Map<String, dynamic> data, {
-    String? id,
-    required String source,
-    String? directFirestorePath,
-    String? supabaseId,
-    bool isActiveLive = false,
-  }) {
-    final versionName = AppVersionInfo.extractVersionName(data);
-    final versionCode = AppVersionInfo.extractVersionCode(data);
-    final rawUrl = (data['apk_url'] ??
-            data['apkDownloadUrl'] ??
-            data['apk_download_url'] ??
-            data['download_url'] ??
-            data['downloadUrl'] ??
-            data['apkUrl'] ??
-            data['url'] ??
-            '')
-        .toString()
-        .trim();
-    final releaseNotes = (data['release_notes'] ??
-            data['releaseNotes'] ??
-            data['notes'] ??
-            data['whats_new'] ??
-            data['changelog'] ??
-            '')
-        .toString()
-        .trim();
-    final fileSize = (data['file_size'] ??
-            data['fileSize'] ??
-            data['apk_size'] ??
-            data['size'] ??
-            '')
-        .toString()
-        .trim();
-    final forceUpdate = data['force_update'] == true ||
-        data['forceUpdate'] == true ||
-        data['is_force_update'] == true ||
-        data['isForceUpdate'] == true ||
-        data['is_critical'] == true ||
-        data['isCritical'] == true;
-
-    final resolvedId = (id ??
-            data['release_id'] ??
-            data['id'] ??
-            '${versionName}_${versionCode}_$source')
-        .toString();
-    final resolvedFileName = AppVersionInfo.extractFileName(
-      data,
-      fallbackUrl: rawUrl,
-    );
-
-    return AdminReleaseRecord(
-      id: resolvedId,
-      versionName: versionName,
-      versionCode: versionCode,
-      apkUrl: rawUrl,
-      releaseNotes: releaseNotes,
-      fileSize: fileSize,
-      fileName: resolvedFileName,
-      forceUpdate: forceUpdate,
-      createdAtIso: AppVersionInfo.extractUploadedAt(data),
-      publishedBy: (data['published_by'] ?? '').toString(),
-      source: source,
-      directFirestorePath: directFirestorePath,
-      supabaseId: supabaseId,
-      isActiveLive: isActiveLive,
-    );
-  }
-}
-
-/// Snapshot of currently active release slots and historical release records.
-class AdminUpdateOverview {
-  final AdminReleaseRecord? activeLiveRelease;
-  final List<AdminReleaseRecord> entries;
-  final List<String> detectedActiveSources;
-  final String lastEnteredVersionName;
-  final int lastEnteredVersionCode;
-  final String? statusWarning;
-
-  const AdminUpdateOverview({
-    this.activeLiveRelease,
-    this.entries = const [],
-    this.detectedActiveSources = const [],
-    this.lastEnteredVersionName = '',
-    this.lastEnteredVersionCode = 0,
-    this.statusWarning,
-  });
-}
-
-/// Outcome returned by Admin publish/delete actions.
-class AdminUpdateActionResult {
-  final bool success;
-  final String message;
-  final List<String> warnings;
-
-  const AdminUpdateActionResult({
-    required this.success,
-    required this.message,
-    this.warnings = const [],
-  });
-}
+export 'admin_app_update_models.dart';
 
 /// Manages publishing and deleting app updates across Firestore (`app_config/*`,
-/// optional `app_updates`) and best-effort Supabase `app_updates`.
+/// optional `app_updates`), best-effort Supabase `app_updates`, and Cloud Storage APKs.
 class AdminAppUpdateService {
   static final AdminAppUpdateService instance = AdminAppUpdateService._();
   AdminAppUpdateService._();
 
   static const int _maxHistoryEntries = 30;
   static const int _maxBlocklistEntries = 50;
+  static const int _maxPendingCleanupUrls = 30;
 
   FirebaseFirestore get _db => FirebaseFirestore.instance;
+  DocumentReference<Map<String, dynamic>> get _releasesRef =>
+      _db.collection('app_config').doc('version_releases');
 
   Future<AdminUpdateOverview> loadOverview() async {
     if (Firebase.apps.isEmpty) {
@@ -212,29 +36,14 @@ class AdminAppUpdateService {
     final activeSources = <String>[];
     final entries = <AdminReleaseRecord>[];
 
-    final blocklist = await RemoteUpdateResolver.fetchDeletedBlocklist(firestore: _db);
+    final blocklist =
+        await RemoteUpdateResolver.fetchDeletedBlocklist(firestore: _db);
 
-    // 1. Inspect `app_config/version_releases` history
-    final releasesDoc = await RemoteUpdateResolver.getDocServerFirst(
-      _db.collection('app_config').doc('version_releases'),
-    );
+    final releasesDoc =
+        await RemoteUpdateResolver.getDocServerFirst(_releasesRef);
     final releasesData = releasesDoc?.data() ?? <String, dynamic>{};
-    final rawList = releasesData['releases'];
-    final historyEntries = <AdminReleaseRecord>[];
-    if (rawList is Iterable) {
-      for (final item in rawList) {
-        if (item is Map) {
-          final map = Map<String, dynamic>.from(item);
-          if (!AppVersionInfo.isDocDeletedOrInactive(map)) {
-            historyEntries.add(
-              AdminReleaseRecord.fromMap(map, source: 'പ്രസിദ്ധീകരിച്ച പതിപ്പ്'),
-            );
-          }
-        }
-      }
-    }
+    final historyEntries = _parseHistoryEntries(releasesData['releases']);
 
-    // 2. Inspect active remote slots
     AdminReleaseRecord? resolvedLive;
     final extraSlotRecords = <AdminReleaseRecord>[];
 
@@ -275,36 +84,12 @@ class AdminAppUpdateService {
       }
     }
 
-    // Also include extra docs from `app_updates` collection if readable
-    final extraLegacyDocs = <AdminReleaseRecord>[];
-    try {
-      final snap = await _db.collection('app_updates').limit(20).get();
-      for (final doc in snap.docs) {
-        final data = doc.data();
-        if (AppVersionInfo.isDocDeletedOrInactive(data)) continue;
-        final vName = AppVersionInfo.extractVersionName(data);
-        final vCode = AppVersionInfo.extractVersionCode(data);
-        if (blocklist.isBlocked(versionName: vName, versionCode: vCode)) continue;
-        extraLegacyDocs.add(
-          AdminReleaseRecord.fromMap(
-            data,
-            id: 'app_updates_${doc.id}',
-            source: 'app_updates/${doc.id}',
-            directFirestorePath: 'app_updates/${doc.id}',
-            isActiveLive: resolvedLive != null &&
-                resolvedLive.identityKey ==
-                    DeletedReleaseBlocklist.releaseKey(vName, vCode),
-          ),
-        );
-      }
-    } catch (_) {
-      // Optional legacy collection may be restricted in firestore.rules
-    }
+    final extraLegacyDocs = await _fetchLegacyAppUpdateDocs(
+      blocklist: blocklist,
+      resolvedLive: resolvedLive,
+    );
+    final supabaseRows = await AdminSupabaseUpdateHelper.fetchReleases();
 
-    // Best-effort fetch Supabase `app_updates` rows if configured in `.env`
-    final supabaseRows = await _fetchSupabaseReleases();
-
-    // Mark matching history items as live if they correspond to activeLiveRelease
     final seenKeys = <String>{};
     if (resolvedLive != null) {
       entries.add(resolvedLive);
@@ -312,9 +97,7 @@ class AdminAppUpdateService {
     }
     for (final slotRec in extraSlotRecords) {
       final key = 'slot:${slotRec.identityKey}|${slotRec.apkUrl}';
-      if (seenKeys.add(key)) {
-        entries.add(slotRec);
-      }
+      if (seenKeys.add(key)) entries.add(slotRec);
     }
 
     for (final item in historyEntries) {
@@ -326,7 +109,6 @@ class AdminAppUpdateService {
       if (!isLive && seenKeys.add(dedupeKey)) {
         entries.add(tagged);
       } else if (isLive && entries.isNotEmpty) {
-        // Carry over rich history metadata onto the live header if missing
         final live = entries.first;
         if ((live.createdAtIso.isEmpty && tagged.createdAtIso.isNotEmpty) ||
             (live.fileName.isEmpty && tagged.fileName.isNotEmpty)) {
@@ -335,12 +117,15 @@ class AdminAppUpdateService {
             versionName: live.versionName,
             versionCode: live.versionCode,
             apkUrl: live.apkUrl,
-            releaseNotes: live.releaseNotes.isNotEmpty ? live.releaseNotes : tagged.releaseNotes,
+            releaseNotes:
+                live.releaseNotes.isNotEmpty ? live.releaseNotes : tagged.releaseNotes,
             fileSize: live.fileSize.isNotEmpty ? live.fileSize : tagged.fileSize,
             fileName: live.fileName.isNotEmpty ? live.fileName : tagged.fileName,
             forceUpdate: live.forceUpdate,
-            createdAtIso: live.createdAtIso.isNotEmpty ? live.createdAtIso : tagged.createdAtIso,
-            publishedBy: live.publishedBy.isNotEmpty ? live.publishedBy : tagged.publishedBy,
+            createdAtIso:
+                live.createdAtIso.isNotEmpty ? live.createdAtIso : tagged.createdAtIso,
+            publishedBy:
+                live.publishedBy.isNotEmpty ? live.publishedBy : tagged.publishedBy,
             source: live.source,
             directFirestorePath: live.directFirestorePath,
             isActiveLive: true,
@@ -353,9 +138,7 @@ class AdminAppUpdateService {
       final alreadyListed = entries.any(
         (e) => e.directFirestorePath == legacy.directFirestorePath,
       );
-      if (!alreadyListed) {
-        entries.add(legacy);
-      }
+      if (!alreadyListed) entries.add(legacy);
     }
 
     for (final row in supabaseRows) {
@@ -384,19 +167,28 @@ class AdminAppUpdateService {
       savedCode = resolvedLiveFinal.versionCode;
     }
 
+    final pendingUrls = _extractPendingCleanupUrls(
+      releasesData,
+      excludeActiveUrl: resolvedLiveFinal?.apkUrl,
+    );
+
     return AdminUpdateOverview(
       activeLiveRelease: resolvedLiveFinal,
       entries: entries,
       detectedActiveSources: activeSources,
+      pendingCleanupApkUrls: pendingUrls,
       lastEnteredVersionName: savedName,
       lastEnteredVersionCode: savedCode,
+      lastPublishedReleaseId:
+          (releasesData['last_published_release_id'] ?? resolvedLiveFinal?.id ?? '')
+              .toString(),
       statusWarning: warnings.isEmpty ? null : warnings.join('\n'),
     );
   }
 
-  /// Publishes a release cleanly to `app_config/version_control`, `app_config/version_info`,
-  /// supersedes old records in `app_config/version_releases` & `app_updates`, and automatically
-  /// deletes the previous APK file(s) from Cloud Storage (Firebase / Supabase Storage).
+  /// Atomically publishes a release to `app_config/version_control`,
+  /// `app_config/version_info`, and `app_config/version_releases`, and
+  /// automatically deletes previous/replaced APK files from Cloud Storage.
   Future<AdminUpdateActionResult> publishUpdate({
     required String versionName,
     required int versionCode,
@@ -405,6 +197,7 @@ class AdminAppUpdateService {
     String fileSize = '',
     String fileName = '',
     bool forceUpdate = false,
+    Iterable<String> additionalPreviousApkUrls = const [],
   }) async {
     if (Firebase.apps.isEmpty) {
       return const AdminUpdateActionResult(
@@ -438,54 +231,25 @@ class AdminAppUpdateService {
     final releaseKey = DeletedReleaseBlocklist.releaseKey(cleanVersion, versionCode);
     final normName = DeletedReleaseBlocklist.normalizeVersionName(cleanVersion);
 
-    final payload = <String, dynamic>{
-      'release_id': releaseId,
-      'version_name': cleanVersion,
-      'versionName': cleanVersion,
-      'latest_version': cleanVersion,
-      'latestVersionName': cleanVersion,
-      'version': cleanVersion,
-      'version_code': versionCode,
-      'versionCode': versionCode,
-      'latest_version_code': versionCode,
-      'latestVersionCode': versionCode,
-      'build_number': versionCode,
-      'apk_url': cleanUrl,
-      'apkDownloadUrl': cleanUrl,
-      'apk_download_url': cleanUrl,
-      'download_url': cleanUrl,
-      'downloadUrl': cleanUrl,
-      'apkUrl': cleanUrl,
-      'apk_file_name': cleanFileName,
-      'apkFileName': cleanFileName,
-      'file_name': cleanFileName,
-      'fileName': cleanFileName,
-      'release_notes': cleanNotes,
-      'releaseNotes': cleanNotes,
-      'notes': cleanNotes,
-      'changelog': cleanNotes,
-      'file_size': cleanSize,
-      'fileSize': cleanSize,
-      'force_update': forceUpdate,
-      'forceUpdate': forceUpdate,
-      'is_force_update': forceUpdate,
-      'isForceUpdate': forceUpdate,
-      'is_critical': forceUpdate,
-      'isCritical': forceUpdate,
-      'is_active': true,
-      'active': true,
-      'is_deleted': false,
-      'deleted': false,
-      'status': 'active',
-      'supersedes_previous': true,
-      'published_by': adminTag,
-      'published_at_iso': nowIso,
-      'uploaded_at_iso': nowIso,
-      'updated_at': FieldValue.serverTimestamp(),
-    };
+    final payload = _buildActiveReleasePayload(
+      releaseId: releaseId,
+      versionName: cleanVersion,
+      versionCode: versionCode,
+      apkUrl: cleanUrl,
+      fileName: cleanFileName,
+      releaseNotes: cleanNotes,
+      fileSize: cleanSize,
+      forceUpdate: forceUpdate,
+      adminTag: adminTag,
+      nowIso: nowIso,
+    );
 
-    // Gather previous APK URLs & superseded version identifiers before overwriting
-    final previousApkUrls = <String>{};
+    final previousApkUrls = <String>{
+      for (final u in additionalPreviousApkUrls)
+        if (u.trim().isNotEmpty &&
+            !CloudStorageApkService.isSameStorageObject(u.trim(), cleanUrl))
+          u.trim(),
+    };
     final supersededCodes = <int>{};
     final supersededKeys = <String>{};
     final supersededNames = <String>{};
@@ -494,15 +258,14 @@ class AdminAppUpdateService {
     void collectOldData(Map<String, dynamic>? data) {
       if (data == null || data.isEmpty) return;
       final oldUrl = _extractUrl(data);
-      if (oldUrl.isNotEmpty && oldUrl != cleanUrl) {
+      if (oldUrl.isNotEmpty &&
+          !CloudStorageApkService.isSameStorageObject(oldUrl, cleanUrl)) {
         previousApkUrls.add(oldUrl);
       }
       final oldName = AppVersionInfo.extractVersionName(data);
       final oldCode = AppVersionInfo.extractVersionCode(data);
       final oldKey = DeletedReleaseBlocklist.releaseKey(oldName, oldCode);
-      if (oldCode > 0 && oldCode != versionCode) {
-        supersededCodes.add(oldCode);
-      }
+      if (oldCode > 0 && oldCode != versionCode) supersededCodes.add(oldCode);
       if ((oldName.isNotEmpty || oldCode > 0) && oldKey != releaseKey) {
         supersededKeys.add(oldKey);
       }
@@ -512,19 +275,25 @@ class AdminAppUpdateService {
       }
     }
 
+    Map<String, dynamic> existingReleasesData = <String, dynamic>{};
     try {
-      final releasesRef = _db.collection('app_config').doc('version_releases');
-      final existingDoc = await RemoteUpdateResolver.getDocServerFirst(releasesRef);
-      final existingData = existingDoc?.data() ?? <String, dynamic>{};
+      final existingDoc =
+          await RemoteUpdateResolver.getDocServerFirst(_releasesRef);
+      existingReleasesData = existingDoc?.data() ?? <String, dynamic>{};
+
+      for (final url in _extractPendingCleanupUrls(
+        existingReleasesData,
+        excludeActiveUrl: cleanUrl,
+      )) {
+        previousApkUrls.add(url);
+      }
 
       for (final slot in RemoteUpdateResolver.remoteSlots) {
         try {
           final snap = await RemoteUpdateResolver.getDocServerFirst(
             _db.collection(slot.key).doc(slot.value),
           );
-          if (snap != null && snap.exists) {
-            collectOldData(snap.data());
-          }
+          if (snap != null && snap.exists) collectOldData(snap.data());
         } catch (_) {}
       }
 
@@ -532,46 +301,39 @@ class AdminAppUpdateService {
         final colSnap = await _db.collection('app_updates').limit(25).get();
         for (final doc in colSnap.docs) {
           collectOldData(doc.data());
-          if (doc.id != 'latest') {
-            legacyDocsToDelete.add(doc.reference);
-          }
+          if (doc.id != 'latest') legacyDocsToDelete.add(doc.reference);
         }
       } catch (_) {}
 
-      final rawHistory = existingData['releases'];
+      final rawHistory = existingReleasesData['releases'];
       if (rawHistory is Iterable) {
         for (final item in rawHistory) {
-          if (item is Map) {
-            collectOldData(Map<String, dynamic>.from(item));
-          }
+          if (item is Map) collectOldData(Map<String, dynamic>.from(item));
         }
       }
 
-      final supabaseRows = await _fetchSupabaseReleases();
+      final supabaseRows = await AdminSupabaseUpdateHelper.fetchReleases();
       for (final row in supabaseRows) {
-        if (row.apkUrl.isNotEmpty && row.apkUrl != cleanUrl) {
+        if (row.apkUrl.isNotEmpty &&
+            !CloudStorageApkService.isSameStorageObject(row.apkUrl, cleanUrl)) {
           previousApkUrls.add(row.apkUrl);
         }
         if (row.versionCode > 0 && row.versionCode != versionCode) {
           supersededCodes.add(row.versionCode);
         }
-        if (row.identityKey != releaseKey) {
-          supersededKeys.add(row.identityKey);
-        }
+        if (row.identityKey != releaseKey) supersededKeys.add(row.identityKey);
       }
 
-      // 1. Overwrite authoritative Firestore `app_config` documents with the new release
-      await _db.collection('app_config').doc('version_control').set(payload);
-      await _db.collection('app_config').doc('version_info').set(payload);
-
-      // 2. Supersede/remove old update entries in `app_config/version_releases`
-      final blocklist = DeletedReleaseBlocklist.fromMap(existingData);
+      // Atomic batch write ensures active version & blocklist never go out of sync
+      final blocklist = DeletedReleaseBlocklist.fromMap(existingReleasesData);
       final updatedCodes = <int>{...blocklist.versionCodes, ...supersededCodes}
         ..remove(versionCode);
       final updatedKeys = <String>{...blocklist.releaseKeys, ...supersededKeys}
         ..remove(releaseKey);
-      final updatedNames = <String>{...blocklist.versionNamesNoCode, ...supersededNames}
-        ..remove(normName);
+      final updatedNames = <String>{
+        ...blocklist.versionNamesNoCode,
+        ...supersededNames,
+      }..remove(normName);
 
       final newHistoryEntry = <String, dynamic>{
         'release_id': releaseId,
@@ -588,15 +350,21 @@ class AdminAppUpdateService {
         'published_by': adminTag,
       };
 
-      await releasesRef.set({
+      final batch = _db.batch();
+      batch.set(_db.collection('app_config').doc('version_control'), payload);
+      batch.set(_db.collection('app_config').doc('version_info'), payload);
+      batch.set(_releasesRef, {
         'releases': [newHistoryEntry],
         'deleted_version_codes': updatedCodes.take(_maxBlocklistEntries).toList(),
         'deleted_release_keys': updatedKeys.take(_maxBlocklistEntries).toList(),
         'deleted_version_names': updatedNames.take(_maxBlocklistEntries).toList(),
         'last_entered_version_name': cleanVersion,
         'last_entered_version_code': versionCode,
+        'last_published_release_id': releaseId,
+        'pending_cleanup_apk_urls': previousApkUrls.take(_maxPendingCleanupUrls).toList(),
         'updated_at': FieldValue.serverTimestamp(),
       });
+      await batch.commit();
     } catch (e) {
       return AdminUpdateActionResult(
         success: false,
@@ -604,7 +372,7 @@ class AdminAppUpdateService {
       );
     }
 
-    // 3. Best-effort overwrite `app_updates/latest` & remove superseded `app_updates` docs
+    // Best-effort legacy `app_updates` cleanup & Supabase sync
     try {
       await _db.collection('app_updates').doc('latest').set(payload);
       for (final ref in legacyDocsToDelete) {
@@ -612,18 +380,15 @@ class AdminAppUpdateService {
           await ref.delete();
         } catch (_) {}
       }
-    } catch (_) {
-      // Ignored cleanly if Firestore rules only allow `app_config` writes
-    }
+    } catch (_) {}
 
-    // 4. Clean up old Supabase `app_updates` rows & insert the new row (best-effort)
-    final supabaseCleanupWarn = await _deleteSupabaseRowsExcept(
+    final supabaseCleanupWarn = await AdminSupabaseUpdateHelper.deleteRowsExcept(
       versionCode: versionCode,
       apkUrl: cleanUrl,
     );
     if (supabaseCleanupWarn != null) warnings.add(supabaseCleanupWarn);
 
-    final supabaseInsertWarn = await _insertSupabaseRelease(
+    final supabaseInsertWarn = await AdminSupabaseUpdateHelper.insertRelease(
       versionName: cleanVersion,
       versionCode: versionCode,
       apkUrl: cleanUrl,
@@ -632,12 +397,17 @@ class AdminAppUpdateService {
     );
     if (supabaseInsertWarn != null) warnings.add(supabaseInsertWarn);
 
-    // 5. Automatically delete previous APK file(s) from Cloud Storage
+    // Automatically delete previous APK file(s) from Cloud Storage
     final storageSummary = await CloudStorageApkService.deleteMultipleApks(
       previousApkUrls,
       excludeUrls: {cleanUrl},
     );
     warnings.addAll(storageSummary.warnings);
+
+    // Update pending fallback cleanup list with only failed deletions
+    await _savePendingCleanupUrls(
+      storageSummary.failedUrls.take(_maxPendingCleanupUrls).toList(),
+    );
 
     await InAppUpdateService.instance.refreshUpdateState();
 
@@ -649,11 +419,12 @@ class AdminAppUpdateService {
       success: true,
       message: 'പതിപ്പ് v$cleanVersion ($versionCode) വിജയകരമായി പ്രസിദ്ധീകരിച്ചു.$storageSuffix',
       warnings: warnings,
+      failedApkUrls: storageSummary.failedUrls,
+      deletedApkCount: storageSummary.deletedCount,
     );
   }
 
-  /// Completely deletes an update entry AND deletes its APK file from
-  /// cloud storage (Supabase Storage / Firebase Storage).
+  /// Completely deletes an update entry AND deletes its APK file from cloud storage.
   Future<AdminUpdateActionResult> deleteRelease(AdminReleaseRecord record) async {
     if (Firebase.apps.isEmpty) {
       return const AdminUpdateActionResult(
@@ -669,9 +440,8 @@ class AdminAppUpdateService {
     };
 
     try {
-      // 1. Remove from history & record tombstone in `app_config/version_releases`
-      final releasesRef = _db.collection('app_config').doc('version_releases');
-      final existingDoc = await RemoteUpdateResolver.getDocServerFirst(releasesRef);
+      final existingDoc =
+          await RemoteUpdateResolver.getDocServerFirst(_releasesRef);
       final existingData = existingDoc?.data() ?? <String, dynamic>{};
 
       final blocklist = DeletedReleaseBlocklist.fromMap(existingData);
@@ -707,7 +477,11 @@ class AdminAppUpdateService {
 
           final matchesRecord = (record.id.isNotEmpty && itemId == record.id) ||
               (itemKey == targetKey &&
-                  (record.apkUrl.isEmpty || itemUrl == record.apkUrl.trim()));
+                  (record.apkUrl.isEmpty ||
+                      CloudStorageApkService.isSameStorageObject(
+                        itemUrl,
+                        record.apkUrl,
+                      )));
 
           if (matchesRecord) {
             if (itemUrl.isNotEmpty) urlsToDelete.add(itemUrl);
@@ -717,20 +491,23 @@ class AdminAppUpdateService {
         }
       }
 
-      final preservedLastName = (existingData['last_entered_version_name'] ?? '').toString();
+      final preservedLastName =
+          (existingData['last_entered_version_name'] ?? '').toString();
       final preservedLastCode = existingData['last_entered_version_code'] ?? 0;
+      final existingPending = _extractPendingCleanupUrls(existingData);
 
-      await releasesRef.set({
+      await _releasesRef.set({
         'releases': updatedHistory.take(_maxHistoryEntries).toList(),
         'deleted_version_codes': deletedCodes.take(_maxBlocklistEntries).toList(),
         'deleted_release_keys': deletedKeys.take(_maxBlocklistEntries).toList(),
         'deleted_version_names': deletedNames.take(_maxBlocklistEntries).toList(),
         'last_entered_version_name': preservedLastName,
         'last_entered_version_code': preservedLastCode,
+        'pending_cleanup_apk_urls':
+            <String>{...existingPending, ...urlsToDelete}.take(_maxPendingCleanupUrls).toList(),
         'updated_at': FieldValue.serverTimestamp(),
       });
 
-      // 2. Delete matching active docs in `app_config`
       for (final docId in ['version_control', 'version_info']) {
         final ref = _db.collection('app_config').doc(docId);
         final snap = await RemoteUpdateResolver.getDocServerFirst(ref);
@@ -747,56 +524,26 @@ class AdminAppUpdateService {
         }
       }
 
-      // 3. Best-effort delete in `app_updates` collection (direct doc + latest)
-      final pathsToTryDelete = <String>{
-        if (record.directFirestorePath != null &&
-            record.directFirestorePath!.startsWith('app_updates/'))
-          record.directFirestorePath!,
-        'app_updates/latest',
-      };
+      await _deleteMatchingLegacyDocs(
+        record: record,
+        urlsToDelete: urlsToDelete,
+        warnings: warnings,
+      );
 
-      for (final path in pathsToTryDelete) {
-        try {
-          final parts = path.split('/');
-          if (parts.length == 2) {
-            final ref = _db.collection(parts[0]).doc(parts[1]);
-            final snap = await ref.get();
-            if (snap.exists &&
-                (record.isActiveLive ||
-                    record.directFirestorePath == path ||
-                    (snap.data() != null && _docMatchesRecord(snap.data()!, record)))) {
-              final slotUrl = snap.data() != null ? _extractUrl(snap.data()!) : '';
-              if (slotUrl.isNotEmpty) urlsToDelete.add(slotUrl);
-              await ref.delete();
-            }
-          }
-        } catch (_) {
-          warnings.add(
-            '$path നീക്കം ചെയ്യാൻ ഫയർസ്റ്റോർ റൂൾ അനുമതിയില്ല — എങ്കിലും ഈ പതിപ്പ് ഇനി ആപ്പിൽ കാണിക്കില്ല.',
-          );
-        }
-      }
-
-      try {
-        final colSnap = await _db.collection('app_updates').limit(25).get();
-        for (final doc in colSnap.docs) {
-          if (_docMatchesRecord(doc.data(), record)) {
-            final docUrl = _extractUrl(doc.data());
-            if (docUrl.isNotEmpty) urlsToDelete.add(docUrl);
-            await doc.reference.delete();
-          }
-        }
-      } catch (_) {}
-
-      // 4. Best-effort Supabase `app_updates` delete
-      final supabaseWarn = await _deleteSupabaseRelease(record);
+      final supabaseWarn = await AdminSupabaseUpdateHelper.deleteRelease(record);
       if (supabaseWarn != null) warnings.add(supabaseWarn);
 
-      // 5. Delete associated APK file(s) from Cloud Storage (Firebase / Supabase Storage)
       final storageSummary = await CloudStorageApkService.deleteMultipleApks(
         urlsToDelete,
       );
       warnings.addAll(storageSummary.warnings);
+
+      final remainingPending = _mergePendingCleanup(
+        existingPending,
+        deletedUrls: storageSummary.deletedUrls,
+        failedUrls: storageSummary.failedUrls,
+      );
+      await _savePendingCleanupUrls(remainingPending);
 
       await InAppUpdateService.instance.refreshUpdateState();
 
@@ -808,6 +555,8 @@ class AdminAppUpdateService {
         success: true,
         message: 'പതിപ്പ് v${record.versionName} (${record.versionCode}) നീക്കം ചെയ്തു.$apkSuffix',
         warnings: warnings,
+        failedApkUrls: storageSummary.failedUrls,
+        deletedApkCount: storageSummary.deletedCount,
       );
     } catch (e) {
       return AdminUpdateActionResult(
@@ -831,8 +580,8 @@ class AdminAppUpdateService {
     final urlsToDelete = <String>{};
 
     try {
-      final releasesRef = _db.collection('app_config').doc('version_releases');
-      final existingDoc = await RemoteUpdateResolver.getDocServerFirst(releasesRef);
+      final existingDoc =
+          await RemoteUpdateResolver.getDocServerFirst(_releasesRef);
       final existingData = existingDoc?.data() ?? <String, dynamic>{};
       final blocklist = DeletedReleaseBlocklist.fromMap(existingData);
       final deletedCodes = <int>[...blocklist.versionCodes];
@@ -865,6 +614,10 @@ class AdminAppUpdateService {
         }
       }
 
+      for (final url in _extractPendingCleanupUrls(existingData)) {
+        urlsToDelete.add(url);
+      }
+
       try {
         final colSnap = await _db.collection('app_updates').limit(25).get();
         for (final doc in colSnap.docs) {
@@ -880,23 +633,28 @@ class AdminAppUpdateService {
             await latestRef.delete();
           }
         } catch (_) {
-          warnings.add('app_updates/latest ഫയർസ്റ്റോർ റൂൾ കാരണം നേരിട്ട് മായ്ക്കാനായില്ല; പക്ഷേ ആപ്പിൽ ബ്ലോക്ക് ചെയ്തിട്ടുണ്ട്.');
+          warnings.add(
+            'app_updates/latest ഫയർസ്റ്റോർ റൂൾ കാരണം നേരിട്ട് മായ്ക്കാനായില്ല; പക്ഷേ ആപ്പിൽ ബ്ലോക്ക് ചെയ്തിട്ടുണ്ട്.',
+          );
         }
       }
 
-      final sbRows = await _fetchSupabaseReleases();
+      final sbRows = await AdminSupabaseUpdateHelper.fetchReleases();
       for (final row in sbRows) {
         if (row.apkUrl.isNotEmpty) urlsToDelete.add(row.apkUrl);
-        await _deleteSupabaseRelease(row);
+        await AdminSupabaseUpdateHelper.deleteRelease(row);
       }
 
-      await releasesRef.set({
+      await _releasesRef.set({
         'releases': const [],
         'deleted_version_codes': deletedCodes.take(_maxBlocklistEntries).toList(),
         'deleted_release_keys': deletedKeys.take(_maxBlocklistEntries).toList(),
         'deleted_version_names': existingData['deleted_version_names'] ?? const [],
-        'last_entered_version_name': (existingData['last_entered_version_name'] ?? '').toString(),
+        'last_entered_version_name':
+            (existingData['last_entered_version_name'] ?? '').toString(),
         'last_entered_version_code': existingData['last_entered_version_code'] ?? 0,
+        'pending_cleanup_apk_urls':
+            urlsToDelete.take(_maxPendingCleanupUrls).toList(),
         'updated_at': FieldValue.serverTimestamp(),
       });
 
@@ -904,6 +662,9 @@ class AdminAppUpdateService {
         urlsToDelete,
       );
       warnings.addAll(storageSummary.warnings);
+      await _savePendingCleanupUrls(
+        storageSummary.failedUrls.take(_maxPendingCleanupUrls).toList(),
+      );
 
       await InAppUpdateService.instance.refreshUpdateState();
       final apkSuffix = storageSummary.deletedCount > 0
@@ -913,6 +674,8 @@ class AdminAppUpdateService {
         success: true,
         message: 'എല്ലാ സജീവ അപ്‌ഡേറ്റ് നിർദ്ദേശങ്ങളും നീക്കം ചെയ്തു$apkSuffix.',
         warnings: warnings,
+        failedApkUrls: storageSummary.failedUrls,
+        deletedApkCount: storageSummary.deletedCount,
       );
     } catch (e) {
       return AdminUpdateActionResult(
@@ -920,6 +683,371 @@ class AdminAppUpdateService {
         message: 'ക്ലിയർ ചെയ്യുന്നതിൽ പിശക്: $e',
       );
     }
+  }
+
+  /// Safe fallback action: retries deleting any previous APK URLs that failed
+  /// automatic cleanup, while strictly protecting the currently active live APK.
+  Future<AdminUpdateActionResult> retryPendingApkCleanup() async {
+    if (Firebase.apps.isEmpty) {
+      return const AdminUpdateActionResult(
+        success: false,
+        message: 'Firebase സജ്ജമല്ല.',
+      );
+    }
+
+    try {
+      final overview = await loadOverview();
+      final activeUrl = overview.activeLiveRelease?.apkUrl.trim() ?? '';
+      final targets = overview.pendingCleanupApkUrls;
+      if (targets.isEmpty) {
+        return const AdminUpdateActionResult(
+          success: true,
+          message: 'നീക്കം ചെയ്യാൻ ബാക്കിയുള്ള പഴയ APK ഫയലുകളൊന്നുമില്ല.',
+        );
+      }
+
+      final summary = await CloudStorageApkService.deleteMultipleApks(
+        targets,
+        excludeUrls: {if (activeUrl.isNotEmpty) activeUrl},
+      );
+
+      final remaining = _mergePendingCleanup(
+        targets,
+        deletedUrls: summary.deletedUrls,
+        failedUrls: summary.failedUrls,
+        excludeActiveUrl: activeUrl,
+      );
+      await _savePendingCleanupUrls(remaining);
+
+      if (summary.failedUrls.isEmpty) {
+        return AdminUpdateActionResult(
+          success: true,
+          message:
+              'ബാക്കിയുണ്ടായിരുന്ന ${summary.deletedCount} പഴയ APK ഫയലുകൾ ക്ലൗഡ് സ്റ്റോറേജിൽ നിന്ന് നീക്കം ചെയ്തു.',
+          warnings: summary.warnings,
+          deletedApkCount: summary.deletedCount,
+        );
+      }
+      return AdminUpdateActionResult(
+        success: summary.deletedCount > 0,
+        message:
+            '${summary.deletedCount} നീക്കം ചെയ്തു; ${summary.failedUrls.length} ഫയലുകൾക്ക് സ്റ്റോറേജ് അനുമതി/നെറ്റ്‌വർക്ക് തടസ്സമുണ്ട്.',
+        warnings: summary.warnings,
+        failedApkUrls: summary.failedUrls,
+        deletedApkCount: summary.deletedCount,
+      );
+    } catch (e) {
+      return AdminUpdateActionResult(
+        success: false,
+        message: 'പഴയ APK ക്ലീനപ്പ് പിശക്: $e',
+      );
+    }
+  }
+
+  /// Clears the pending cleanup list after manual confirmation/resolution.
+  Future<AdminUpdateActionResult> dismissPendingApkCleanup() async {
+    if (Firebase.apps.isEmpty) {
+      return const AdminUpdateActionResult(
+        success: false,
+        message: 'Firebase സജ്ജമല്ല.',
+      );
+    }
+    try {
+      await _savePendingCleanupUrls(const []);
+      return const AdminUpdateActionResult(
+        success: true,
+        message: 'പെൻഡിംഗ് APK ക്ലീനപ്പ് ലിസ്റ്റ് ക്ലിയർ ചെയ്തു.',
+      );
+    } catch (e) {
+      return AdminUpdateActionResult(
+        success: false,
+        message: 'ലിസ്റ്റ് ക്ലിയർ ചെയ്യുന്നതിൽ പിശക്: $e',
+      );
+    }
+  }
+
+  /// Scans Firebase & Supabase storage for APK binaries and marks the active live APK.
+  Future<({List<StoredApkArtifact> artifacts, List<String> warnings})>
+      scanStorageApks() async {
+    final overview = await loadOverview();
+    final activeUrl = overview.activeLiveRelease?.apkUrl.trim() ?? '';
+    final scanned = await CloudStorageApkService.listStoredApkArtifacts();
+    final tagged = scanned.items.map((item) {
+      final isLive = activeUrl.isNotEmpty &&
+          CloudStorageApkService.isSameStorageObject(
+            item.downloadUrl,
+            activeUrl,
+          );
+      return item.copyWith(isActiveLive: isLive);
+    }).toList();
+    return (artifacts: tagged, warnings: scanned.warnings);
+  }
+
+  /// Manually deletes selected old/orphaned storage APKs while protecting the active APK.
+  Future<AdminUpdateActionResult> deleteOrphanStorageApks(
+    Iterable<String> targetUrls,
+  ) async {
+    if (Firebase.apps.isEmpty) {
+      return const AdminUpdateActionResult(
+        success: false,
+        message: 'Firebase സജ്ജമല്ല.',
+      );
+    }
+    try {
+      final overview = await loadOverview();
+      final activeUrl = overview.activeLiveRelease?.apkUrl.trim() ?? '';
+      final summary = await CloudStorageApkService.deleteMultipleApks(
+        targetUrls,
+        excludeUrls: {if (activeUrl.isNotEmpty) activeUrl},
+      );
+
+      final remaining = _mergePendingCleanup(
+        overview.pendingCleanupApkUrls,
+        deletedUrls: summary.deletedUrls,
+        failedUrls: summary.failedUrls,
+        excludeActiveUrl: activeUrl,
+      );
+      await _savePendingCleanupUrls(remaining);
+
+      return AdminUpdateActionResult(
+        success: summary.failedUrls.isEmpty,
+        message: summary.deletedCount > 0
+            ? '${summary.deletedCount} പഴയ APK ഫയൽ(കൾ) സ്റ്റോറേജിൽ നിന്ന് നീക്കം ചെയ്തു.'
+            : 'നീക്കം ചെയ്യാവുന്ന പഴയ APK ഫയലുകളൊന്നും മായ്ക്കാനായില്ല.',
+        warnings: summary.warnings,
+        failedApkUrls: summary.failedUrls,
+        deletedApkCount: summary.deletedCount,
+      );
+    } catch (e) {
+      return AdminUpdateActionResult(
+        success: false,
+        message: 'മാനുവൽ APK ഡിലീറ്റ് പിശക്: $e',
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Private Helpers
+  // ---------------------------------------------------------------------------
+
+  List<AdminReleaseRecord> _parseHistoryEntries(dynamic rawList) {
+    final historyEntries = <AdminReleaseRecord>[];
+    if (rawList is Iterable) {
+      for (final item in rawList) {
+        if (item is Map) {
+          final map = Map<String, dynamic>.from(item);
+          if (!AppVersionInfo.isDocDeletedOrInactive(map)) {
+            historyEntries.add(
+              AdminReleaseRecord.fromMap(map, source: 'പ്രസിദ്ധീകരിച്ച പതിപ്പ്'),
+            );
+          }
+        }
+      }
+    }
+    return historyEntries;
+  }
+
+  Future<List<AdminReleaseRecord>> _fetchLegacyAppUpdateDocs({
+    required DeletedReleaseBlocklist blocklist,
+    required AdminReleaseRecord? resolvedLive,
+  }) async {
+    final extraLegacyDocs = <AdminReleaseRecord>[];
+    try {
+      final snap = await _db.collection('app_updates').limit(20).get();
+      for (final doc in snap.docs) {
+        final data = doc.data();
+        if (AppVersionInfo.isDocDeletedOrInactive(data)) continue;
+        final vName = AppVersionInfo.extractVersionName(data);
+        final vCode = AppVersionInfo.extractVersionCode(data);
+        if (blocklist.isBlocked(versionName: vName, versionCode: vCode)) continue;
+        extraLegacyDocs.add(
+          AdminReleaseRecord.fromMap(
+            data,
+            id: 'app_updates_${doc.id}',
+            source: 'app_updates/${doc.id}',
+            directFirestorePath: 'app_updates/${doc.id}',
+            isActiveLive: resolvedLive != null &&
+                resolvedLive.identityKey ==
+                    DeletedReleaseBlocklist.releaseKey(vName, vCode),
+          ),
+        );
+      }
+    } catch (_) {}
+    return extraLegacyDocs;
+  }
+
+  Future<void> _deleteMatchingLegacyDocs({
+    required AdminReleaseRecord record,
+    required Set<String> urlsToDelete,
+    required List<String> warnings,
+  }) async {
+    final pathsToTryDelete = <String>{
+      if (record.directFirestorePath != null &&
+          record.directFirestorePath!.startsWith('app_updates/'))
+        record.directFirestorePath!,
+      'app_updates/latest',
+    };
+
+    for (final path in pathsToTryDelete) {
+      try {
+        final parts = path.split('/');
+        if (parts.length == 2) {
+          final ref = _db.collection(parts[0]).doc(parts[1]);
+          final snap = await ref.get();
+          if (snap.exists &&
+              (record.isActiveLive ||
+                  record.directFirestorePath == path ||
+                  (snap.data() != null &&
+                      _docMatchesRecord(snap.data()!, record)))) {
+            final slotUrl =
+                snap.data() != null ? _extractUrl(snap.data()!) : '';
+            if (slotUrl.isNotEmpty) urlsToDelete.add(slotUrl);
+            await ref.delete();
+          }
+        }
+      } catch (_) {
+        warnings.add(
+          '$path നീക്കം ചെയ്യാൻ ഫയർസ്റ്റോർ റൂൾ അനുമതിയില്ല — എങ്കിലും ഈ പതിപ്പ് ഇനി ആപ്പിൽ കാണിക്കില്ല.',
+        );
+      }
+    }
+
+    try {
+      final colSnap = await _db.collection('app_updates').limit(25).get();
+      for (final doc in colSnap.docs) {
+        if (_docMatchesRecord(doc.data(), record)) {
+          final docUrl = _extractUrl(doc.data());
+          if (docUrl.isNotEmpty) urlsToDelete.add(docUrl);
+          await doc.reference.delete();
+        }
+      }
+    } catch (_) {}
+  }
+
+  Map<String, dynamic> _buildActiveReleasePayload({
+    required String releaseId,
+    required String versionName,
+    required int versionCode,
+    required String apkUrl,
+    required String fileName,
+    required String releaseNotes,
+    required String fileSize,
+    required bool forceUpdate,
+    required String adminTag,
+    required String nowIso,
+  }) {
+    return <String, dynamic>{
+      'release_id': releaseId,
+      'version_name': versionName,
+      'versionName': versionName,
+      'latest_version': versionName,
+      'latestVersionName': versionName,
+      'version': versionName,
+      'version_code': versionCode,
+      'versionCode': versionCode,
+      'latest_version_code': versionCode,
+      'latestVersionCode': versionCode,
+      'build_number': versionCode,
+      'apk_url': apkUrl,
+      'apkDownloadUrl': apkUrl,
+      'apk_download_url': apkUrl,
+      'download_url': apkUrl,
+      'downloadUrl': apkUrl,
+      'apkUrl': apkUrl,
+      'apk_file_name': fileName,
+      'apkFileName': fileName,
+      'file_name': fileName,
+      'fileName': fileName,
+      'release_notes': releaseNotes,
+      'releaseNotes': releaseNotes,
+      'notes': releaseNotes,
+      'changelog': releaseNotes,
+      'file_size': fileSize,
+      'fileSize': fileSize,
+      'force_update': forceUpdate,
+      'forceUpdate': forceUpdate,
+      'is_force_update': forceUpdate,
+      'isForceUpdate': forceUpdate,
+      'is_critical': forceUpdate,
+      'isCritical': forceUpdate,
+      'is_active': true,
+      'active': true,
+      'is_deleted': false,
+      'deleted': false,
+      'status': 'active',
+      'supersedes_previous': true,
+      'published_by': adminTag,
+      'published_at_iso': nowIso,
+      'uploaded_at_iso': nowIso,
+      'updated_at': FieldValue.serverTimestamp(),
+    };
+  }
+
+  List<String> _extractPendingCleanupUrls(
+    Map<String, dynamic> data, {
+    String? excludeActiveUrl,
+  }) {
+    final raw = data['pending_cleanup_apk_urls'];
+    if (raw is! Iterable) return const [];
+    final active = excludeActiveUrl?.trim() ?? '';
+    final seen = <String>{};
+    final result = <String>[];
+    for (final entry in raw) {
+      final url = entry.toString().trim();
+      if (url.isEmpty) continue;
+      if (active.isNotEmpty &&
+          CloudStorageApkService.isSameStorageObject(url, active)) {
+        continue;
+      }
+      final key = CloudStorageApkService.canonicalStorageObjectKey(url) ?? url;
+      if (seen.add(key)) result.add(url);
+    }
+    return result;
+  }
+
+  List<String> _mergePendingCleanup(
+    Iterable<String> existing, {
+    Iterable<String> deletedUrls = const [],
+    Iterable<String> failedUrls = const [],
+    String? excludeActiveUrl,
+  }) {
+    bool matchesAny(String url, Iterable<String> group) {
+      for (final item in group) {
+        if (CloudStorageApkService.isSameStorageObject(url, item)) return true;
+      }
+      return false;
+    }
+
+    final active = excludeActiveUrl?.trim() ?? '';
+    final seen = <String>{};
+    final merged = <String>[];
+
+    for (final raw in [...existing, ...failedUrls]) {
+      final url = raw.trim();
+      if (url.isEmpty) continue;
+      if (active.isNotEmpty &&
+          CloudStorageApkService.isSameStorageObject(url, active)) {
+        continue;
+      }
+      if (matchesAny(url, deletedUrls) && !matchesAny(url, failedUrls)) {
+        continue;
+      }
+      final key = CloudStorageApkService.canonicalStorageObjectKey(url) ?? url;
+      if (seen.add(key)) merged.add(url);
+    }
+    return merged.take(_maxPendingCleanupUrls).toList();
+  }
+
+  Future<void> _savePendingCleanupUrls(List<String> urls) async {
+    try {
+      await _releasesRef.set(
+        {
+          'pending_cleanup_apk_urls': urls,
+          'updated_at': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+    } catch (_) {}
   }
 
   String _extractUrl(Map<String, dynamic> data) {
@@ -940,7 +1068,6 @@ class AdminAppUpdateService {
     final docCode = AppVersionInfo.extractVersionCode(data);
     final docKey = DeletedReleaseBlocklist.releaseKey(docName, docCode);
 
-    // Match accurately by versionCode / versionName+versionCode rather than URL alone
     if (record.versionCode > 0 && docCode > 0) {
       return docCode == record.versionCode &&
           (record.versionName.isEmpty ||
@@ -954,136 +1081,5 @@ class AdminAppUpdateService {
 
     final docUrl = (data['apk_url'] ?? data['apkDownloadUrl'] ?? '').toString().trim();
     return record.apkUrl.isNotEmpty && docUrl == record.apkUrl.trim();
-  }
-
-  (String url, String key)? _readSupabaseConfig() {
-    if (!dotenv.isInitialized) return null;
-    final url = dotenv.env['SUPABASE_URL']?.trim() ?? '';
-    final key = dotenv.env['SUPABASE_ANON_KEY']?.trim() ?? '';
-    if (url.isEmpty || key.isEmpty) return null;
-    return (url.endsWith('/') ? url.substring(0, url.length - 1) : url, key);
-  }
-
-  Future<List<AdminReleaseRecord>> _fetchSupabaseReleases() async {
-    final cfg = _readSupabaseConfig();
-    if (cfg == null) return const [];
-    try {
-      final uri = Uri.parse(
-        '${cfg.$1}/rest/v1/app_updates?select=*&order=created_at.desc&limit=10',
-      );
-      final resp = await http.get(
-        uri,
-        headers: {'apikey': cfg.$2, 'Authorization': 'Bearer ${cfg.$2}'},
-      ).timeout(const Duration(seconds: 4));
-
-      if (resp.statusCode != 200) return const [];
-      final decoded = jsonDecode(resp.body);
-      if (decoded is! List) return const [];
-      return decoded.whereType<Map>().map((raw) {
-        final map = Map<String, dynamic>.from(raw);
-        return AdminReleaseRecord.fromMap(
-          map,
-          id: 'sb_${map['id'] ?? map['apk_url'] ?? ''}',
-          source: 'Supabase (app_updates)',
-          supabaseId: map['id']?.toString(),
-        );
-      }).toList();
-    } catch (e) {
-      debugPrint('AdminAppUpdateService Supabase list notice: $e');
-      return const [];
-    }
-  }
-
-  Future<String?> _insertSupabaseRelease({
-    required String versionName,
-    required int versionCode,
-    required String apkUrl,
-    required String releaseNotes,
-    required bool forceUpdate,
-  }) async {
-    final cfg = _readSupabaseConfig();
-    if (cfg == null) return null;
-    try {
-      final uri = Uri.parse('${cfg.$1}/rest/v1/app_updates');
-      final resp = await http
-          .post(
-            uri,
-            headers: {
-              'apikey': cfg.$2,
-              'Authorization': 'Bearer ${cfg.$2}',
-              'Content-Type': 'application/json',
-              'Prefer': 'return=minimal',
-            },
-            body: jsonEncode({
-              'version_name': versionName,
-              'version_code': versionCode,
-              'apk_url': apkUrl,
-              'release_notes': releaseNotes,
-              'force_update': forceUpdate,
-            }),
-          )
-          .timeout(const Duration(seconds: 4));
-      if (resp.statusCode >= 400) {
-        return 'വെബ്സൈറ്റ് (Supabase app_updates) അപ്‌ഡേറ്റ് ചെയ്യാൻ RLS അനുമതിയില്ല (Firestore അപ്‌ഡേറ്റ് സേവ് ആയി).';
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<String?> _deleteSupabaseRowsExcept({
-    required int versionCode,
-    required String apkUrl,
-  }) async {
-    final cfg = _readSupabaseConfig();
-    if (cfg == null) return null;
-    try {
-      final rows = await _fetchSupabaseReleases();
-      bool hadFailure = false;
-      for (final row in rows) {
-        if (row.versionCode == versionCode && row.apkUrl == apkUrl) continue;
-        final warn = await _deleteSupabaseRelease(row);
-        if (warn != null) hadFailure = true;
-      }
-      if (hadFailure) {
-        return 'Supabase app_updates-ലെ പഴയ വരികൾ RLS കാരണം നീക്കം ചെയ്യാനായില്ല.';
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<String?> _deleteSupabaseRelease(AdminReleaseRecord record) async {
-    final cfg = _readSupabaseConfig();
-    if (cfg == null) return null;
-    try {
-      String query;
-      if (record.supabaseId != null && record.supabaseId!.isNotEmpty) {
-        query = 'id=eq.${Uri.encodeQueryComponent(record.supabaseId!)}';
-      } else if (record.versionCode > 0) {
-        query = 'version_code=eq.${record.versionCode}';
-      } else if (record.versionName.trim().isNotEmpty) {
-        query = 'version_name=eq.${Uri.encodeQueryComponent(record.versionName.trim())}';
-      } else if (record.apkUrl.isNotEmpty) {
-        query = 'apk_url=eq.${Uri.encodeQueryComponent(record.apkUrl)}';
-      } else {
-        return null;
-      }
-      final uri = Uri.parse('${cfg.$1}/rest/v1/app_updates?$query');
-      final resp = await http
-          .delete(
-            uri,
-            headers: {'apikey': cfg.$2, 'Authorization': 'Bearer ${cfg.$2}'},
-          )
-          .timeout(const Duration(seconds: 4));
-      if (resp.statusCode >= 400) {
-        return 'Supabase app_updates-ലെ പഴയ വരി RLS കാരണം ഓട്ടോമാറ്റിക്കായി നീക്കം ചെയ്യാനായില്ല.';
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
   }
 }

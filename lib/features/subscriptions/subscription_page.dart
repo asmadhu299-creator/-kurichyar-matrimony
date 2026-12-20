@@ -1012,15 +1012,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
       builder: (_) => const Center(child: CircularProgressIndicator()),
     );
 
-    final double amount = (tier == SubscriptionTier.tier1)
-        ? 250.0
-        : (tier == SubscriptionTier.tier2)
-        ? 450.0
-        : (tier == SubscriptionTier.tier3)
-        ? 799.0
-        : (tier == SubscriptionTier.stealth)
-        ? 200.0
-        : rawPrice;
+    final double amount = tier == SubscriptionTier.stealth ? 200.0 : rawPrice;
 
     final int durationMonths =
         (tier == SubscriptionTier.tier1 || tier == SubscriptionTier.stealth)
@@ -1593,6 +1585,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         customerId: customerId,
         customerPhone: cleanPhone,
         orderAmount: 51.0,
+        planName: 'Family Tree Lifetime Access',
       );
 
       if (sessionData != null && sessionData['payment_session_id'] != null) {
@@ -1788,41 +1781,6 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
   }
 
   Future<void> _unlockLifetimeAccessEverywhere(String userId) async {
-    final nowIso = DateTime.now().toIso8601String();
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('is_lifetime_paid', true);
-      await prefs.setBool('ft_lifetime_unlocked', true);
-      await prefs.setBool('is_lifetime_paid_$userId', true);
-      await prefs.setBool('ft_lifetime_unlocked_$userId', true);
-      await prefs.setString('ft_paid_user_uid', userId);
-    } catch (_) {}
-
-
-    try {
-      await FirebaseFirestore.instance.collection('users').doc(userId).set({
-        'is_lifetime_paid': true,
-        'paid_at': nowIso,
-      }, SetOptions(merge: true));
-
-      await FirebaseFirestore.instance.collection('ft_members').doc(userId).set({
-        'is_lifetime_paid': true,
-        'paid_at': nowIso,
-      }, SetOptions(merge: true));
-
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('family_tree')
-          .doc('tree_data')
-          .set({
-        'is_lifetime_paid': true,
-        'paid_at': nowIso,
-      }, SetOptions(merge: true));
-    } catch (_) {}
-
-    try {
-      MockData().activateSubscription(SubscriptionTier.tier3);
-    } catch (_) {}
+    await MockData().syncUserSubscriptionFromFirestore(userId);
   }
 }

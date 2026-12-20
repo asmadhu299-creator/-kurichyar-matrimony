@@ -8,13 +8,13 @@ bool isSyntheticEmail(String? email) {
   final e = email.trim().toLowerCase();
   if (e.isEmpty) return false;
 
-  // Phone-prefixed auth domain (e.g. 8606415175@auth.kurichiyar.com)
-  if (e.contains('@auth.kurichiyar.com')) {
+  // Phone-prefixed auth domains (e.g. 8606415175@auth.kurichiyar.com, 9876543210@phone.kurichiyar.com)
+  if (e.contains('@auth.kurichiyar.com') || e.contains('@phone.kurichiyar.com')) {
     return true;
   }
 
-  // Legacy synthetic matrimony domain
-  if (e.contains('@kurichiyarmatrimony.in')) {
+  // Legacy synthetic matrimony / agent placeholder domains
+  if (e.contains('@kurichiyarmatrimony.in') || e.contains('@agent.kurichiyarmatrimony.')) {
     return true;
   }
 

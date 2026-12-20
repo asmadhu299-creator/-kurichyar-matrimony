@@ -18,12 +18,17 @@ StreamSubscription<User?>? startKurichiyarRuntimeSubscriptions(
 ) {
   try {
     WindowSecurityService.initializeGlobalSecurity();
+    bool sawAuthenticatedUser = FirebaseAuth.instance.currentUser != null;
     final sub = FirebaseAuth.instance.authStateChanges().listen(
       (user) {
-        if (user != null && !user.isAnonymous) {
-          NotificationManager.instance.registerFCMToken(user.uid);
-          FcmHandlerService.instance.syncTokenForCurrentUser(user.uid);
-        } else if (user == null) {
+        if (user != null) {
+          sawAuthenticatedUser = true;
+          if (!user.isAnonymous) {
+            NotificationManager.instance.registerFCMToken(user.uid);
+            FcmHandlerService.instance.syncTokenForCurrentUser(user.uid);
+          }
+        } else if (sawAuthenticatedUser) {
+          sawAuthenticatedUser = false;
           RegistrationRouteHelper.clearStaleSession();
         }
       },

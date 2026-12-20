@@ -52,7 +52,7 @@ class Step1EmailCheckHelper {
                 backgroundColor: Colors.blue,
               ),
             );
-            Navigator.pushReplacementNamed(context, '/verification_pending');
+            Navigator.pushReplacementNamed(context, '/waiting');
           }
           return false;
         }

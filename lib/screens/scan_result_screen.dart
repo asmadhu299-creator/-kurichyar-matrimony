@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:share_plus/share_plus.dart';
 import '../services/kinship_service.dart';
 import '../services/cashfree_payment_service.dart';
+import '../core/backend/canonical_identity.dart';
 import '../features/family_tree/realtime_family_tree_screen.dart';
 
 export '../core/services/kurichyar_kinship_engine.dart';
@@ -388,11 +390,7 @@ ${r.detailedReason}
                         ScanResultCard(
                           currentUser: _currentUser!,
                           kinshipResult: _kinshipAddressResult!,
-                          onPaymentSuccess: () {
-                            setState(() {
-                              _currentUser?.isLifetimePaid = true;
-                            });
-                          },
+                          onPaymentSuccess: () {},
                         ),
                         const SizedBox(height: 18),
                       ],
@@ -970,19 +968,19 @@ class _ScanResultCardState extends State<ScanResultCard> {
   final CashfreePaymentService _paymentService = CashfreePaymentService();
   late PersonModel currentUser;
   bool _isLoadingPayment = false;
+  bool _isServerLifetimePaid = false;
 
   @override
   void initState() {
     super.initState();
     currentUser = widget.currentUser;
+    unawaited(_refreshServerEntitlement());
     // പേയ്മെന്റ് ലിസണർ ഇനിഷ്യലൈസ് ചെയ്യുന്നു
     _paymentService.initialize(
       context: context,
       currentUserId: currentUser.id,
       onPaymentSuccessUI: () {
-        setState(() {
-          currentUser.isLifetimePaid = true;
-        });
+        unawaited(_refreshServerEntitlement());
         widget.onPaymentSuccess?.call();
       },
     );
@@ -994,7 +992,35 @@ class _ScanResultCardState extends State<ScanResultCard> {
       customerId: currentUser.id.isNotEmpty ? currentUser.id : 'user_${DateTime.now().millisecondsSinceEpoch}',
       customerPhone: currentUser.phone ?? '9876543210',
       orderAmount: amount,
+      planName: 'Kinship Scan Lifetime Access',
     );
+  }
+
+  Future<void> _refreshServerEntitlement() async {
+    final emailUid = CanonicalIdentity.resolveEmailUid(
+      email: FirebaseAuth.instance.currentUser?.email,
+    );
+    if (emailUid.isEmpty) return;
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('product_entitlements')
+          .doc('${emailUid}_kinship_scan')
+          .get(const GetOptions(source: Source.server));
+      final data = doc.data();
+      final verified = doc.exists &&
+          data != null &&
+          data['feature_id'] == 'kinship_scan' &&
+          data['payment_verified'] == true &&
+          data['verified_by'] == 'SERVER_PAYMENT_VERIFIER' &&
+          data['status']?.toString().toLowerCase().trim() == 'active';
+      if (mounted && _isServerLifetimePaid != verified) {
+        setState(() => _isServerLifetimePaid = verified);
+      }
+    } catch (_) {
+      if (mounted && _isServerLifetimePaid) {
+        setState(() => _isServerLifetimePaid = false);
+      }
+    }
   }
 
   void _onPayClicked() async {
@@ -1039,7 +1065,7 @@ class _ScanResultCardState extends State<ScanResultCard> {
 
   @override
   Widget build(BuildContext context) {
-    if (currentUser.isLifetimePaid) {
+    if (_isServerLifetimePaid) {
       final youCallTarget = widget.kinshipResult['youCallTarget'] ??
           widget.kinshipResult['callTargetAs'] ??
           '';

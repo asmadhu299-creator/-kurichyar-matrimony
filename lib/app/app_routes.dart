@@ -4,8 +4,6 @@ import '../core/utils/mock_data.dart';
 import '../core/widgets/auth_flow_wrapper.dart';
 import '../core/widgets/auth_gate.dart';
 import '../core/widgets/auth_wrapper.dart';
-import '../features/admin/admin_pending_approvals_screen.dart';
-import '../features/agent_dashboard/agent_dashboard_shell.dart';
 import '../features/agent_dashboard/agent_qr_scanner_screen.dart';
 import '../features/agent_dashboard/agent_waiting_screen.dart';
 import '../features/agent_registration/agent_registration_screen.dart';
@@ -26,7 +24,6 @@ import '../features/registration/qr_register_screen.dart';
 import '../features/registration/registration_type_selection_screen.dart';
 import '../features/registration/registration_wizard.dart';
 import '../features/registration/waiting_screen.dart';
-import '../features/registration/widgets/verification_pending_screen.dart';
 import '../features/settings/guest_settings_screen.dart';
 import '../features/settings/settings_page.dart';
 import '../features/subscriptions/subscription_page.dart';
@@ -50,8 +47,7 @@ Map<String, WidgetBuilder> buildKurichiyarRoutes() {
     '/agent_register': (_) => const AgentRegistrationScreen(),
     '/family_registration': (_) => const FamilyTreeComingSoonScreen(),
     '/waiting': (_) => const WaitingScreen(),
-    '/dashboard': (_) => const DashboardShell(),
-    '/agent_dashboard': (_) => const AgentDashboardShell(),
+    '/dashboard': (_) => const AuthWrapper(child: DashboardShell()),
     '/agent_waiting': (_) => const AgentWaitingScreen(),
     '/agent_qr_scanner': (_) => const AgentQrScannerScreen(),
     '/qr_register': (_) => const QrRegisterScreen(),
@@ -62,10 +58,10 @@ Map<String, WidgetBuilder> buildKurichiyarRoutes() {
     '/realtime_family_tree': (_) => const FamilyTreeComingSoonScreen(),
     '/user_family_tree_registration': (_) => const FamilyTreeComingSoonScreen(),
     '/matches': (_) => const MatchesScreen(),
-    '/verification_pending': (_) => const VerificationPendingScreen(),
-    '/pending': (_) => const VerificationPendingScreen(),
-    '/pending_screen': (_) => const VerificationPendingScreen(),
-    '/pending_approval': (_) => const VerificationPendingScreen(),
+    '/verification_pending': (_) => const WaitingScreen(),
+    '/pending': (_) => const WaitingScreen(),
+    '/pending_screen': (_) => const WaitingScreen(),
+    '/pending_approval': (_) => const WaitingScreen(),
     '/upload_photo': (_) => const ForcePhotoUploadScreen(),
     '/correction': (c) => CorrectionScreen(
           profile: ModalRoute.of(c)!.settings.arguments as UserProfile,
@@ -73,9 +69,6 @@ Map<String, WidgetBuilder> buildKurichiyarRoutes() {
     '/guest_settings': (_) => const GuestSettingsScreen(),
     '/settings': (_) => const SettingsPage(),
     '/notification_center': (_) => const NotificationCenterScreen(),
-    '/admin': (_) => const AdminPendingApprovalsScreen(),
-    '/admin_approvals': (_) => const AdminPendingApprovalsScreen(),
-    '/admin_pending': (_) => const AdminPendingApprovalsScreen(),
     '/subscription_plans': (_) => SubscriptionPage(
           currentUser: MockData().currentUser ?? UserProfile.guest(),
         ),

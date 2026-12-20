@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
+import '../../core/services/verified_entitlement_registry.dart';
 import '../../core/services/match_status_security_service.dart';
 import 'chat_conversation_screen.dart';
 
@@ -298,7 +299,7 @@ class _ChatTabState extends State<ChatTab> {
         }
 
         // Access Control Check: Premium is required
-        if (!me.isPremium) {
+        if (!VerifiedEntitlementRegistry.isActiveFor(me)) {
           return _buildUpgradeOverlay(context, theme);
         }
 

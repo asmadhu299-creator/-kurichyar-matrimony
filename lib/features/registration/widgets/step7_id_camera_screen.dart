@@ -17,6 +17,9 @@ class _Step7IdCameraScreenState extends State<Step7IdCameraScreen>
     with WidgetsBindingObserver {
   CameraController? _controller;
   bool _initialized = false;
+  bool _initializing = false;
+  bool _disposed = false;
+  bool _didPopResult = false;
   bool _capturing = false;
   bool _lowLight = false;
   bool _flashOn = false;
@@ -38,18 +41,31 @@ class _Step7IdCameraScreenState extends State<Step7IdCameraScreen>
 
   @override
   void dispose() {
+    _disposed = true;
     WidgetsBinding.instance.removeObserver(this);
     _disposeCamera();
     super.dispose();
   }
 
+  void _popOnce(dynamic result) {
+    if (!mounted || _didPopResult) return;
+    _didPopResult = true;
+    Navigator.of(context).pop(result);
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final c = _controller;
-    if (c == null || !c.value.isInitialized) return;
-    if (state == AppLifecycleState.inactive) {
+    if (_disposed || _didPopResult) return;
+    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+      if (_capturing || _initializing) return;
       _disposeCamera();
-    } else if (state == AppLifecycleState.resumed && !_capturing) {
+      if (mounted) {
+        setState(() => _initialized = false);
+      }
+    } else if (state == AppLifecycleState.resumed &&
+        !_capturing &&
+        !_initializing &&
+        _controller == null) {
       _initCamera();
     }
   }
@@ -70,8 +86,11 @@ class _Step7IdCameraScreenState extends State<Step7IdCameraScreen>
   }
 
   Future<void> _initCamera() async {
+    if (_initializing || _disposed || _didPopResult) return;
+    _initializing = true;
     try {
       final cameras = await availableCameras();
+      if (_disposed || _didPopResult) return;
       if (cameras.isEmpty) {
         if (mounted) {
           setState(() => _errorMessage = 'ക്യാമറ കണ്ടെത്താൻ കഴിഞ്ഞില്ല.');
@@ -87,8 +106,12 @@ class _Step7IdCameraScreenState extends State<Step7IdCameraScreen>
         ResolutionPreset.high,
         enableAudio: false,
       );
-      _controller = controller;
       await controller.initialize();
+      if (_disposed || _didPopResult) {
+        await controller.dispose();
+        return;
+      }
+      _controller = controller;
       await _safeSetFlash(controller, FlashMode.auto);
       try {
         await controller.setFocusMode(FocusMode.auto);
@@ -106,6 +129,8 @@ class _Step7IdCameraScreenState extends State<Step7IdCameraScreen>
       if (mounted) {
         setState(() => _errorMessage = 'ക്യാമറ തുറക്കാൻ അനുമതി ആവശ്യമാണ്.');
       }
+    } finally {
+      _initializing = false;
     }
   }
 
@@ -225,9 +250,7 @@ class _Step7IdCameraScreenState extends State<Step7IdCameraScreen>
       final raw = await c.takePicture();
       await _safeSetFlash(c, FlashMode.off);
       final framedPath = await IdCameraCropHelper.cropToCardFrame(raw.path);
-      if (mounted) {
-        Navigator.of(context).pop(XFile(framedPath));
-      }
+      _popOnce(XFile(framedPath));
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -273,12 +296,12 @@ class _Step7IdCameraScreenState extends State<Step7IdCameraScreen>
                       ),
                       const SizedBox(height: 16),
                       ElevatedButton(
-                        onPressed: () => Navigator.of(context).pop(false),
+                        onPressed: () => _popOnce(false),
                         child: const Text('സിസ്റ്റം ക്യാമറ ഉപയോഗിക്കുക'),
                       ),
                       const SizedBox(height: 10),
                       TextButton(
-                        onPressed: () => Navigator.of(context).pop(null),
+                        onPressed: () => _popOnce(null),
                         child: const Text(
                           'തിരികെ പോകുക',
                           style: TextStyle(color: Colors.white70),

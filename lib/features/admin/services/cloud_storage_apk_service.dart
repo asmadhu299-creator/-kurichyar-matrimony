@@ -246,7 +246,7 @@ class CloudStorageApkService {
       bytes: bytes,
       displayName: cleanName,
       firebasePaths: ['app_releases/$objectPath'],
-      supabaseBuckets: const ['app_releases', 'apks', 'releases', 'public'],
+      supabaseBuckets: _apkBuckets,
       supabaseObjectPath: objectPath,
       contentType: contentType,
       backend: backend,

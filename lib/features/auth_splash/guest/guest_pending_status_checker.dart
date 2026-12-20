@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/services/main_screen_access_guard.dart';
 import '../../../core/services/registration_route_helper.dart';
 
 Future<bool> checkGuestPendingRedirect(BuildContext context) async {
@@ -6,11 +7,11 @@ Future<bool> checkGuestPendingRedirect(BuildContext context) async {
     final status = await RegistrationRouteHelper.getUserVerificationStatus();
     if (!context.mounted) return false;
     if (status == 'pending' || status == 'rejected') {
-      Navigator.pushReplacementNamed(context, '/verification_pending');
+      Navigator.pushReplacementNamed(context, '/waiting');
       return true;
     }
     if (status == 'approved') {
-      Navigator.pushReplacementNamed(context, '/home');
+      await MainScreenAccessGuard.navigateIfAllowed(context, replace: true);
       return true;
     }
   } catch (e) {

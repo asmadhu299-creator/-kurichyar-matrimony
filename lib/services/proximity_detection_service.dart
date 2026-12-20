@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../core/backend/canonical_identity.dart';
 import 'kinship_service.dart';
 import 'cashfree_payment_service.dart';
 
@@ -40,6 +41,28 @@ class ProximityDetectionService {
     );
     return _currentUserCache!;
   }
+
+  static Future<bool> hasVerifiedKinshipScanAccess() async {
+    final emailUid = CanonicalIdentity.resolveEmailUid(
+      email: FirebaseAuth.instance.currentUser?.email,
+    );
+    if (emailUid.isEmpty) return false;
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('product_entitlements')
+          .doc('${emailUid}_kinship_scan')
+          .get(const GetOptions(source: Source.server));
+      final data = doc.data();
+      return doc.exists &&
+          data != null &&
+          data['feature_id'] == 'kinship_scan' &&
+          data['payment_verified'] == true &&
+          data['verified_by'] == 'SERVER_PAYMENT_VERIFIER' &&
+          data['status']?.toString().toLowerCase().trim() == 'active';
+    } catch (_) {
+      return false;
+    }
+  }
 }
 
 /// 📲 ബ്ലൂടൂത്ത് / NFC വഴിയുള്ള പ്രോക്സിമിറ്റി ഡിറ്റക്ഷൻ ഹാൻഡ്‌ലർ
@@ -57,14 +80,15 @@ void handleProximityDetection({
   final effectiveCurrentUser = currentUser ?? await ProximityDetectionService.getCurrentUser();
 
   // ഘട്ടം 1: പേയ്മെന്റ് പരിശോധന
-  if (!effectiveCurrentUser.isLifetimePaid) {
+  final hasVerifiedAccess =
+      await ProximityDetectionService.hasVerifiedKinshipScanAccess();
+  if (!hasVerifiedAccess) {
     if (context.mounted) {
       showPaywallDialog(
         context: context,
         currentUser: effectiveCurrentUser,
         message: "ബ്ലൂടൂത്ത്/NFC വഴി ബന്ധങ്ങൾ തിരിച്ചറിയാൻ ₹51 ലൈഫ് ടൈം പ്ലാൻ അൺലോക്ക് ചെയ്യുക.",
         onPaymentSuccess: () {
-          effectiveCurrentUser.isLifetimePaid = true;
           onPaymentSuccess?.call();
           // അൺലോക്ക് ചെയ്ത ശേഷം വീണ്ടും പ്രോക്സിമിറ്റി ഡിറ്റക്ഷൻ എക്സിക്യൂട്ട് ചെയ്യുന്നു
           handleProximityDetection(
@@ -185,7 +209,6 @@ void showPaywallDialog({
                           context: context,
                           currentUserId: user.id,
                           onPaymentSuccessUI: () {
-                            user.isLifetimePaid = true;
                             if (dialogCtx.mounted) Navigator.pop(dialogCtx);
                             onPaymentSuccess?.call();
                           },

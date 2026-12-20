@@ -30,13 +30,35 @@ const OFFICIAL_PRICE_CATALOG = {
   "FAMILY_TREE": 51.0,
   "LIFETIME_ACCESS": 51.0,
   "CONTACT_UNLOCK": 49.0,
-  "PREMIUM_GOLD": 99.0,
-  "PREMIUM_DIAMOND": 199.0,
-  "PREMIUM_PLATINUM": 299.0,
-  "STEALTH_MODE": 149.0,
+  "PREMIUM_GOLD": 250.0,
+  "PREMIUM_DIAMOND": 450.0,
+  "PREMIUM_PLATINUM": 799.0,
+  "LIFETIME_PLAN": 1499.0,
+  "STEALTH_MODE": 200.0,
   "COIN_SLOT": 200.0,
-  "MEMBERSHIP": 29.0
+  "MEMBERSHIP": 29.0,
+  "COMPATIBILITY_PASS": 25.0,
+  "GUEST_PASS": 99.0
 };
+
+const SUBSCRIPTION_PRODUCTS = Object.freeze({
+  gold: { priceKey: "VIP_TIER1_PRICE", fallback: 250.0, tierId: "gold", durationMonths: 3 },
+  diamond: { priceKey: "VIP_TIER2_PRICE", fallback: 450.0, tierId: "diamond", durationMonths: 6 },
+  platinum: { priceKey: "VIP_TIER3_PRICE", fallback: 799.0, tierId: "platinum", durationMonths: 12 },
+  stealth: { priceKey: null, fallback: 200.0, tierId: "stealth", durationMonths: 3 },
+  lifetime: { priceKey: null, fallback: 1499.0, tierId: "lifetime", durationMonths: 0, lifetime: true },
+});
+
+const NON_SUBSCRIPTION_PRODUCTS = Object.freeze({
+  contact_unlock: { amount: OFFICIAL_PRICE_CATALOG.CONTACT_UNLOCK, purpose: "contact_unlock" },
+  family_tree: { amount: OFFICIAL_PRICE_CATALOG.FAMILY_TREE, purpose: "family_tree" },
+  lifetime_access: { amount: OFFICIAL_PRICE_CATALOG.LIFETIME_ACCESS, purpose: "lifetime_access" },
+  kinship_scan: { amount: OFFICIAL_PRICE_CATALOG.LIFETIME_ACCESS, purpose: "kinship_scan" },
+  coin_slot: { amount: OFFICIAL_PRICE_CATALOG.COIN_SLOT, purpose: "coin_slot" },
+  membership: { amount: OFFICIAL_PRICE_CATALOG.MEMBERSHIP, purpose: "membership" },
+  compatibility_pass: { amount: OFFICIAL_PRICE_CATALOG.COMPATIBILITY_PASS, purpose: "compatibility_pass" },
+  guest_pass: { amount: OFFICIAL_PRICE_CATALOG.GUEST_PASS, purpose: "guest_pass" },
+});
 
 /**
  * Normalizes clan category to standardized token: "BANDHU" or "PANTHI".
@@ -70,6 +92,443 @@ function maskPhoneNumber(phone) {
   }
   return "+91 **********";
 }
+
+function cashfreeEnvironment() {
+  return String(process.env.CASHFREE_ENVIRONMENT || "SANDBOX").trim().toUpperCase();
+}
+
+function cashfreeApiBase() {
+  return cashfreeEnvironment() === "PRODUCTION"
+    ? "https://api.cashfree.com/pg"
+    : "https://sandbox.cashfree.com/pg";
+}
+
+function cashfreeOrderPriceToPaise(value) {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? Math.round(amount * 100) : -1;
+}
+
+function addCalendarMonths(value, months) {
+  const date = new Date(value);
+  const day = date.getDate();
+  date.setDate(1);
+  date.setMonth(date.getMonth() + months);
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(day, lastDay));
+  return date;
+}
+
+function normalizedEmailUid(decodedToken) {
+  const email = typeof decodedToken.email === "string"
+    ? decodedToken.email.trim().toLowerCase()
+    : "";
+  return email.includes("@") ? email : decodedToken.uid;
+}
+
+function hasStrictApprovedConsent(data) {
+  return data?.is_approved === true &&
+    String(data?.approval_status || "").trim().toLowerCase() === "approved" &&
+    data?.waiting_consent_accepted === true &&
+    data?.is_deleted !== true &&
+    data?.is_blocked !== true &&
+    data?.is_banned !== true &&
+    data?.is_rejected !== true;
+}
+
+async function configuredSubscriptionPrice(product) {
+  if (!product.priceKey) return product.fallback;
+  const byKey = await db.collection("system_settings").doc(product.priceKey).get();
+  const snap = byKey.exists ? null : await db.collection("system_settings")
+    .where("config_key", "==", product.priceKey)
+    .limit(1)
+    .get();
+  const row = byKey.data() || snap?.docs[0]?.data();
+  const configured = Number(row?.config_value ?? row?.value);
+  return Number.isFinite(configured) && configured > 0 ? configured : product.fallback;
+}
+
+// Creates orders from a fixed server-side product catalog. The caller can send
+// a product id, but cannot supply an amount, currency, owner, duration, or tier.
+exports.createCashfreeOrder = functions.https.onRequest(async (req, res) => {
+  return cors(req, res, async () => {
+    try {
+      if (req.method !== "POST") return res.status(405).json({ error: "METHOD_NOT_ALLOWED" });
+      const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+      if (!token) return res.status(401).json({ error: "AUTH_REQUIRED" });
+      const decoded = await auth.verifyIdToken(token);
+      const callerUid = decoded.uid;
+      const emailUid = normalizedEmailUid(decoded);
+      const productId = String(req.body?.product_id || "").trim().toLowerCase();
+      const subscriptionProduct = SUBSCRIPTION_PRODUCTS[productId];
+      const otherProduct = NON_SUBSCRIPTION_PRODUCTS[productId];
+      const registrationFeeProduct = productId === "registration_fee";
+      if (!subscriptionProduct && !otherProduct && !registrationFeeProduct) {
+        return res.status(400).json({ error: "UNKNOWN_PRODUCT" });
+      }
+
+      const appId = String(process.env.CASHFREE_APP_ID || "").trim();
+      const secret = String(process.env.CASHFREE_SECRET_KEY || "").trim();
+      if (!appId || !secret) return res.status(503).json({ error: "PAYMENTS_NOT_CONFIGURED" });
+
+      let registrationFee = null;
+      if (registrationFeeProduct) {
+        const profile = (await db.collection("kurichiyar_profiles").doc(callerUid).get()).data() ||
+          (await db.collection("kurichiyar_profiles").doc(emailUid).get()).data() || {};
+        const gender = String(profile.gender || "").toLowerCase();
+        if (gender !== "male" && gender !== "female") {
+          return res.status(409).json({ error: "REGISTRATION_PROFILE_REQUIRED" });
+        }
+        const fee = await db.collection("registration_fee_settings")
+          .where("gender", "==", gender)
+          .limit(1)
+          .get();
+        registrationFee = Number(fee.docs[0]?.data()?.fee_amount);
+        if (!Number.isFinite(registrationFee) || registrationFee <= 0) {
+          return res.status(409).json({ error: "REGISTRATION_FEE_NOT_CONFIGURED" });
+        }
+      }
+      const price = subscriptionProduct
+        ? await configuredSubscriptionPrice(subscriptionProduct)
+        : (registrationFeeProduct ? registrationFee : otherProduct.amount);
+      const purpose = subscriptionProduct ? productId :
+        (registrationFeeProduct ? "registration_fee" : otherProduct.purpose);
+      const tierId = subscriptionProduct?.tierId ||
+        (productId === "guest_pass" ? "guest_pass" :
+          productId === "compatibility_pass" ? "compatibility_pass" : null);
+      const durationMonths = subscriptionProduct?.durationMonths ??
+        (productId === "guest_pass" || productId === "compatibility_pass" ? 12 : 0);
+      const isLifetime = subscriptionProduct?.lifetime === true;
+      const email = typeof decoded.email === "string" ? decoded.email.trim().toLowerCase() : "";
+      if (!email) return res.status(400).json({ error: "VERIFIED_EMAIL_REQUIRED" });
+
+      const existing = await db.collection("cashfree_orders")
+        .where("email_uid", "==", emailUid)
+        .limit(25)
+        .get();
+      const nowMs = Date.now();
+      for (const doc of existing.docs) {
+        const order = doc.data();
+        if (order.product_id !== productId || order.status !== "PENDING") continue;
+        const createdMs = order.created_at?.toMillis?.() || 0;
+        if (createdMs && nowMs - createdMs < 15 * 60 * 1000) {
+          return res.status(200).json({
+            order_id: doc.id,
+            payment_session_id: order.payment_session_id,
+            order_amount: order.amount_inr,
+            enforced_amount: order.amount_inr,
+            order_currency: "INR",
+            environment: cashfreeEnvironment(),
+          });
+        }
+        await doc.ref.set({ status: "EXPIRED", updated_at: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      }
+
+      if (subscriptionProduct) {
+        const entitlement = (await db.collection("subscription_entitlements").doc(emailUid).get()).data();
+        const active = entitlement?.payment_verified === true &&
+          entitlement?.verified_by === "SERVER_PAYMENT_VERIFIER" &&
+          (entitlement?.is_lifetime_paid === true ||
+           (entitlement?.status === "active" && entitlement?.expires_at?.toDate?.() > new Date()));
+        if (active && String(entitlement?.tier_id || "").toLowerCase() === tierId) {
+          return res.status(409).json({ error: "PLAN_ALREADY_ACTIVE" });
+        }
+      }
+
+      const proposedOrderId = `KYM_${crypto.randomBytes(16).toString("hex")}`;
+      const lockId = crypto.createHash("sha256").update(`${emailUid}:${productId}`).digest("hex");
+      const lockRef = db.collection("cashfree_order_locks").doc(lockId);
+      const orderExpiry = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      const reservation = await db.runTransaction(async (transaction) => {
+        const lockSnap = await transaction.get(lockRef);
+        const lock = lockSnap.data() || {};
+        const lockExpires = lock.expires_at?.toDate?.();
+        if ((lock.status === "CREATING" || lock.status === "PENDING") &&
+            lockExpires && lockExpires > new Date()) {
+          return { active: true, orderId: lock.order_id };
+        }
+        transaction.set(lockRef, {
+          caller_uid: callerUid,
+          email_uid: emailUid,
+          product_id: productId,
+          order_id: proposedOrderId,
+          status: "CREATING",
+          created_at: admin.firestore.FieldValue.serverTimestamp(),
+          expires_at: admin.firestore.Timestamp.fromDate(new Date(orderExpiry)),
+        });
+        return { active: false, orderId: proposedOrderId };
+      });
+      if (reservation.active) {
+        const existingOrder = reservation.orderId
+          ? await db.collection("cashfree_orders").doc(reservation.orderId).get()
+          : null;
+        const activeData = existingOrder?.data();
+        if (existingOrder?.exists && activeData?.payment_session_id) {
+          return res.status(200).json({
+            order_id: existingOrder.id,
+            payment_session_id: activeData.payment_session_id,
+            order_amount: activeData.amount_inr,
+            enforced_amount: activeData.amount_inr,
+            order_currency: "INR",
+            environment: cashfreeEnvironment(),
+          });
+        }
+        return res.status(409).json({ error: "ORDER_IN_PROGRESS" });
+      }
+      const orderId = proposedOrderId;
+      const orderBody = {
+        order_id: orderId,
+        order_amount: price,
+        order_currency: "INR",
+        order_expiry_time: orderExpiry,
+        customer_details: {
+          customer_id: callerUid,
+          customer_phone: String(req.body?.customer_phone || "9999999999").replace(/\D/g, "").slice(-10) || "9999999999",
+          customer_email: email,
+          customer_name: String(req.body?.customer_name || "Community Member").trim().slice(0, 100),
+        },
+      };
+      const response = await fetch(`${cashfreeApiBase()}/orders`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-version": "2023-08-01",
+          "x-client-id": appId,
+          "x-client-secret": secret,
+          "x-idempotency-key": crypto.randomUUID(),
+        },
+        body: JSON.stringify(orderBody),
+      });
+      const cashfree = await response.json().catch(() => ({}));
+      if (!response.ok || !cashfree.payment_session_id) {
+        console.error("[createCashfreeOrder] Cashfree order creation failed", response.status);
+        await lockRef.set({ status: "FAILED", updated_at: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        return res.status(502).json({ error: "ORDER_CREATION_FAILED" });
+      }
+
+      await db.collection("cashfree_orders").doc(orderId).create({
+        order_id: orderId,
+        caller_uid: callerUid,
+        email_uid: emailUid,
+        product_id: productId,
+        purpose,
+        tier_id: tierId,
+        amount_inr: price,
+        currency: "INR",
+        duration_months: durationMonths,
+        is_lifetime_paid: isLifetime,
+        payment_session_id: cashfree.payment_session_id,
+        status: "PENDING",
+        created_at: admin.firestore.FieldValue.serverTimestamp(),
+        expires_at: admin.firestore.Timestamp.fromDate(new Date(orderExpiry)),
+      });
+      await lockRef.set({
+        status: "PENDING",
+        payment_session_id: cashfree.payment_session_id,
+        updated_at: admin.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true });
+
+      return res.status(201).json({
+        order_id: orderId,
+        payment_session_id: cashfree.payment_session_id,
+        order_amount: price,
+        enforced_amount: price,
+        order_currency: "INR",
+        environment: cashfreeEnvironment(),
+      });
+    } catch (error) {
+      console.error("[createCashfreeOrder] Request failed", error?.message || "unknown");
+      return res.status(500).json({ error: "ORDER_CREATION_FAILED" });
+    }
+  });
+});
+
+exports.verifyCashfreeOrder = functions.https.onRequest(async (req, res) => {
+  return cors(req, res, async () => {
+    try {
+      if (req.method !== "POST") return res.status(405).json({ error: "METHOD_NOT_ALLOWED" });
+      const token = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+      if (!token) return res.status(401).json({ error: "AUTH_REQUIRED" });
+      const decoded = await auth.verifyIdToken(token);
+      const orderId = String(req.body?.order_id || "").trim();
+      if (!orderId) return res.status(400).json({ error: "ORDER_ID_REQUIRED" });
+      const snap = await db.collection("cashfree_orders").doc(orderId).get();
+      if (!snap.exists) return res.status(404).json({ error: "ORDER_NOT_FOUND" });
+      const order = snap.data();
+      if (order.caller_uid !== decoded.uid && order.email_uid !== normalizedEmailUid(decoded)) {
+        return res.status(403).json({ error: "ORDER_OWNER_MISMATCH" });
+      }
+      const paid = order.status === "PAID" && order.webhook_verified === true;
+      return res.status(200).json({
+        success: paid,
+        isPaid: paid,
+        status: order.status,
+        order_id: orderId,
+      });
+    } catch (_) {
+      return res.status(401).json({ error: "ORDER_VERIFICATION_FAILED" });
+    }
+  });
+});
+
+// Cashfree signs timestamp + raw request bytes with the webhook secret (HMAC-SHA256/base64).
+exports.cashfreeWebhook = functions.https.onRequest(async (req, res) => {
+  try {
+    if (req.method !== "POST") return res.status(405).send("method not allowed");
+    const signature = String(req.headers["x-webhook-signature"] || "");
+    const timestamp = String(req.headers["x-webhook-timestamp"] || "");
+    const secret = String(process.env.CASHFREE_WEBHOOK_SECRET || "");
+    const rawBody = Buffer.isBuffer(req.rawBody) ? req.rawBody : Buffer.from("");
+    if (!signature || !timestamp || !secret || rawBody.length === 0) {
+      return res.status(401).send("invalid webhook signature");
+    }
+    const expected = crypto.createHmac("sha256", secret)
+      .update(Buffer.concat([Buffer.from(timestamp), rawBody]))
+      .digest("base64");
+    const expectedBytes = Buffer.from(expected);
+    const receivedBytes = Buffer.from(signature);
+    if (expectedBytes.length !== receivedBytes.length ||
+        !crypto.timingSafeEqual(expectedBytes, receivedBytes)) {
+      return res.status(401).send("invalid webhook signature");
+    }
+
+    const event = JSON.parse(rawBody.toString("utf8"));
+    const order = event?.data?.order || {};
+    const payment = event?.data?.payment || {};
+    const orderId = String(order.order_id || "");
+    const paymentId = String(payment.cf_payment_id || "");
+    if (!orderId || !paymentId) return res.status(400).send("missing order or payment id");
+    const paymentStatus = String(payment.payment_status || "").toUpperCase();
+    const orderAmountPaise = cashfreeOrderPriceToPaise(order.order_amount);
+    const paymentAmountPaise = cashfreeOrderPriceToPaise(payment.payment_amount);
+    const currency = String(order.order_currency || "").toUpperCase();
+    const paymentCurrency = String(payment.payment_currency || currency).toUpperCase();
+    const orderRef = db.collection("cashfree_orders").doc(orderId);
+    const eventId = crypto.createHash("sha256").update(rawBody).digest("hex");
+    const eventRef = db.collection("cashfree_webhook_events").doc(eventId);
+
+    const outcome = await db.runTransaction(async (transaction) => {
+      const [orderSnap, eventSnap] = await Promise.all([
+        transaction.get(orderRef),
+        transaction.get(eventRef),
+      ]);
+      if (eventSnap.exists) return "DUPLICATE_EVENT";
+      if (!orderSnap.exists) return "ORDER_NOT_FOUND";
+      const expectedOrder = orderSnap.data();
+      if (expectedOrder.status === "PAID") return "ORDER_ALREADY_PAID";
+      const orderLockRef = db.collection("cashfree_order_locks").doc(
+        crypto.createHash("sha256")
+          .update(`${expectedOrder.email_uid}:${expectedOrder.product_id}`)
+          .digest("hex"),
+      );
+      if (expectedOrder.status !== "PENDING" || expectedOrder.expires_at?.toDate?.() <= new Date()) {
+        transaction.set(orderRef, { status: "EXPIRED", updated_at: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        transaction.set(orderLockRef, { status: "EXPIRED", updated_at: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        transaction.create(eventRef, { order_id: orderId, payment_id: paymentId, result: "EXPIRED_ORDER", received_at: admin.firestore.FieldValue.serverTimestamp() });
+        return "EXPIRED_ORDER";
+      }
+      if (orderId !== expectedOrder.order_id ||
+          orderAmountPaise !== cashfreeOrderPriceToPaise(expectedOrder.amount_inr) ||
+          paymentAmountPaise !== cashfreeOrderPriceToPaise(expectedOrder.amount_inr) ||
+          currency !== expectedOrder.currency || paymentCurrency !== expectedOrder.currency) {
+        return "ORDER_MISMATCH";
+      }
+      if (paymentStatus !== "SUCCESS") {
+        const terminal = paymentStatus === "FAILED" || paymentStatus === "USER_DROPPED";
+        transaction.set(orderRef, {
+          status: terminal ? "FAILED" : "PENDING",
+          last_payment_status: paymentStatus,
+          updated_at: admin.firestore.FieldValue.serverTimestamp(),
+        }, { merge: true });
+        if (terminal) {
+          transaction.set(orderLockRef, { status: "FAILED", updated_at: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+        }
+        transaction.create(eventRef, { order_id: orderId, payment_id: paymentId, result: paymentStatus || "UNKNOWN", received_at: admin.firestore.FieldValue.serverTimestamp() });
+        return terminal ? "PAYMENT_FAILED" : "PAYMENT_PENDING";
+      }
+
+      if (expectedOrder.product_id === "contact_unlock") {
+        transaction.set(db.collection("user_payments").doc(orderId), {
+          user_id: expectedOrder.caller_uid,
+          email_uid: expectedOrder.email_uid,
+          order_id: orderId,
+          payment_id: paymentId,
+          purpose: "contact_unlock",
+          amount: expectedOrder.amount_inr,
+          currency: "INR",
+          status: "PAID",
+          payment_status: "PAID",
+          webhook_verified: true,
+          verified_by: "SERVER_WEBHOOK",
+          paid_at: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      }
+
+      if (expectedOrder.tier_id) {
+        const entitlementRef = db.collection("subscription_entitlements").doc(expectedOrder.email_uid);
+        const isLifetime = expectedOrder.is_lifetime_paid === true;
+        const expiresAt = isLifetime ? null : admin.firestore.Timestamp.fromDate(
+          addCalendarMonths(new Date(), Number(expectedOrder.duration_months || 0)),
+        );
+        transaction.set(entitlementRef, {
+          email_uid: expectedOrder.email_uid,
+          tier_id: expectedOrder.tier_id,
+          amount_inr: expectedOrder.amount_inr,
+          status: "active",
+          is_lifetime_paid: isLifetime,
+          expires_at: expiresAt,
+          payment_verified: true,
+          verified_by: "SERVER_PAYMENT_VERIFIER",
+          payment_id: paymentId,
+          order_id: orderId,
+          updated_at: admin.firestore.FieldValue.serverTimestamp(),
+        }, { merge: false });
+      }
+      const productFeature = expectedOrder.product_id === "family_tree" ||
+        expectedOrder.product_id === "lifetime_access" ? "family_tree" :
+        expectedOrder.product_id === "kinship_scan" ? "kinship_scan" : null;
+      if (productFeature) {
+        transaction.set(
+          db.collection("product_entitlements").doc(`${expectedOrder.email_uid}_${productFeature}`),
+          {
+            user_id: expectedOrder.caller_uid,
+            email_uid: expectedOrder.email_uid,
+            feature_id: productFeature,
+            status: "active",
+            is_lifetime_paid: true,
+            payment_verified: true,
+            verified_by: "SERVER_PAYMENT_VERIFIER",
+            payment_id: paymentId,
+            order_id: orderId,
+            updated_at: admin.firestore.FieldValue.serverTimestamp(),
+          },
+          { merge: false },
+        );
+      }
+      transaction.set(orderRef, {
+        status: "PAID",
+        payment_id: paymentId,
+        payment_status: "SUCCESS",
+        webhook_verified: true,
+        paid_at: admin.firestore.FieldValue.serverTimestamp(),
+        updated_at: admin.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true });
+      transaction.set(orderLockRef, { status: "PAID", updated_at: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+      transaction.create(eventRef, { order_id: orderId, payment_id: paymentId, result: "PAID", received_at: admin.firestore.FieldValue.serverTimestamp() });
+      return "PAID";
+    });
+
+    if (outcome === "DUPLICATE_EVENT" || outcome === "ORDER_ALREADY_PAID") {
+      return res.status(409).send("duplicate payment event");
+    }
+    if (outcome === "ORDER_NOT_FOUND" || outcome === "ORDER_MISMATCH") {
+      return res.status(400).send("order verification failed");
+    }
+    return res.status(200).send(outcome);
+  } catch (error) {
+    console.error("[cashfreeWebhook] Verification failed", error?.message || "unknown");
+    return res.status(400).send("webhook rejected");
+  }
+});
 
 /**
  * Validates if the authenticated user has App Admin privileges.
@@ -205,16 +664,26 @@ exports.unlockContact = functions.https.onRequest(async (req, res) => {
       const idToken = authHeader.split("Bearer ")[1];
       const decodedToken = await auth.verifyIdToken(idToken);
       const callerUid = decodedToken.uid;
+      const canonicalUid = typeof decodedToken.email === "string"
+        ? decodedToken.email.trim().toLowerCase()
+        : callerUid;
 
-      const { targetUserId, paymentId, amount } = req.body || {};
+      const { targetUserId, paymentId } = req.body || {};
       if (!targetUserId) {
         return res.status(400).json({ success: false, error: "targetUserId is required" });
       }
 
-      if (callerUid === targetUserId) {
-        // Own profile, immediately retrieve
-        const profileSnap = await db.collection("kurichiyar_profiles").doc(targetUserId).get();
-        const phone = profileSnap.data()?.phone || profileSnap.data()?.contactNumber || "";
+      const callerProfile = await db.collection("kurichiyar_profiles").doc(canonicalUid).get();
+      if (!callerProfile.exists || !hasStrictApprovedConsent(callerProfile.data())) {
+        return res.status(403).json({ success: false, error: "APPROVAL_AND_CONSENT_REQUIRED" });
+      }
+      const requestedTarget = await db.collection("kurichiyar_profiles").doc(String(targetUserId)).get();
+      if (!requestedTarget.exists || !hasStrictApprovedConsent(requestedTarget.data())) {
+        return res.status(404).json({ success: false, error: "CONTACT_NOT_AVAILABLE" });
+      }
+
+      if (callerUid === targetUserId || canonicalUid === targetUserId) {
+        const phone = requestedTarget.data()?.phone || requestedTarget.data()?.contactNumber || "";
         return res.status(200).json({
           success: true,
           unlocked: true,
@@ -227,8 +696,7 @@ exports.unlockContact = functions.https.onRequest(async (req, res) => {
       const unlockDocId = `${callerUid}_${targetUserId}`;
       const existingUnlock = await db.collection("unlocked_contacts").doc(unlockDocId).get();
       if (existingUnlock.exists) {
-        const targetProfile = await db.collection("kurichiyar_profiles").doc(targetUserId).get();
-        const realPhone = targetProfile.data()?.phone || targetProfile.data()?.contactNumber || "";
+        const realPhone = requestedTarget.data()?.phone || requestedTarget.data()?.contactNumber || "";
         return res.status(200).json({
           success: true,
           unlocked: true,
@@ -238,22 +706,54 @@ exports.unlockContact = functions.https.onRequest(async (req, res) => {
         });
       }
 
-      // 2. Verify payment or active premium status
-      let isVerifiedUnlock = false;
+      // 2. Verify premium only from the server-owned entitlement collection.
+      const entitlementSnap = await db.collection("subscription_entitlements").doc(canonicalUid).get();
+      const entitlement = entitlementSnap.data() || {};
+      const entitlementExpiry = entitlement.expires_at?.toDate
+        ? entitlement.expires_at.toDate()
+        : (entitlement.expires_at ? new Date(entitlement.expires_at) : null);
+      const entitlementVerified = entitlementSnap.exists &&
+        entitlement.email_uid === canonicalUid &&
+        entitlement.payment_verified === true &&
+        entitlement.verified_by === "SERVER_PAYMENT_VERIFIER";
+      const hasActivePremium = entitlementVerified && (
+        entitlement.is_lifetime_paid === true ||
+        (entitlement.status === "active" && entitlementExpiry && entitlementExpiry > new Date())
+      );
 
-      // Check caller's profile for active premium
-      const callerProfile = await db.collection("kurichiyar_profiles").doc(callerUid).get();
-      const callerData = callerProfile.data() || {};
-      if (callerData.is_premium === true || callerData.is_lifetime_paid === true) {
-        isVerifiedUnlock = true;
-      }
+      let isVerifiedUnlock = hasActivePremium;
+      let verifiedPayment = null;
 
-      // Or check if paymentId is verified in user_payments
-      if (paymentId) {
-        const paymentSnap = await db.collection("user_payments").doc(paymentId).get();
+      // Contact unlocks require an unused, server-webhook-verified transaction.
+      if (!isVerifiedUnlock && paymentId) {
+        const paymentRef = db.collection("user_payments").doc(paymentId);
+        const paymentSnap = await paymentRef.get();
         if (paymentSnap.exists) {
-          const pData = paymentSnap.data();
-          if (pData.user_id === callerUid && (pData.status === "PAID" || pData.status === "SUCCESS")) {
+          const pData = paymentSnap.data() || {};
+          const paymentOwnerMatches = pData.user_id === callerUid || pData.user_id === canonicalUid;
+          const paymentIsVerified = pData.webhook_verified === true &&
+            pData.verified_by === "SERVER_WEBHOOK" &&
+            (pData.status === "PAID" || pData.payment_status === "PAID") &&
+            String(pData.purpose || pData.payment_purpose || "").toLowerCase() === "contact_unlock" &&
+            Number(pData.amount) >= OFFICIAL_PRICE_CATALOG.CONTACT_UNLOCK &&
+            String(pData.currency || "INR").toUpperCase() === "INR";
+          const consumedTarget = pData.contact_unlock_target_id;
+          if (paymentOwnerMatches && paymentIsVerified &&
+              (!consumedTarget || consumedTarget === targetUserId)) {
+            await db.runTransaction(async (transaction) => {
+              const fresh = await transaction.get(paymentRef);
+              const freshData = fresh.data() || {};
+              if (!fresh.exists ||
+                  (freshData.contact_unlock_target_id &&
+                   freshData.contact_unlock_target_id !== targetUserId)) {
+                throw new Error("PAYMENT_ALREADY_USED");
+              }
+              transaction.set(paymentRef, {
+                contact_unlock_target_id: targetUserId,
+                contact_unlock_used_at: admin.firestore.FieldValue.serverTimestamp(),
+              }, { merge: true });
+            });
+            verifiedPayment = pData;
             isVerifiedUnlock = true;
           }
         }
@@ -274,14 +774,17 @@ exports.unlockContact = functions.https.onRequest(async (req, res) => {
       await db.collection("unlocked_contacts").doc(unlockDocId).set({
         user_id: callerUid,
         target_user_id: targetUserId,
-        amount: amount || OFFICIAL_PRICE_CATALOG.CONTACT_UNLOCK,
-        payment_id: paymentId || "VERIFIED_SERVER_SESSION",
+        amount: verifiedPayment ? Number(verifiedPayment.amount) : 0,
+        payment_id: paymentId || "VERIFIED_SERVER_ENTITLEMENT",
         verified_by: "SERVER_CLOUD_FUNCTION",
         unlocked_at: admin.firestore.FieldValue.serverTimestamp()
       }, { merge: true });
 
       // 4. Retrieve real target phone number
       const targetSnap = await db.collection("kurichiyar_profiles").doc(targetUserId).get();
+      if (!targetSnap.exists || !hasStrictApprovedConsent(targetSnap.data())) {
+        return res.status(404).json({ success: false, error: "CONTACT_NOT_AVAILABLE" });
+      }
       const realPhone = targetSnap.data()?.phone || targetSnap.data()?.contactNumber || "";
 
       return res.status(200).json({
@@ -475,32 +978,81 @@ exports.adminReviewProfile = functions.https.onRequest(async (req, res) => {
       const normalizedStatus = String(status).toUpperCase();
       const isApproved = normalizedStatus === "APPROVED";
 
+      const targetIds = new Set([String(targetUserId).trim()]);
+      let resolvedEmail = "";
+      for (const col of ["kurichiyar_profiles", "users", "profiles"]) {
+        try {
+          const snap = await db.collection(col).doc(String(targetUserId).trim()).get();
+          if (snap.exists) {
+            const d = snap.data() || {};
+            const email = String(d.email || d.email_uid || "").toLowerCase().trim();
+            if (email && email.includes("@")) resolvedEmail = email;
+            if (d.auth_uid) targetIds.add(String(d.auth_uid).trim());
+            if (d.email_uid) targetIds.add(String(d.email_uid).trim());
+          }
+        } catch (_) {}
+      }
+      if (resolvedEmail) {
+        targetIds.add(resolvedEmail);
+        try {
+          const lookup = await db.collection("email_lookup").doc(resolvedEmail).get();
+          if (lookup.exists && lookup.data() && lookup.data().uid) {
+            targetIds.add(String(lookup.data().uid).trim());
+          }
+        } catch (_) {}
+      }
+
       const updates = {
         approval_status: normalizedStatus,
         account_status: normalizedStatus,
         registration_status: normalizedStatus,
+        status: normalizedStatus,
+        verification_status: isApproved ? "approved" : normalizedStatus.toLowerCase(),
         is_approved: isApproved,
+        isApproved: isApproved,
+        admin_approved: isApproved,
+        approved: isApproved,
         is_verified: isApproved,
         reviewed_by: reviewerUid,
-        reviewed_at: admin.firestore.FieldValue.serverTimestamp()
+        reviewed_at: admin.firestore.FieldValue.serverTimestamp(),
+        updated_at: admin.firestore.FieldValue.serverTimestamp()
       };
+      if (resolvedEmail) {
+        updates.email = resolvedEmail;
+        updates.email_uid = resolvedEmail;
+      }
 
       if (rejectionReason) {
         updates.rejection_reason = rejectionReason;
       }
 
       const batch = db.batch();
-      batch.set(db.collection("kurichiyar_profiles").doc(targetUserId), updates, { merge: true });
-      batch.set(db.collection("users").doc(targetUserId), updates, { merge: true });
+      for (const id of targetIds) {
+        if (!id) continue;
+        for (const col of ["kurichiyar_profiles", "users", "profiles", "approvals", "approved_emails"]) {
+          batch.set(db.collection(col).doc(id), updates, { merge: true });
+        }
+      }
+      if (resolvedEmail) {
+        batch.set(db.collection("email_lookup").doc(resolvedEmail), {
+          email: resolvedEmail,
+          email_uid: resolvedEmail,
+          approval_status: normalizedStatus,
+          is_approved: isApproved,
+          is_verified: isApproved,
+          updated_at: admin.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+      }
 
       // Record audit entry
       const auditRef = db.collection("activity_logs").doc();
       batch.set(auditRef, {
         action: `PROFILE_REVIEW_${normalizedStatus}`,
         target_user_id: targetUserId,
+        email_uid: resolvedEmail || null,
         performed_by: reviewerUid,
         timestamp: admin.firestore.FieldValue.serverTimestamp(),
-        metadata: { status: normalizedStatus, rejectionReason }
+        metadata: { status: normalizedStatus, rejectionReason: rejectionReason || null }
       });
 
       await batch.commit();

@@ -9,7 +9,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../support/user_support_chat_screen.dart';
 
 /// Top AppBar for DashboardShell showing title, alerts, support, and settings.
-class DashboardAppBar extends StatelessWidget implements PreferredSizeWidget {
+class DashboardAppBar extends StatefulWidget implements PreferredSizeWidget {
   final String title;
   final VoidCallback onOpenSettings;
 
@@ -23,6 +23,19 @@ class DashboardAppBar extends StatelessWidget implements PreferredSizeWidget {
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 
   @override
+  State<DashboardAppBar> createState() => _DashboardAppBarState();
+}
+
+class _DashboardAppBarState extends State<DashboardAppBar> {
+  late final Future<bool> _updateCheck;
+
+  @override
+  void initState() {
+    super.initState();
+    _updateCheck = UpdateChecker.checkForUpdate();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return AppBar(
@@ -32,7 +45,7 @@ class DashboardAppBar extends StatelessWidget implements PreferredSizeWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              title,
+              widget.title,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
@@ -69,14 +82,14 @@ class DashboardAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         ),
         FutureBuilder<bool>(
-          future: UpdateChecker.checkForUpdate(),
+          future: _updateCheck,
           builder: (_, snap) => Badge(
             isLabelVisible: snap.data ?? false,
             backgroundColor: Colors.blue,
             smallSize: 9,
             child: IconButton(
               icon: const Icon(Icons.settings_outlined),
-              onPressed: onOpenSettings,
+              onPressed: widget.onOpenSettings,
             ),
           ),
         ),

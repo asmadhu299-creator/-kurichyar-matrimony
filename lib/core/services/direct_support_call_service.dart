@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:jitsi_meet_flutter_sdk/jitsi_meet_flutter_sdk.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../config/admin_config.dart';
 import 'notification_manager.dart';
 import 'support_contact_service.dart';
 
@@ -18,9 +17,8 @@ class DirectSupportCallService {
   ) async {
     try {
       // ഫയർബേസിലെ 'direct_calls' കളക്ഷനിൽ പുതിയ കോൾ ഡോക്യുമെന്റ് ഉണ്ടാക്കുന്നു
-      final callRef = await FirebaseFirestore.instance
-          .collection('direct_calls')
-          .add({
+      final callRef =
+          await FirebaseFirestore.instance.collection('direct_calls').add({
         'userId': userId,
         'userName': userName,
         'status': 'calling', // calling, accepted, rejected, ended
@@ -48,6 +46,8 @@ class DirectSupportCallService {
               'user_name': userName,
               'status': 'calling',
             },
+            actorUid: userId,
+            recipientUid: adminId,
           );
         }
       } catch (fcmErr) {
@@ -128,15 +128,18 @@ class DirectSupportCallService {
   }
 
   /// Direct WhatsApp Intent to Super Admin
-  static Future<bool> openAdminWhatsApp({String? phone, String? message}) async {
-    final fallbackDigits = SupportContactService.instance.current.whatsappDigits;
-    final targetPhone = (phone != null && phone.trim().isNotEmpty)
-        ? phone
-        : fallbackDigits;
+  static Future<bool> openAdminWhatsApp(
+      {String? phone, String? message}) async {
+    final fallbackDigits =
+        SupportContactService.instance.current.whatsappDigits;
+    final targetPhone =
+        (phone != null && phone.trim().isNotEmpty) ? phone : fallbackDigits;
     var clean = targetPhone.replaceAll(RegExp(r'[^0-9]'), '');
     if (clean.length == 10) clean = '91$clean';
-    final text = message ?? 'ഹലോ അഡ്മിൻ, കുറിച്ച്യർ മാട്രിമോണി ആപ്പിൽ എനിക്ക് സപ്പോർട്ട് ആവശ്യമുണ്ട്.';
-    final uri = Uri.parse('https://wa.me/$clean?text=${Uri.encodeComponent(text)}');
+    final text = message ??
+        'ഹലോ അഡ്മിൻ, കുറിച്ച്യർ മാട്രിമോണി ആപ്പിൽ എനിക്ക് സപ്പോർട്ട് ആവശ്യമുണ്ട്.';
+    final uri =
+        Uri.parse('https://wa.me/$clean?text=${Uri.encodeComponent(text)}');
     try {
       return await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (e) {
@@ -178,178 +181,193 @@ class DirectSupportCallService {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                Container(
-                  width: 44,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: BorderRadius.circular(3),
+                  Container(
+                    width: 44,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Container(
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.green.shade50,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.headset_mic,
+                          color: Colors.green,
+                          size: 28,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'ലൈവ് അഡ്മിൻ സപ്പോർട്ട്',
+                              style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF000080),
+                              ),
+                            ),
+                            Text(
+                              'അഡ്മിൻ രനീഷ് / സപ്പോർട്ട് ടീം ഉടൻ ലഭ്യമാണ്',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.grey.shade600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  const Divider(height: 1),
+                  const SizedBox(height: 12),
+
+                  // Option 1: Direct Phone Call
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: Colors.green.shade50,
-                        shape: BoxShape.circle,
+                        color: Colors.green.shade100,
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(
-                        Icons.headset_mic,
-                        color: Colors.green,
-                        size: 28,
+                      child:
+                          const Icon(Icons.phone_in_talk, color: Colors.green),
+                    ),
+                    title: const Text(
+                      'നേരിട്ട് ഫോൺ വിളിക്കുക (Direct Phone Call)',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                    subtitle: Text(
+                      formattedPhone,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: Colors.green.shade800,
+                          fontWeight: FontWeight.w600),
+                    ),
+                    trailing: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.green.shade700,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 8),
                       ),
+                      onPressed: () async {
+                        Navigator.pop(sheetContext);
+                        await callAdminPhone(phone: adminPhone);
+                      },
+                      child: const Text('വിളിക്കുക'),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'ലൈവ് അഡ്മിൻ സപ്പോർട്ട്',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF000080),
-                            ),
-                          ),
-                          Text(
-                            'അഡ്മിൻ രനീഷ് / സപ്പോർട്ട് ടീം ഉടൻ ലഭ്യമാണ്',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey.shade600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                const Divider(height: 1),
-                const SizedBox(height: 12),
-
-                // Option 1: Direct Phone Call
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.green.shade100,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(Icons.phone_in_talk, color: Colors.green),
-                  ),
-                  title: const Text(
-                    'നേരിട്ട് ഫോൺ വിളിക്കുക (Direct Phone Call)',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                  subtitle: Text(
-                    formattedPhone,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.green.shade800, fontWeight: FontWeight.w600),
-                  ),
-                  trailing: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green.shade700,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    ),
-                    onPressed: () async {
+                    onTap: () async {
                       Navigator.pop(sheetContext);
                       await callAdminPhone(phone: adminPhone);
                     },
-                    child: const Text('വിളിക്കുക'),
                   ),
-                  onTap: () async {
-                    Navigator.pop(sheetContext);
-                    await callAdminPhone(phone: adminPhone);
-                  },
-                ),
-                const SizedBox(height: 8),
+                  const SizedBox(height: 8),
 
-                // Option 2: WhatsApp Chat
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.teal.shade50,
-                      borderRadius: BorderRadius.circular(12),
+                  // Option 2: WhatsApp Chat
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.teal.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.chat_bubble_outline,
+                          color: Colors.teal),
                     ),
-                    child: const Icon(Icons.chat_bubble_outline, color: Colors.teal),
-                  ),
-                  title: const Text(
-                    'വാട്സാപ്പ് വഴി സംസാരിക്കുക (WhatsApp)',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                  subtitle: const Text('അഡ്മിന് തത്സമയ സന്ദേശം അയക്കാം'),
-                  trailing: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.teal.shade700,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    title: const Text(
+                      'വാട്സാപ്പ് വഴി സംസാരിക്കുക (WhatsApp)',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                     ),
-                    onPressed: () async {
+                    subtitle: const Text('അഡ്മിന് തത്സമയ സന്ദേശം അയക്കാം'),
+                    trailing: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.teal.shade700,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20)),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 8),
+                      ),
+                      onPressed: () async {
+                        Navigator.pop(sheetContext);
+                        await openAdminWhatsApp(
+                          phone: adminPhone,
+                          message:
+                              'ഹലോ അഡ്മിൻ, കുറിച്ച്യർ മാട്രിമോണി ആപ്പിൽ എനിക്ക് സപ്പോർട്ട് വേണം. (യൂസർ: $userName, ID: $userId)',
+                        );
+                      },
+                      child: const Text('ചാറ്റ്'),
+                    ),
+                    onTap: () async {
                       Navigator.pop(sheetContext);
                       await openAdminWhatsApp(
                         phone: adminPhone,
-                        message: 'ഹലോ അഡ്മിൻ, കുറിച്ച്യർ മാട്രിമോണി ആപ്പിൽ എനിക്ക് സപ്പോർട്ട് വേണം. (യൂസർ: $userName, ID: $userId)',
+                        message:
+                            'ഹലോ അഡ്മിൻ, കുറിച്ച്യർ മാട്രിമോണി ആപ്പിൽ എനിക്ക് സപ്പോർട്ട് വേണം. (യൂസർ: $userName, ID: $userId)',
                       );
                     },
-                    child: const Text('ചാറ്റ്'),
                   ),
-                  onTap: () async {
-                    Navigator.pop(sheetContext);
-                    await openAdminWhatsApp(
-                      phone: adminPhone,
-                      message: 'ഹലോ അഡ്മിൻ, കുറിച്ച്യർ മാട്രിമോണി ആപ്പിൽ എനിക്ക് സപ്പോർട്ട് വേണം. (യൂസർ: $userName, ID: $userId)',
-                    );
-                  },
-                ),
-                const SizedBox(height: 8),
+                  const SizedBox(height: 8),
 
-                // Option 3: In-App Live Room / Jitsi / Support Lobby
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.indigo.shade50,
-                      borderRadius: BorderRadius.circular(12),
+                  // Option 3: In-App Live Room / Jitsi / Support Lobby
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.indigo.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.meeting_room_outlined,
+                          color: Color(0xFF000080)),
                     ),
-                    child: const Icon(Icons.meeting_room_outlined, color: Color(0xFF000080)),
-                  ),
-                  title: const Text(
-                    'ഇൻ-ആപ്പ് സപ്പോർട്ട് ലോബി & വോയ്സ് റൂം',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                  subtitle: const Text('തത്സമയ അറിയിപ്പുകൾ കേൾക്കുക'),
-                  trailing: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF000080),
-                      side: const BorderSide(color: Color(0xFF000080)),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                    title: const Text(
+                      'ഇൻ-ആപ്പ് സപ്പോർട്ട് ലോബി & വോയ്സ് റൂം',
+                      style:
+                          TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                     ),
-                    onPressed: () {
+                    subtitle: const Text('തത്സമയ അറിയിപ്പുകൾ കേൾക്കുക'),
+                    trailing: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFF000080),
+                        side: const BorderSide(color: Color(0xFF000080)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20)),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        startUserSupportCall(context, userName, userId);
+                      },
+                      child: const Text('ലോബി'),
+                    ),
+                    onTap: () {
                       Navigator.pop(sheetContext);
                       startUserSupportCall(context, userName, userId);
                     },
-                    child: const Text('ലോബി'),
                   ),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    startUserSupportCall(context, userName, userId);
-                  },
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
         );
       },
     );
@@ -395,4 +413,3 @@ Future<void> showLiveAdminCallOptions(
       userName: userName,
       reason: reason,
     );
-

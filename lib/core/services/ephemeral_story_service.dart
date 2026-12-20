@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/story_model.dart';
 import '../services/notification_manager.dart';
+import '../services/notification_recipient_guard.dart';
 
 class EphemeralStoryService {
   static final EphemeralStoryService instance = EphemeralStoryService._();
@@ -42,16 +43,20 @@ class EphemeralStoryService {
         if (privacyType == 'excluded' && blacklist.contains(userId)) {
           continue;
         }
-        if (privacyType == 'close_circle' && !whitelist.contains(userId) && data['user_id'] != userId) {
+        if (privacyType == 'close_circle' &&
+            !whitelist.contains(userId) &&
+            data['user_id'] != userId) {
           continue;
         }
 
         // Timestamp-നെ ISO String-ലേക്ക് മാറ്റുന്നു
         if (data['created_at'] is Timestamp) {
-          data['created_at'] = (data['created_at'] as Timestamp).toDate().toIso8601String();
+          data['created_at'] =
+              (data['created_at'] as Timestamp).toDate().toIso8601String();
         }
         if (data['expires_at'] is Timestamp) {
-          data['expires_at'] = (data['expires_at'] as Timestamp).toDate().toIso8601String();
+          data['expires_at'] =
+              (data['expires_at'] as Timestamp).toDate().toIso8601String();
         }
 
         rawStories.add(data);
@@ -76,8 +81,10 @@ class EphemeralStoryService {
         trays.add(
           AuthorStoryTray.fromMap({
             'author_id': entry.key,
-            'author_name': authorData['name'] ?? authorData['full_name'] ?? 'അംഗം',
-            'author_avatar': authorData['photo_url'] ?? authorData['avatar_url'] ?? '',
+            'author_name':
+                authorData['name'] ?? authorData['full_name'] ?? 'അംഗം',
+            'author_avatar':
+                authorData['photo_url'] ?? authorData['avatar_url'] ?? '',
             'stories': entry.value,
           }),
         );
@@ -199,12 +206,11 @@ class EphemeralStoryService {
       }
 
       // Fetch user profile first to get maternal clan ID for insertion and FCM
-      final profileDoc = await _firestore
-          .collection('kurichiyar_profiles')
-          .doc(userId)
-          .get();
+      final profileDoc =
+          await _firestore.collection('kurichiyar_profiles').doc(userId).get();
       final profileRes = profileDoc.data();
-      final maternalClanId = profileRes != null ? profileRes['mother_tharavadu'] : null;
+      final maternalClanId =
+          profileRes != null ? profileRes['mother_tharavadu'] : null;
 
       final payloadMetadata = Map<String, dynamic>.from(metadata ?? {});
       payloadMetadata['media_type'] = mediaType ?? 'image';
@@ -212,7 +218,8 @@ class EphemeralStoryService {
         payloadMetadata['maternal_clan_id'] = maternalClanId;
       }
 
-      final expirationDateTime = expiresAt ?? DateTime.now().add(const Duration(hours: 24));
+      final expirationDateTime =
+          expiresAt ?? DateTime.now().add(const Duration(hours: 24));
 
       final payload = <String, dynamic>{
         'user_id': userId,
@@ -227,8 +234,12 @@ class EphemeralStoryService {
 
       if (caption != null) payload['caption'] = caption;
       if (targetRoute != null) payload['target_route'] = targetRoute;
-      if (privacyWhitelist != null) payload['privacy_whitelist'] = privacyWhitelist;
-      if (privacyBlacklist != null) payload['privacy_blacklist'] = privacyBlacklist;
+      if (privacyWhitelist != null) {
+        payload['privacy_whitelist'] = privacyWhitelist;
+      }
+      if (privacyBlacklist != null) {
+        payload['privacy_blacklist'] = privacyBlacklist;
+      }
 
       debugPrint('SUBMITTED STORY PAYLOAD: $payload');
 
@@ -238,24 +249,33 @@ class EphemeralStoryService {
       // Trigger FCM push notification to maternal Tharavadu members
       try {
         if (profileRes != null && maternalClanId != null) {
-          final userName = profileRes['name'] ?? profileRes['full_name'] ?? 'അംഗം';
+          final userName =
+              profileRes['name'] ?? profileRes['full_name'] ?? 'അംഗം';
 
           final clanMembersSnapshot = await _firestore
               .collection('kurichiyar_profiles')
               .where('mother_tharavadu', isEqualTo: maternalClanId)
               .get();
 
-          final tokens = clanMembersSnapshot.docs
-              .where((doc) => doc.id != userId)
-              .map((doc) => doc.data()['fcm_token']?.toString() ?? '')
-              .where((token) => token.isNotEmpty)
-              .toList();
+          final tokens = <String>[];
+          for (final doc in clanMembersSnapshot.docs) {
+            if (await NotificationRecipientGuard.isSelfNotification(
+              actorUid: userId,
+              recipientUid: doc.id,
+              recipientProfile: doc.data(),
+            )) {
+              continue;
+            }
+            final token = doc.data()['fcm_token']?.toString() ?? '';
+            if (token.isNotEmpty) tokens.add(token);
+          }
 
           if (tokens.isNotEmpty) {
             await NotificationManager.instance.sendPush(
               tokens: tokens,
               title: 'New Status',
               body: '$userName പുതിയൊരു സ്റ്റാറ്റസ് പങ്കുവെച്ചു!',
+              actorUid: userId,
             );
           }
         }

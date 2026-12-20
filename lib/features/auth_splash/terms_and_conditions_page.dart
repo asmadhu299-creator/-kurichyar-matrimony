@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/services/consent_service.dart';
+import '../../core/services/main_screen_access_guard.dart';
 import '../../core/services/legal_service.dart';
 import '../../core/utils/legal_strings.dart';
 import '../../core/utils/mock_data.dart';
@@ -576,9 +577,12 @@ class _TermsAndConditionsPageState extends State<TermsAndConditionsPage> {
                         navigator.pop(true);
                       } else if (widget.onAgreed == null) {
                         debugPrint(
-                          '[TermsAndConditionsPage] Navigating to Dashboard via navigator.pushReplacementNamed("/dashboard")',
+                          '[TermsAndConditionsPage] Verifying access via MainScreenAccessGuard',
                         );
-                        navigator.pushReplacementNamed('/dashboard');
+                        await MainScreenAccessGuard.navigateIfAllowed(
+                          context,
+                          replace: true,
+                        );
                       }
 
                       if (mounted) {

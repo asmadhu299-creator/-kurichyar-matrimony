@@ -16,6 +16,7 @@ import '../widgets/voiceover_player.dart';
 import 'call_privacy_patterns.dart';
 import 'call_session_signaling_helper.dart';
 import 'call_signal_guard.dart';
+import 'notification_recipient_guard.dart';
 import 'incoming_call_listener_helper.dart';
 import 'notification_manager.dart';
 import 'profile_email_lookup_helper.dart';
@@ -31,7 +32,8 @@ class CallService {
   final AudioPlayer _audioPlayer = AudioPlayer();
   final AudioRecorder _audioRecorder = AudioRecorder();
   String? _currentRecordingPath;
-  final IncomingCallListenerHelper _incomingCallHelper = IncomingCallListenerHelper();
+  final IncomingCallListenerHelper _incomingCallHelper =
+      IncomingCallListenerHelper();
 
   /// Global Realtime Listener for Incoming Calls on recipient device
   void listenForIncomingCalls(String userId, [String? email]) {
@@ -57,7 +59,8 @@ class CallService {
         'call_${DateTime.now().millisecondsSinceEpoch}';
     String callId = fallbackCallId;
     final safeCallerName = CallPrivacyPatterns.redactPhoneFromName(callerName);
-    final safeTargetName = CallPrivacyPatterns.redactPhoneFromName(targetUserName);
+    final safeTargetName =
+        CallPrivacyPatterns.redactPhoneFromName(targetUserName);
 
     try {
       final basePayload = CallSessionSignalingHelper.buildInitialSessionPayload(
@@ -70,7 +73,8 @@ class CallService {
         maxDurationSeconds: maxDurationSeconds,
         paidAccessVerified: paidAccessVerified,
       );
-      final docRef = await _firestore.collection('call_sessions').add(basePayload);
+      final docRef =
+          await _firestore.collection('call_sessions').add(basePayload);
       callId = docRef.id;
       final generatedRoomId = CallSessionSignalingHelper.buildGeneratedRoomId(
         callerId,
@@ -91,7 +95,8 @@ class CallService {
 
       // 3. Broadcast to incoming_call_signals across target UID & normalized Email ID
       try {
-        final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(targetUserId);
+        final cleanEmail =
+            ProfileEmailLookupHelper.normalizeEmail(targetUserId);
         final targetDocIds = <String>{
           if (targetUserId.trim().isNotEmpty) targetUserId.trim(),
           if (cleanEmail.isNotEmpty) cleanEmail,
@@ -99,7 +104,10 @@ class CallService {
 
         for (final docId in targetDocIds) {
           try {
-            await _firestore.collection('incoming_call_signals').doc(docId).set({
+            await _firestore
+                .collection('incoming_call_signals')
+                .doc(docId)
+                .set({
               'call_id': callId,
               'caller_id': callerId,
               'caller_name': safeCallerName,
@@ -118,12 +126,20 @@ class CallService {
             });
           } catch (_) {}
         }
-        debugPrint('[CALL_SERVICE] Successfully broadcasted incoming_call_signals for $targetDocIds');
+        debugPrint(
+            '[CALL_SERVICE] Successfully broadcasted incoming_call_signals for $targetDocIds');
       } catch (sigErr) {
-        debugPrint('[CALL_SERVICE] Error writing incoming_call_signals: $sigErr');
+        debugPrint(
+            '[CALL_SERVICE] Error writing incoming_call_signals: $sigErr');
       }
 
       // 4. Queue In-App Notification Record in Firestore Notifications
+      if (await NotificationRecipientGuard.isSelfNotification(
+        actorUid: callerId,
+        recipientUid: targetUserId,
+      )) {
+        return callId;
+      }
       try {
         await _firestore.collection('notifications').add({
           'user_id': targetUserId,
@@ -174,6 +190,8 @@ class CallService {
               'priority': 'high',
               'click_action': 'FLUTTER_NOTIFICATION_CLICK',
             },
+            actorUid: callerId,
+            recipientUid: targetUserId,
           );
           debugPrint('[CALL_SERVICE] FCM push sent successfully.');
         } else {
@@ -220,25 +238,33 @@ class CallService {
       'calls',
     ]) {
       try {
-        await _firestore.collection(col).doc(callId).set(updateData, SetOptions(merge: true));
+        await _firestore
+            .collection(col)
+            .doc(callId)
+            .set(updateData, SetOptions(merge: true));
       } catch (_) {}
     }
 
     try {
       final roomData = <String, dynamic>{'status': status};
       if (endReason != null) roomData['end_reason'] = endReason;
-      await _firestore.collection('call_rooms').doc(callId).set(roomData, SetOptions(merge: true));
+      await _firestore
+          .collection('call_rooms')
+          .doc(callId)
+          .set(roomData, SetOptions(merge: true));
     } catch (_) {}
 
     // Update incoming_call_signals across UID and normalized email to dismiss ringing everywhere
     try {
       String? tId = targetUserId;
       if (tId == null || tId.isEmpty) {
-        final roomSnap = await _firestore.collection('call_rooms').doc(callId).get();
+        final roomSnap =
+            await _firestore.collection('call_rooms').doc(callId).get();
         tId = roomSnap.data()?['target_user_id']?.toString();
       }
       final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
-        MockData().currentUser?.email ?? FirebaseAuth.instance.currentUser?.email,
+        MockData().currentUser?.email ??
+            FirebaseAuth.instance.currentUser?.email,
       );
       final signalTargets = <String>{
         if (tId != null && tId.trim().isNotEmpty) tId.trim(),
@@ -251,7 +277,10 @@ class CallService {
         if (endReason != null) 'end_reason': endReason,
       };
       for (final docId in signalTargets) {
-        await _firestore.collection('incoming_call_signals').doc(docId).set(signalData, SetOptions(merge: true));
+        await _firestore
+            .collection('incoming_call_signals')
+            .doc(docId)
+            .set(signalData, SetOptions(merge: true));
       }
     } catch (_) {}
 
@@ -274,8 +303,10 @@ class CallService {
       );
 
   /// Caller cancels before receiver accepts so receiver cannot connect afterwards.
-  Future<void> cancelCallSession(String callId, String callerId, String targetUserId) async {
-    await CallSessionSignalingHelper.sendRoomSignal(_firestore, callId, 'end_call', callerId);
+  Future<void> cancelCallSession(
+      String callId, String callerId, String targetUserId) async {
+    await CallSessionSignalingHelper.sendRoomSignal(
+        _firestore, callId, 'end_call', callerId);
     await updateCallSessionStatus(
       callId,
       'cancelled',
@@ -286,7 +317,8 @@ class CallService {
 
   /// Handle Call Rejection
   Future<void> rejectCallSession(String callId, String targetUserId) async {
-    await CallSessionSignalingHelper.sendRoomSignal(_firestore, callId, 'call_rejected', targetUserId);
+    await CallSessionSignalingHelper.sendRoomSignal(
+        _firestore, callId, 'call_rejected', targetUserId);
     await updateCallSessionStatus(
       callId,
       'rejected',
@@ -297,7 +329,8 @@ class CallService {
 
   /// Handle 30-Second Ringing Timeout
   Future<void> timeoutCallSession(String callId, String targetUserId) async {
-    await CallSessionSignalingHelper.sendRoomSignal(_firestore, callId, 'call_timeout', targetUserId);
+    await CallSessionSignalingHelper.sendRoomSignal(
+        _firestore, callId, 'call_timeout', targetUserId);
     await updateCallSessionStatus(
       callId,
       'timeout',
@@ -314,7 +347,8 @@ class CallService {
         await chimePlayer.play(AssetSource('audio/in_app_chime.wav'));
       } catch (_) {}
       await VoiceoverPlayer.instance.init();
-      await VoiceoverPlayer.instance.speak('കുറിച്ചർ മാട്രിമോണിയിലേക്ക് സ്വാഗതം');
+      await VoiceoverPlayer.instance
+          .speak('കുറിച്ചർ മാട്രിമോണിയിലേക്ക് സ്വാഗതം');
     } catch (e) {
       debugPrint('[CALL_SERVICE] Error playing welcome prompt: $e');
     }
@@ -363,13 +397,10 @@ class CallService {
 
   Future<void> approveCallByAdmin(String requestId) async {
     try {
-      await _firestore
-          .collection('call_requests')
-          .doc(requestId)
-          .update({
-            'status': 'admin_approved',
-            'approved_at': FieldValue.serverTimestamp(),
-          });
+      await _firestore.collection('call_requests').doc(requestId).update({
+        'status': 'admin_approved',
+        'approved_at': FieldValue.serverTimestamp(),
+      });
     } catch (e) {
       debugPrint('Error approving call by admin: $e');
     }
@@ -455,7 +486,10 @@ class CallService {
     });
 
     // ഏജന്റിനെ busy ആക്കുന്നു
-    await _firestore.collection('agents').doc(agentId).update({'is_busy': true});
+    await _firestore
+        .collection('agents')
+        .doc(agentId)
+        .update({'is_busy': true});
 
     return callRef.id;
   }
@@ -513,7 +547,8 @@ class CallService {
   }
 
   /// Launch native phone dialer with phone number sanitization
-  static Future<void> launchPhoneCall(BuildContext context, String phoneNumber) =>
+  static Future<void> launchPhoneCall(
+          BuildContext context, String phoneNumber) =>
       makePhoneCall(context, phoneNumber);
 }
 

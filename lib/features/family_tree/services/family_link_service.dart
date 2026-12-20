@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/data/tharavadu_data.dart';
 import '../../../core/services/support_contact_service.dart';
+import '../../../core/services/notification_recipient_guard.dart';
 
 /// 👨‍👩‍👧‍👦 കുടുംബ ലിങ്കിംഗ് അഭ്യർത്ഥന മോഡൽ (Family Link Request Model with Strict Lineage Fields)
 class FamilyLinkRequest {
@@ -1971,6 +1972,18 @@ class FamilyLinkService {
 
         if (targetUid.isNotEmpty) {
           try {
+            if (await NotificationRecipientGuard.isSelfNotification(
+              actorUid: senderUid,
+              recipientUid: targetUid,
+              recipientEmail: targetUser['email']?.toString(),
+              recipientProfile: targetUser,
+            )) {
+              return {
+                'success': false,
+                'hasApp': true,
+                'message': 'Cannot send a family link request to the same account.',
+              };
+            }
             await _firestore
                 .collection('users')
                 .doc(targetUid)

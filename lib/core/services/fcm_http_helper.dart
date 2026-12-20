@@ -54,12 +54,15 @@ Future<Map<String, dynamic>> sendFcmViaHttp(
   }
 
   try {
-    final Map<String, dynamic> serviceAccountData = jsonDecode(serviceAccountJson);
+    final Map<String, dynamic> serviceAccountData =
+        jsonDecode(serviceAccountJson);
     final projectId = serviceAccountData['project_id'];
-    final accountCredentials = ServiceAccountCredentials.fromJson(serviceAccountJson);
+    final accountCredentials =
+        ServiceAccountCredentials.fromJson(serviceAccountJson);
     final scopes = ['https://www.googleapis.com/auth/firebase.messaging'];
     final client = await clientViaServiceAccount(accountCredentials, scopes);
-    final url = 'https://fcm.googleapis.com/v1/projects/$projectId/messages:send';
+    final url =
+        'https://fcm.googleapis.com/v1/projects/$projectId/messages:send';
 
     List<String> staleTokens = [];
     int successCount = 0;
@@ -67,16 +70,25 @@ Future<Map<String, dynamic>> sendFcmViaHttp(
 
     const int chunkSize = 50;
     for (int i = 0; i < tokens.length; i += chunkSize) {
-      final end = (i + chunkSize < tokens.length) ? i + chunkSize : tokens.length;
+      final end =
+          (i + chunkSize < tokens.length) ? i + chunkSize : tokens.length;
       final tokenChunk = tokens.sublist(i, end);
 
       final futures = tokenChunk.map((token) async {
         final typeVal = data['type']?.toString().toLowerCase() ?? '';
-        final channelId = data['channel_id']?.toString() ?? NotificationManager.resolveChannelId(typeVal);
+        final channelId = NotificationManager.resolveDispatchChannelId(
+          typeVal,
+          data['channel_id']?.toString(),
+        );
+        final notificationData = <String, dynamic>{
+          ...data,
+          'channel_id': channelId
+        };
         final isMatch = channelId == 'kym_ch_match_ready';
         final cleanSound = isMatch ? 'match_found' : 'default';
         final iconVal = data['icon']?.toString() ?? 'ic_launcher';
-        final imageUrl = data['image_url']?.toString() ?? data['image']?.toString();
+        final imageUrl =
+            data['image_url']?.toString() ?? data['image']?.toString();
 
         final payload = {
           'message': {
@@ -86,7 +98,8 @@ Future<Map<String, dynamic>> sendFcmViaHttp(
               'body': body,
               if (imageUrl != null && imageUrl.isNotEmpty) 'image': imageUrl,
             },
-            'data': data.map((key, value) => MapEntry(key, value.toString())),
+            'data': notificationData
+                .map((key, value) => MapEntry(key, value.toString())),
             'android': {
               'priority': 'HIGH',
               'notification': {
@@ -122,7 +135,9 @@ Future<Map<String, dynamic>> sendFcmViaHttp(
           );
 
           if (response.statusCode != 200) {
-            if (response.statusCode == 404 || response.statusCode == 400 || response.statusCode == 403) {
+            if (response.statusCode == 404 ||
+                response.statusCode == 400 ||
+                response.statusCode == 403) {
               return {'status': 'stale', 'token': token};
             }
             return {'status': 'error', 'token': token};
@@ -146,9 +161,14 @@ Future<Map<String, dynamic>> sendFcmViaHttp(
     }
 
     client.close();
-    return {'successCount': successCount, 'failureCount': failureCount, 'staleTokens': staleTokens};
+    return {
+      'successCount': successCount,
+      'failureCount': failureCount,
+      'staleTokens': staleTokens
+    };
   } catch (e) {
-    debugPrint('FCM_HTTP_V1_EXCEPTION: $e. Falling back to Supabase send-fcm Edge Function...');
+    debugPrint(
+        'FCM_HTTP_V1_EXCEPTION: $e. Falling back to Supabase send-fcm Edge Function...');
     return await FcmEdgeDispatcher.sendMulticastViaEdge(
       tokens: tokens,
       title: title,
@@ -176,12 +196,15 @@ Future<String?> sendFcmTopicViaHttp(
   }
 
   try {
-    final Map<String, dynamic> serviceAccountData = jsonDecode(serviceAccountJson);
+    final Map<String, dynamic> serviceAccountData =
+        jsonDecode(serviceAccountJson);
     final projectId = serviceAccountData['project_id'];
-    final accountCredentials = ServiceAccountCredentials.fromJson(serviceAccountJson);
+    final accountCredentials =
+        ServiceAccountCredentials.fromJson(serviceAccountJson);
     final scopes = ['https://www.googleapis.com/auth/firebase.messaging'];
     final client = await clientViaServiceAccount(accountCredentials, scopes);
-    final url = 'https://fcm.googleapis.com/v1/projects/$projectId/messages:send';
+    final url =
+        'https://fcm.googleapis.com/v1/projects/$projectId/messages:send';
 
     final payload = {
       'message': {
@@ -190,7 +213,10 @@ Future<String?> sendFcmTopicViaHttp(
         'android': {
           'priority': 'HIGH',
           'notification': {
-            'channel_id': 'clan_high_importance_channel_v2',
+            'channel_id': NotificationManager.resolveDispatchChannelId(
+              data['type']?.toString(),
+              data['channel_id']?.toString(),
+            ),
             'sound': 'default',
             'default_sound': true,
             'default_vibrate_timings': true,
@@ -198,7 +224,13 @@ Future<String?> sendFcmTopicViaHttp(
             'visibility': 'PUBLIC',
           },
         },
-        'data': data.map((key, value) => MapEntry(key, value.toString())),
+        'data': {
+          ...data.map((key, value) => MapEntry(key, value.toString())),
+          'channel_id': NotificationManager.resolveDispatchChannelId(
+            data['type']?.toString(),
+            data['channel_id']?.toString(),
+          ),
+        },
       },
     };
 

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../features/dashboard/dashboard_shell.dart';
+import '../../features/family_tree/family_tree_guard.dart';
+import '../../features/family_tree/realtime_family_tree_screen.dart';
 import '../../features/registration/registration_type_selection_screen.dart';
 import '../../features/registration/widgets/account_rejected_screen.dart';
-import '../../features/registration/widgets/verification_pending_screen.dart';
+import '../../features/registration/waiting_screen.dart';
+import '../backend/canonical_identity.dart';
 import '../services/registration_route_helper.dart';
 import 'banned_screen.dart';
 
@@ -57,11 +60,24 @@ class AuthFlowHelper {
     if (regResult.status == 'rejected') {
       return const AccountRejectedScreen();
     }
-    if (regResult.isAdmin) {
-      return homePage ?? const DashboardShell();
+    if (regResult.category == RegisteredCategory.familyTree) {
+      return const FamilyTreeGuard(child: RealtimeFamilyTreeScreen());
     }
     if (!regResult.isApproved) {
-      return const VerificationPendingScreen();
+      return const WaitingScreen();
+    }
+    if (!regResult.serverVerifiedApproval) {
+      return const WaitingScreen();
+    }
+    if (regResult.category != RegisteredCategory.familyTree &&
+        (regResult.data == null ||
+            !CanonicalIdentity.isMainScreenEligibleMap(
+              regResult.data!,
+              uid: regResult.effectiveUid ?? firebaseUser.uid,
+              email: firebaseUser.email,
+              requireWaitingConsent: true,
+            ))) {
+      return const WaitingScreen();
     }
     return homePage ?? const DashboardShell();
   }

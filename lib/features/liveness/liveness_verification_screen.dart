@@ -552,7 +552,7 @@ class _LivenessVerificationScreenState extends State<LivenessVerificationScreen>
         if (Navigator.of(context).canPop()) {
           Navigator.of(context).pop(true);
         } else {
-          Navigator.of(context).pushReplacementNamed('/home');
+          Navigator.of(context).pushReplacementNamed('/auth_flow');
         }
       }
     } catch (e) {

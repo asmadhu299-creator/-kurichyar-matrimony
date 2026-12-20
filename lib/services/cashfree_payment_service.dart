@@ -177,6 +177,7 @@ class CashfreePaymentService {
     String? orderId,
     String? returnUrl,
     bool? isProduction,
+    String planName = 'Kinship Scan Lifetime Access',
   }) async {
     final orderData = await createOrder(
       customerId: customerId,
@@ -185,6 +186,7 @@ class CashfreePaymentService {
       orderId: orderId,
       returnUrl: returnUrl,
       isProduction: isProduction,
+      planName: planName,
     );
 
     if (orderData != null) {

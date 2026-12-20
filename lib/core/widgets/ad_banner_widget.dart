@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/ad_status_service.dart';
+import '../services/admob_service.dart';
 import '../services/custom_ad_banner_loader.dart';
 import '../utils/mock_data.dart';
 
@@ -14,7 +15,7 @@ class AdBannerWidget extends StatefulWidget {
 
   const AdBannerWidget({
     super.key,
-    this.adUnitId = 'ca-app-pub-3940256099942544/6300978111',
+    this.adUnitId = AdMobService.androidTestBannerAdUnitId,
     this.size = AdSize.banner,
     this.customBannerUrl,
     this.redirectUrl,
@@ -29,6 +30,10 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
   bool _isLoaded = false;
   bool _isPremium = false;
   String? _customBannerUrl;
+  int _adLoadGeneration = 0;
+
+  bool _isCurrentAd(Ad ad, int generation) =>
+      mounted && generation == _adLoadGeneration && identical(ad, _bannerAd);
 
   @override
   void initState() {
@@ -48,22 +53,85 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
     if (mounted && url != null) setState(() => _customBannerUrl = url);
   }
 
-  void _loadAd() {
+  Future<void> _loadAd() async {
+    final generation = ++_adLoadGeneration;
+    final adFree = await AdStatusService.instance.isAdFree();
+    if (!mounted || generation != _adLoadGeneration) return;
+    if (adFree) {
+      setState(() => _isPremium = true);
+      return;
+    }
+
+    final initialized = await AdMobService.instance.ensureInitialized();
+    if (!mounted || generation != _adLoadGeneration || !initialized) return;
+
+    final effectiveAdUnitId = AdMobService.resolveBannerAdUnitId(widget.adUnitId);
     try {
-      _bannerAd = BannerAd(
-        adUnitId: widget.adUnitId,
+      final ad = BannerAd(
+        adUnitId: effectiveAdUnitId,
         request: const AdRequest(),
         size: widget.size,
         listener: BannerAdListener(
-          onAdLoaded: (_) { if (mounted) setState(() => _isLoaded = true); },
-          onAdFailedToLoad: (ad, _) { ad.dispose(); if (mounted) setState(() => _bannerAd = null); },
+          onAdLoaded: (loadedAd) {
+            if (kDebugMode) {
+              debugPrint(
+                '[AdBannerWidget] BannerAd loaded (adUnitId=$effectiveAdUnitId)',
+              );
+            }
+            if (!_isCurrentAd(loadedAd, generation)) {
+              loadedAd.dispose();
+              return;
+            }
+            setState(() {
+              _bannerAd = loadedAd as BannerAd;
+              _isLoaded = true;
+            });
+          },
+          onAdFailedToLoad: (ad, error) {
+            if (kDebugMode) {
+              debugPrint(
+                '[AdBannerWidget] LoadAdError code=${error.code}, domain=${error.domain}, message=${error.message}, responseInfo=${error.responseInfo}, adUnitId=$effectiveAdUnitId',
+              );
+            }
+            ad.dispose();
+            if (_isCurrentAd(ad, generation)) {
+              setState(() {
+                _bannerAd = null;
+                _isLoaded = false;
+              });
+            }
+          },
+          onAdImpression: (ad) {
+            if (!_isCurrentAd(ad, generation)) return;
+          },
+          onPaidEvent: (ad, valueMicros, precision, currencyCode) {
+            if (!_isCurrentAd(ad, generation)) return;
+          },
         ),
-      )..load();
-    } catch (_) {}
+      );
+      _bannerAd = ad;
+      await ad.load();
+    } catch (e) {
+      if (kDebugMode && !e.toString().contains('MissingPluginException')) {
+        debugPrint('[AdBannerWidget] BannerAd init/load exception: $e');
+      }
+      if (mounted && generation == _adLoadGeneration) {
+        setState(() {
+          _bannerAd = null;
+          _isLoaded = false;
+        });
+      }
+    }
   }
 
   @override
-  void dispose() { _bannerAd?.dispose(); super.dispose(); }
+  void dispose() {
+    _adLoadGeneration++;
+    final ad = _bannerAd;
+    _bannerAd = null;
+    ad?.dispose();
+    super.dispose();
+  }
 
   Future<void> _handleClick() async {
     final uri = widget.redirectUrl != null ? Uri.tryParse(widget.redirectUrl!) : null;
@@ -79,7 +147,16 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
   Widget build(BuildContext context) {
     if (_isPremium) return const SizedBox.shrink();
     if (!kIsWeb && _isLoaded && _bannerAd != null) {
-      return SizedBox(width: _bannerAd!.size.width.toDouble(), height: _bannerAd!.size.height.toDouble(), child: AdWidget(ad: _bannerAd!));
+      return Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox(
+            width: _bannerAd!.size.width.toDouble(),
+            height: _bannerAd!.size.height.toDouble(),
+            child: AdWidget(ad: _bannerAd!),
+          ),
+        ),
+      );
     }
     if (_customBannerUrl == null || _customBannerUrl!.isEmpty) return const SizedBox.shrink();
     return GestureDetector(

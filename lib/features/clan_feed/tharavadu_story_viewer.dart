@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/models/models.dart';
 import '../../core/services/status_view_tracking_service.dart';
+import '../../core/services/notification_recipient_guard.dart';
 import '../../core/utils/mock_data.dart';
 import '../tharavadu_status/ui/widgets/status_viewers_bottom_sheet.dart';
 
@@ -145,6 +146,14 @@ class _TharavaduStoryViewerState extends State<TharavaduStoryViewer>
       final currentUser = MockData().currentUser;
       if (currentUser == null) return;
 
+      if (await NotificationRecipientGuard.isSelfNotification(
+        actorUid: currentUser.id,
+        actorEmail: currentUser.email,
+        recipientUid: story.creatorId,
+      )) {
+        return;
+      }
+
       // Insert notification for status creator
       await FirebaseFirestore.instance.collection('notifications').add({
         'user_id': story.creatorId,
@@ -179,13 +188,14 @@ class _TharavaduStoryViewerState extends State<TharavaduStoryViewer>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.statuses.isEmpty)
-  { return const Scaffold(backgroundColor: Colors.black); }
+    if (widget.statuses.isEmpty) {
+      return const Scaffold(backgroundColor: Colors.black);
+    }
 
-    final currentStatus = (widget.statuses.isNotEmpty &&
-            _currentIndex < widget.statuses.length)
-        ? widget.statuses[_currentIndex]
-        : null;
+    final currentStatus =
+        (widget.statuses.isNotEmpty && _currentIndex < widget.statuses.length)
+            ? widget.statuses[_currentIndex]
+            : null;
     final bool isAuthor = currentStatus != null &&
         StatusViewTrackingService.instance
             .isStatusOwner(currentStatus.creatorId);
@@ -268,14 +278,12 @@ class _TharavaduStoryViewerState extends State<TharavaduStoryViewer>
               child: Row(
                 children: [
                   CircleAvatar(
-                    backgroundImage:
-                        widget.clan.imageUrl != null &&
+                    backgroundImage: widget.clan.imageUrl != null &&
                             widget.clan.imageUrl!.isNotEmpty
                         ? NetworkImage(widget.clan.imageUrl!)
                         : null,
                     backgroundColor: Colors.grey.shade800,
-                    child:
-                        widget.clan.imageUrl == null ||
+                    child: widget.clan.imageUrl == null ||
                             widget.clan.imageUrl!.isEmpty
                         ? const Icon(Icons.group, color: Colors.white)
                         : null,

@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/backend/canonical_identity.dart';
 import '../../../core/config/admin_config.dart';
 import '../../../core/models/models.dart';
 import '../../../core/utils/mock_data.dart';
@@ -25,15 +26,19 @@ class AdminVerificationResult {
 class AgentDashboardDataHelper {
   static bool isAdminUser(UserProfile? user) {
     final fbUser = Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
-    final email = (user?.email.isNotEmpty == true ? user?.email : fbUser?.email)?.toLowerCase().trim();
-    final phone = user?.guardianPhone ?? user?.publicDisplayNumber ?? fbUser?.phoneNumber;
+    final authEmail = fbUser?.email?.toLowerCase().trim();
+    final authPhone = fbUser?.phoneNumber;
     final role = (user?.role ?? '').toLowerCase().trim();
+    final userApproved = user != null &&
+        (user.rawProfileData != null
+            ? CanonicalIdentity.isAdminMap(user.rawProfileData) ||
+                CanonicalIdentity.isApprovedMap(user.rawProfileData!)
+            : (user.isApproved && user.accountStatus == AccountStatus.approved));
 
-    return user?.isAdmin == true ||
-        role == 'admin' ||
-        role == 'super_admin' ||
-        AdminConfig.isSuperAdmin(phone: phone, email: email) ||
-        email == 'kuricha8@gmail.com';
+    return (user?.isAdmin == true && userApproved) ||
+        ((role == 'admin' || role == 'super_admin') && userApproved) ||
+        AdminConfig.isSuperAdmin(phone: authPhone, email: authEmail) ||
+        authEmail == 'kuricha8@gmail.com';
   }
 
   static Future<AdminVerificationResult> verifyAdminOrAgentAccess([UserProfile? existingUser]) async {
@@ -41,26 +46,38 @@ class AgentDashboardDataHelper {
     final fbUser = Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
     final prefs = await SharedPreferences.getInstance();
 
-    final String? cachedUid = prefs.getString('auth_user_id') ?? prefs.getString('pending_user_id') ?? prefs.getString('user_id');
-    final String? effectiveUid = fbUser?.uid ?? resolvedUser?.id ?? cachedUid;
-
     final String? rawEmail = fbUser?.email ?? resolvedUser?.email ?? prefs.getString('auth_user_email') ?? prefs.getString('pending_user_email');
-    final String cleanEmail = (rawEmail ?? '').toLowerCase().trim();
+    final String cleanEmail = CanonicalIdentity.normalizeEmail(rawEmail);
+    final String canonicalUid = CanonicalIdentity.resolveEmailUid(
+      email: cleanEmail,
+      fallbackUid: fbUser?.uid ??
+          resolvedUser?.id ??
+          prefs.getString('auth_user_id') ??
+          prefs.getString('pending_user_id') ??
+          prefs.getString('user_id'),
+    );
+    final String? effectiveUid = canonicalUid.isNotEmpty
+        ? canonicalUid
+        : (fbUser?.uid ?? resolvedUser?.id);
 
-    final String? rawPhone = fbUser?.phoneNumber ?? resolvedUser?.guardianPhone ?? resolvedUser?.publicDisplayNumber ?? prefs.getString('pending_user_phone');
+    final String? verifiedAuthEmail = fbUser?.email?.toLowerCase().trim();
+    final String? verifiedAuthPhone = fbUser?.phoneNumber;
 
-    // 1. Super Admin check
-    final bool isSuperAdmin = AdminConfig.isSuperAdmin(phone: rawPhone, email: cleanEmail) ||
-        cleanEmail == 'kuricha8@gmail.com' ||
-        cleanEmail == 'support@kurichiyar.com';
+    // 1. Super Admin check strictly against verified FirebaseAuth credentials
+    final bool isSuperAdmin = AdminConfig.isSuperAdmin(
+          phone: verifiedAuthPhone,
+          email: verifiedAuthEmail,
+        ) ||
+        verifiedAuthEmail == 'kuricha8@gmail.com' ||
+        verifiedAuthEmail == 'support@kurichiyar.com';
 
     if (isSuperAdmin) {
       final user = resolvedUser ?? UserProfile.fromMap({
         'id': effectiveUid ?? 'admin_super',
         'name': 'റിനീഷ് (Super Admin)',
         'email': cleanEmail.isNotEmpty ? cleanEmail : 'kuricha8@gmail.com',
-        'guardian_phone': rawPhone ?? '+918129057934',
-        'phone': rawPhone ?? '+918129057934',
+        'guardian_phone': verifiedAuthPhone ?? '+918129057934',
+        'phone': verifiedAuthPhone ?? '+918129057934',
         'isAdmin': true,
         'is_admin': true,
         'is_agent': true,
@@ -73,8 +90,14 @@ class AgentDashboardDataHelper {
       return AdminVerificationResult(isAuthorized: true, isAdmin: true, isAgent: true, user: user);
     }
 
-    // 2. Synchronous user flag check
-    if (resolvedUser != null && (resolvedUser.isAdmin || resolvedUser.isAgent || resolvedUser.role == 'admin' || resolvedUser.role == 'super_admin' || resolvedUser.role == 'agent')) {
+    // 2. Synchronous user flag check (requires explicit approval for agents)
+    if (resolvedUser != null &&
+        resolvedUser.isApproved &&
+        (resolvedUser.isAdmin ||
+            resolvedUser.isAgent ||
+            resolvedUser.role == 'admin' ||
+            resolvedUser.role == 'super_admin' ||
+            resolvedUser.role == 'agent')) {
       final isAdmin = resolvedUser.isAdmin || resolvedUser.role == 'admin' || resolvedUser.role == 'super_admin';
       return AdminVerificationResult(
         isAuthorized: true,
@@ -84,7 +107,7 @@ class AgentDashboardDataHelper {
       );
     }
 
-    // 3. Async Firestore check by UID
+    // 3. Async Firestore check by canonical UID and FirebaseAuth UID
     if (Firebase.apps.isNotEmpty && effectiveUid != null && effectiveUid.isNotEmpty) {
       try {
         final db = FirebaseFirestore.instance;
@@ -100,8 +123,9 @@ class AgentDashboardDataHelper {
         if (userDoc.exists && userDoc.data() != null) {
           final data = userDoc.data()!;
           final role = (data['role'] ?? '').toString().toLowerCase().trim();
-          final bool isAdmin = data['isAdmin'] == true || data['is_admin'] == true || role == 'admin' || role == 'super_admin';
-          final bool isAgent = data['is_agent'] == true || data['isAgent'] == true || role == 'agent';
+          final bool isAdmin = CanonicalIdentity.isAdminMap(data);
+          final bool isAgent = (data['is_agent'] == true || data['isAgent'] == true || role == 'agent') &&
+              CanonicalIdentity.isApprovedMap(data);
 
           if (isAdmin || isAgent) {
             final profile = UserProfile.fromMap({'id': effectiveUid, 'email': cleanEmail, ...data});
@@ -118,8 +142,7 @@ class AgentDashboardDataHelper {
         final agentDoc = await db.collection('agents').doc(effectiveUid).get();
         if (agentDoc.exists && agentDoc.data() != null) {
           final data = agentDoc.data()!;
-          final status = (data['approval_status'] ?? data['status'] ?? 'APPROVED').toString().toUpperCase().trim();
-          if (status == 'APPROVED' || status == 'ACTIVE') {
+          if (CanonicalIdentity.isApprovedMap(data)) {
             final profile = resolvedUser ?? UserProfile.fromMap({'id': effectiveUid, 'email': cleanEmail, 'isAgent': true, 'role': 'agent', ...data});
             MockData().registerUser(profile);
             return AdminVerificationResult(isAuthorized: true, isAdmin: false, isAgent: true, user: profile);
@@ -141,8 +164,9 @@ class AgentDashboardDataHelper {
         if (snap.docs.isNotEmpty) {
           final data = snap.docs.first.data();
           final role = (data['role'] ?? '').toString().toLowerCase().trim();
-          final bool isAdmin = data['isAdmin'] == true || data['is_admin'] == true || role == 'admin' || role == 'super_admin';
-          final bool isAgent = data['is_agent'] == true || data['isAgent'] == true || role == 'agent';
+          final bool isAdmin = CanonicalIdentity.isAdminMap(data);
+          final bool isAgent = (data['is_agent'] == true || data['isAgent'] == true || role == 'agent') &&
+              CanonicalIdentity.isApprovedMap(data);
 
           if (isAdmin || isAgent) {
             final profile = UserProfile.fromMap({'id': snap.docs.first.id, 'email': cleanEmail, ...data});

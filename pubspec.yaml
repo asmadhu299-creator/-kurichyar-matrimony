@@ -152,7 +152,6 @@ flutter:
     - assets/wedding_loading_bg.png
     - assets/audio/
     - assets/sounds/
-    - assets/data/
     - assets/service-account.json
 
   # An image asset can refer to one or more resolution-specific "variants", see

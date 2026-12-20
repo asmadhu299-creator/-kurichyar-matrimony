@@ -78,8 +78,21 @@ class NotificationService {
     String body,
     String token, {
     Map<String, dynamic>? data,
+    String? actorUid,
+    String? actorEmail,
+    String? recipientUid,
+    String? recipientEmail,
   }) {
-    return _manager.sendPushNotification(title, body, token, data: data);
+    return _manager.sendPushNotification(
+      title,
+      body,
+      token,
+      data: data,
+      actorUid: actorUid,
+      actorEmail: actorEmail,
+      recipientUid: recipientUid,
+      recipientEmail: recipientEmail,
+    );
   }
 
   Future<void> notifyAdminNewRegistration({
@@ -99,12 +112,18 @@ class NotificationService {
     required String title,
     required String body,
     String? imageUrl,
+    String? actorUid,
+    String? actorEmail,
+    String? recipientEmail,
   }) {
     return _manager.sendTargetedTestNotification(
       target: target,
       title: title,
       body: body,
       imageUrl: imageUrl,
+      actorUid: actorUid,
+      actorEmail: actorEmail,
+      recipientEmail: recipientEmail,
     );
   }
 

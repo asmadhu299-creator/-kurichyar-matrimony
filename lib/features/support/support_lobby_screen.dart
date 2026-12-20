@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/services/direct_support_call_service.dart';
+import '../../core/services/main_screen_access_guard.dart';
 
 /// Support Lobby screen where users wait for Admin / Live Support,
 /// listening to live spoken announcements from Firebase Firestore in Malayalam.
@@ -116,7 +117,7 @@ class _SupportLobbyScreenState extends State<SupportLobbyScreen> {
             if (Navigator.canPop(context)) {
               Navigator.pop(context);
             } else {
-              Navigator.pushReplacementNamed(context, '/home');
+              MainScreenAccessGuard.navigateIfAllowed(context, replace: true);
             }
           },
         ),

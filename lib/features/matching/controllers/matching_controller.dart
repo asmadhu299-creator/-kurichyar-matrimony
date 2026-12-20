@@ -13,10 +13,17 @@ import '../../../core/utils/mock_data.dart';
 import '../../../core/services/matching_service.dart';
 import '../../../core/services/local_cache_service.dart';
 import '../../../core/services/profile_email_lookup_helper.dart';
+import '../../../core/services/session_identity_guard.dart';
 import '../../subscriptions/subscription_service.dart';
 import '../../clan_feed/tharavadu_list.dart';
 
 class MatchingController extends ChangeNotifier {
+  bool _disposed = false;
+
+  void _notifyListenersIfActive() {
+    if (!_disposed) notifyListeners();
+  }
+
   final Set<String> _shortlistedIds = {};
   final Set<String> _incomingInterestUserIds = {};
   final List<UserProfile> _skippedProfilesStack = [];
@@ -53,7 +60,7 @@ class MatchingController extends ChangeNotifier {
   void setRequestsOnly(bool val) {
     if (_requestsOnly != val) {
       _requestsOnly = val;
-      notifyListeners();
+      _notifyListenersIfActive();
     }
   }
 
@@ -63,7 +70,7 @@ class MatchingController extends ChangeNotifier {
       _allMatches.clear();
       _lastFirestoreDoc = null;
       _hasMore = true;
-      notifyListeners();
+      _notifyListenersIfActive();
       refreshMatches();
     }
   }
@@ -132,6 +139,7 @@ class MatchingController extends ChangeNotifier {
   }
 
   Future<void> initialize() async {
+    if (_disposed) return;
     TharavaduService.instance.fetchDisplayLabels();
     _allMatches.clear();
     _lastFirestoreDoc = null;
@@ -149,11 +157,14 @@ class MatchingController extends ChangeNotifier {
 
     // Await profile refresh first so we have the logged in user's profile and lineage data
     await refreshStatusAndProfile();
+    if (_disposed) return;
     await refreshMatches();
+    if (_disposed) return;
     _subscribeToRealtimeMatches();
   }
 
   void _subscribeToRealtimeMatches() {
+    if (_disposed) return;
     try {
       if (Firebase.apps.isNotEmpty) {
         _firestoreMatchesSub?.cancel();
@@ -162,6 +173,7 @@ class MatchingController extends ChangeNotifier {
             .limit(100)
             .snapshots()
             .listen((snapshot) {
+          if (_disposed) return;
           for (final change in snapshot.docChanges) {
             final docId = change.doc.id;
             final docData = change.doc.data();
@@ -198,7 +210,7 @@ class MatchingController extends ChangeNotifier {
               }
             }
           }
-          notifyListeners();
+          _notifyListenersIfActive();
         });
       }
     } catch (e) {
@@ -208,20 +220,20 @@ class MatchingController extends ChangeNotifier {
 
   void setGoldTrustOnly(bool value) {
     _goldTrustOnly = value;
-    notifyListeners();
+    _notifyListenersIfActive();
   }
 
   void setSearchQuery(String query) {
     _searchQuery = query;
-    notifyListeners();
+    _notifyListenersIfActive();
   }
 
   void setClanFilter(String? clan) {
     _selectedClanFilter = clan;
-    notifyListeners();
+    _notifyListenersIfActive();
   }
 
-  bool isApprovedStatus(dynamic profileOrRow) {
+  static bool isApprovedStatus(dynamic profileOrRow) {
     if (profileOrRow == null) return false;
 
     if (profileOrRow is UserProfile) {
@@ -282,9 +294,10 @@ class MatchingController extends ChangeNotifier {
   }
 
   Future<void> refreshStatusAndProfile([BuildContext? context]) async {
+    if (_disposed) return;
     if (_isRefreshing) return;
     _isRefreshing = true;
-    notifyListeners();
+    _notifyListenersIfActive();
 
     try {
       String? currentUserId;
@@ -305,6 +318,7 @@ class MatchingController extends ChangeNotifier {
               .collection('kurichiyar_profiles')
               .doc(currentUserId)
               .get();
+          if (_disposed) return;
           if (doc.exists && doc.data() != null) {
             freshRow = Map<String, dynamic>.from(doc.data()!);
             freshRow['id'] = doc.id;
@@ -319,6 +333,7 @@ class MatchingController extends ChangeNotifier {
               .where('email', isEqualTo: currentEmail)
               .limit(1)
               .get();
+          if (_disposed) return;
           if (q.docs.isNotEmpty) {
             freshRow = Map<String, dynamic>.from(q.docs.first.data());
             freshRow['id'] = q.docs.first.id;
@@ -332,6 +347,7 @@ class MatchingController extends ChangeNotifier {
               .collection('users')
               .doc(currentUserId)
               .get(const GetOptions(source: Source.serverAndCache));
+          if (_disposed) return;
           if (doc.exists && doc.data() != null) {
             freshRow = Map<String, dynamic>.from(doc.data()!);
             freshRow['id'] = doc.id;
@@ -343,6 +359,8 @@ class MatchingController extends ChangeNotifier {
       if (freshRow == null && currentUserId != null && currentUserId.isNotEmpty) {
         freshRow = LocalCacheService.instance.getCachedUserProfile(currentUserId, allowExpiredFallback: true);
       }
+
+      if (_disposed) return;
 
       if (freshRow != null) {
         if (currentUserId != null && currentUserId.isNotEmpty) {
@@ -369,13 +387,14 @@ class MatchingController extends ChangeNotifier {
     } catch (_) {
     } finally {
       _isRefreshing = false;
-      notifyListeners();
+      _notifyListenersIfActive();
     }
   }
 
   Future<void> refreshMatches() async {
+    if (_disposed) return;
     _isLoading = true;
-    notifyListeners();
+    _notifyListenersIfActive();
 
     try {
       var me = MockData().currentUser;
@@ -383,28 +402,60 @@ class MatchingController extends ChangeNotifier {
       try {
         final authUser = FirebaseAuth.instance.currentUser;
         currentAuthUid = authUser?.uid;
+        if (me != null &&
+            authUser != null &&
+            !SessionIdentityGuard.profileMatchesFirebaseUser(me, authUser)) {
+          MockData().clearCurrentUserMemory();
+          me = null;
+        }
         if (me == null && authUser != null) {
-          // Check local cache first (offline instant)
-          final cachedMe = LocalCacheService.instance.getCachedUserProfile(authUser.uid, allowExpiredFallback: true);
-          if (cachedMe != null) {
-            me = UserProfile.fromMap(cachedMe);
-            MockData().updateCurrentUser(me);
+          final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(authUser.email);
+          final lookupIds = <String>{
+            if (SessionIdentityGuard.isRealUserEmail(cleanEmail)) cleanEmail,
+            authUser.uid,
+          };
+
+          for (final cacheKey in lookupIds) {
+            final cachedMe = LocalCacheService.instance.getCachedUserProfile(
+              cacheKey,
+              allowExpiredFallback: true,
+            );
+            if (cachedMe != null &&
+                SessionIdentityGuard.profileMapMatchesIdentity(
+                  cachedMe,
+                  uid: authUser.uid,
+                  email: cleanEmail,
+                )) {
+              me = UserProfile.fromMap(cachedMe);
+              MockData().updateCurrentUser(me);
+              break;
+            }
           }
 
           if (me == null) {
-            try {
-              final doc = await FirebaseFirestore.instance
-                  .collection('kurichiyar_profiles')
-                  .doc(authUser.uid)
-                  .get(const GetOptions(source: Source.serverAndCache));
-              if (doc.exists && doc.data() != null) {
-                final data = Map<String, dynamic>.from(doc.data()!);
-                data['id'] = data['id'] ?? doc.id;
-                me = UserProfile.fromMap(data);
-                MockData().updateCurrentUser(me);
-                unawaited(LocalCacheService.instance.cacheUserProfile(authUser.uid, data));
-              }
-            } catch (_) {}
+            for (final docId in lookupIds) {
+              try {
+                final doc = await FirebaseFirestore.instance
+                    .collection('kurichiyar_profiles')
+                    .doc(docId)
+                    .get(const GetOptions(source: Source.serverAndCache));
+                if (_disposed) return;
+                if (doc.exists && doc.data() != null) {
+                  final data = Map<String, dynamic>.from(doc.data()!);
+                  data['id'] = data['id'] ?? doc.id;
+                  if (SessionIdentityGuard.profileMapMatchesIdentity(
+                    data,
+                    uid: authUser.uid,
+                    email: cleanEmail,
+                  )) {
+                    me = UserProfile.fromMap(data);
+                    MockData().updateCurrentUser(me);
+                    unawaited(LocalCacheService.instance.cacheUserProfile(docId, data));
+                    break;
+                  }
+                }
+              } catch (_) {}
+            }
           }
           if (me == null) {
             try {
@@ -412,27 +463,30 @@ class MatchingController extends ChangeNotifier {
                   .collection('users')
                   .doc(authUser.uid)
                   .get(const GetOptions(source: Source.serverAndCache));
+              if (_disposed) return;
               if (doc.exists && doc.data() != null) {
                 final data = Map<String, dynamic>.from(doc.data()!);
                 data['id'] = data['id'] ?? doc.id;
-                me = UserProfile.fromMap(data);
-                MockData().updateCurrentUser(me);
-                unawaited(LocalCacheService.instance.cacheUserProfile(authUser.uid, data));
+                if (SessionIdentityGuard.profileMapMatchesIdentity(
+                  data,
+                  uid: authUser.uid,
+                  email: cleanEmail,
+                )) {
+                  me = UserProfile.fromMap(data);
+                  MockData().updateCurrentUser(me);
+                  unawaited(LocalCacheService.instance.cacheUserProfile(authUser.uid, data));
+                }
               }
             } catch (_) {}
           }
         }
       } catch (_) {}
 
-      if (me == null && MockData().profiles.isNotEmpty) {
-        me = MockData().profiles.first;
-        MockData().updateCurrentUser(me);
-      }
-
+      if (_disposed) return;
       if (me == null) {
         _allMatches = [];
         _isLoading = false;
-        notifyListeners();
+        _notifyListenersIfActive();
         return;
       }
 
@@ -445,6 +499,7 @@ class MatchingController extends ChangeNotifier {
             .collection('kurichiyar_profiles')
             .limit(50)
             .get(const GetOptions(source: Source.serverAndCache));
+        if (_disposed) return;
 
         if (kSnap.docs.isNotEmpty) {
           _lastFirestoreDoc = kSnap.docs.last;
@@ -482,6 +537,7 @@ class MatchingController extends ChangeNotifier {
           }
         }
       } catch (e) {
+        if (_disposed) return;
         debugPrint('Firestore kurichiyar_profiles fetch error: $e');
       }
 
@@ -491,6 +547,7 @@ class MatchingController extends ChangeNotifier {
             .collection('users')
             .limit(50)
             .get(const GetOptions(source: Source.serverAndCache));
+        if (_disposed) return;
 
         for (final doc in uSnap.docs) {
           final pId = doc.id;
@@ -521,6 +578,7 @@ class MatchingController extends ChangeNotifier {
           }
         }
       } catch (e) {
+        if (_disposed) return;
         debugPrint('Firestore users fetch error: $e');
       }
 
@@ -590,12 +648,14 @@ class MatchingController extends ChangeNotifier {
             .collection('user_shortlists')
             .where('user_id', isEqualTo: currentMe.id)
             .get();
+        if (_disposed) return;
 
         final incomingSnap = await FirebaseFirestore.instance
             .collection('profile_interests')
             .where('receiver_id', isEqualTo: currentMe.id)
             .where('status', isEqualTo: 'pending')
             .get();
+        if (_disposed) return;
 
         _shortlistedIds.clear();
         for (final doc in shortlistSnap.docs) {
@@ -627,6 +687,7 @@ class MatchingController extends ChangeNotifier {
                   'Authorization': 'Bearer $anonKey',
                 },
               ).timeout(const Duration(seconds: 2));
+              if (_disposed) return;
 
               if (sbRes.statusCode == 200) {
                 final list = jsonDecode(sbRes.body);
@@ -638,15 +699,21 @@ class MatchingController extends ChangeNotifier {
                 }
               }
             }
-          } catch (_) {}
+          } catch (_) {
+            if (_disposed) return;
+          }
         }
-      } catch (_) {}
+      } catch (_) {
+        if (_disposed) return;
+      }
 
+      if (_disposed) return;
       _allMatches = SubscriptionService.instance.sortByPriority(finalFeed);
       if (_allMatches.isNotEmpty) {
         unawaited(LocalCacheService.instance.cacheMatchesList(_allMatches.map((p) => p.toMap()).toList()));
       }
     } catch (e) {
+      if (_disposed) return;
       debugPrint('Error loading matches dynamically: $e');
       if (_allMatches.isEmpty) {
         final cachedMatches = LocalCacheService.instance.getCachedMatchesList(allowExpiredFallback: true);
@@ -661,12 +728,13 @@ class MatchingController extends ChangeNotifier {
       }
     } finally {
       _isLoading = false;
-      notifyListeners();
+      _notifyListenersIfActive();
     }
   }
 
   /// Paginated fetch for additional matches
   Future<void> loadMoreMatches() async {
+    if (_disposed) return;
     if (_isLoadingMore || !_hasMore) return;
     final me = MockData().currentUser;
     if (me == null || _lastFirestoreDoc == null) {
@@ -675,7 +743,7 @@ class MatchingController extends ChangeNotifier {
     }
 
     _isLoadingMore = true;
-    notifyListeners();
+    _notifyListenersIfActive();
 
     try {
       final snapshot = await FirebaseFirestore.instance
@@ -683,6 +751,7 @@ class MatchingController extends ChangeNotifier {
           .startAfterDocument(_lastFirestoreDoc!)
           .limit(20)
           .get(const GetOptions(source: Source.serverAndCache));
+      if (_disposed) return;
 
       if (snapshot.docs.isEmpty) {
         _hasMore = false;
@@ -718,10 +787,11 @@ class MatchingController extends ChangeNotifier {
         _allMatches.addAll(moreFeed.where((p) => !existingIds.contains(p.id)));
       }
     } catch (e) {
+      if (_disposed) return;
       debugPrint('Load more matches error: $e');
     } finally {
       _isLoadingMore = false;
-      notifyListeners();
+      _notifyListenersIfActive();
     }
   }
 
@@ -730,7 +800,7 @@ class MatchingController extends ChangeNotifier {
     _skippedTimestamps[target.id] = DateTime.now();
     _skippedProfilesStack.add(target);
     MockData().interactedProfileIds.add(target.id);
-    notifyListeners();
+    _notifyListenersIfActive();
 
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -755,7 +825,7 @@ class MatchingController extends ChangeNotifier {
         DateTime.now().difference(skippedAt) <= const Duration(minutes: 10)) {
       HapticFeedback.mediumImpact();
       MockData().interactedProfileIds.remove(lastSkipped.id);
-      notifyListeners();
+      _notifyListenersIfActive();
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -777,6 +847,7 @@ class MatchingController extends ChangeNotifier {
   }
 
   Future<void> toggleShortlist(BuildContext context, UserProfile profile) async {
+    if (_disposed) return;
     final me = MockData().currentUser;
     if (me == null) return;
     final isCurrentlyShortlisted = _shortlistedIds.contains(profile.id);
@@ -786,7 +857,7 @@ class MatchingController extends ChangeNotifier {
     } else {
       _shortlistedIds.add(profile.id);
     }
-    notifyListeners();
+    _notifyListenersIfActive();
 
     try {
       if (isCurrentlyShortlisted) {
@@ -795,8 +866,10 @@ class MatchingController extends ChangeNotifier {
             .where('user_id', isEqualTo: me.id)
             .where('shortlisted_profile_id', isEqualTo: profile.id)
             .get();
+        if (_disposed) return;
         for (final doc in q.docs) {
           await doc.reference.delete();
+          if (_disposed) return;
         }
 
         if (context.mounted) {
@@ -814,6 +887,7 @@ class MatchingController extends ChangeNotifier {
           'shortlisted_profile_id': profile.id,
           'created_at': FieldValue.serverTimestamp(),
         });
+        if (_disposed) return;
 
         if (context.mounted) {
           ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -826,12 +900,13 @@ class MatchingController extends ChangeNotifier {
         }
       }
     } catch (e) {
+      if (_disposed) return;
       if (isCurrentlyShortlisted) {
         _shortlistedIds.add(profile.id);
       } else {
         _shortlistedIds.remove(profile.id);
       }
-      notifyListeners();
+      _notifyListenersIfActive();
     }
   }
 
@@ -877,9 +952,11 @@ class MatchingController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _firestoreMatchesSub?.cancel();
-    _statusSub?.cancel();
-    _feedSub?.cancel();
+    if (_disposed) return;
+    _disposed = true;
+    unawaited(_firestoreMatchesSub?.cancel());
+    unawaited(_statusSub?.cancel());
+    unawaited(_feedSub?.cancel());
     super.dispose();
   }
 }

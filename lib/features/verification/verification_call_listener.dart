@@ -24,6 +24,8 @@ class _VerificationCallListenerState extends State<VerificationCallListener> {
   final List<StreamSubscription> _callSubscriptions = [];
   StreamSubscription? _authSubscription;
   bool _isShowingDialog = false;
+  String? _activeListeningUid;
+  String? _activeListeningEmail;
 
   @override
   void initState() {
@@ -40,16 +42,38 @@ class _VerificationCallListenerState extends State<VerificationCallListener> {
 
   Future<void> _startListeners(String uid, String? email) async {
     if (Firebase.apps.isEmpty) return;
-    await CallSignalGuard.instance.loadPersistedHandledIds();
+    final cleanUid = uid.trim();
     final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(email ?? MockData().currentUser?.email);
-    if (uid.trim().isEmpty && cleanEmail.isEmpty) return;
-    CallService.instance.listenForIncomingCalls(uid, cleanEmail);
-    SupportUnreadService.instance.init(uid, cleanEmail);
+    if (cleanUid.isEmpty && cleanEmail.isEmpty) return;
+    if (_activeListeningUid == cleanUid &&
+        _activeListeningEmail == cleanEmail &&
+        _callSubscriptions.isNotEmpty) {
+      return;
+    }
+    _activeListeningUid = cleanUid;
+    _activeListeningEmail = cleanEmail;
+    await CallSignalGuard.instance.loadPersistedHandledIds();
+    CallService.instance.listenForIncomingCalls(cleanUid, cleanEmail);
+    SupportUnreadService.instance.init(cleanUid, cleanEmail);
     AdminRealtimeAlertHelper.instance.startListening();
     _stopCalls();
     final col = FirebaseFirestore.instance.collection('calls');
-    if (uid.trim().isNotEmpty) _callSubscriptions.add(col.where('target_user_id', isEqualTo: uid.trim()).snapshots().listen(_onCallsSnapshot));
-    if (cleanEmail.isNotEmpty) _callSubscriptions.add(col.where('receiver_email', isEqualTo: cleanEmail).snapshots().listen(_onCallsSnapshot));
+    if (cleanUid.isNotEmpty) {
+      _callSubscriptions.add(
+        col.where('target_user_id', isEqualTo: cleanUid).snapshots().listen(
+              _onCallsSnapshot,
+              onError: (_) {},
+            ),
+      );
+    }
+    if (cleanEmail.isNotEmpty) {
+      _callSubscriptions.add(
+        col.where('receiver_email', isEqualTo: cleanEmail).snapshots().listen(
+              _onCallsSnapshot,
+              onError: (_) {},
+            ),
+      );
+    }
   }
 
   void _onCallsSnapshot(QuerySnapshot<Map<String, dynamic>> snapshot) {
@@ -93,7 +117,12 @@ class _VerificationCallListenerState extends State<VerificationCallListener> {
   }
 
   void _stopCalls() { for (final s in _callSubscriptions) { s.cancel(); } _callSubscriptions.clear(); }
-  void _stopListeners() { _stopCalls(); AdminRealtimeAlertHelper.instance.stopListening(); }
+  void _stopListeners() {
+    _activeListeningUid = null;
+    _activeListeningEmail = null;
+    _stopCalls();
+    AdminRealtimeAlertHelper.instance.stopListening();
+  }
 
   @override
   void dispose() { _authSubscription?.cancel(); _stopListeners(); super.dispose(); }

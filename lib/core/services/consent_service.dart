@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../backend/canonical_identity.dart';
 
 class ConsentService {
   static const String _consentKey = 'legal_consent_metadata';
@@ -33,7 +34,8 @@ class ConsentService {
       // Check if user is authenticated via Firebase and upload immediately
       final currentUser = FirebaseAuth.instance.currentUser;
       if (currentUser != null) {
-        await uploadConsent(currentUser.uid, metadata);
+        final canonicalUid = _resolveCanonicalUid(currentUser, prefs);
+        await uploadConsent(canonicalUid, metadata, authUid: currentUser.uid);
       }
     } catch (e) {
       debugPrint('Failed to capture consent metadata: $e');
@@ -51,31 +53,74 @@ class ConsentService {
 
       final currentUser = FirebaseAuth.instance.currentUser;
       if (currentUser != null) {
-        await uploadConsent(currentUser.uid, fallbackMetadata);
+        final canonicalUid = _resolveCanonicalUid(currentUser, prefs);
+        await uploadConsent(
+          canonicalUid,
+          fallbackMetadata,
+          authUid: currentUser.uid,
+        );
       }
     }
+  }
+
+  static String _resolveCanonicalUid(User user, SharedPreferences prefs) {
+    final email = CanonicalIdentity.resolveEmailUid(
+      email: user.email ??
+          prefs.getString('pending_user_email') ??
+          prefs.getString('auth_user_email') ??
+          prefs.getString('user_email') ??
+          prefs.getString('email'),
+      fallbackUid: user.uid,
+    );
+    return email.isNotEmpty ? email : user.uid;
   }
 
   /// Uploads consent log to Firestore user_consent_logs collection.
   static Future<void> uploadConsent(
     String uid,
-    Map<String, dynamic> metadata,
-  ) async {
+    Map<String, dynamic> metadata, {
+    String? authUid,
+  }) async {
+    final cleanUid = uid.trim();
+    final cleanAuthUid = (authUid ?? '').trim();
+    final canonicalEmail = CanonicalIdentity.isRealEmail(cleanUid)
+        ? cleanUid
+        : '';
+    final payload = <String, dynamic>{
+      'user_id': cleanUid,
+      if (canonicalEmail.isNotEmpty) 'email_uid': canonicalEmail,
+      if (cleanAuthUid.isNotEmpty && cleanAuthUid != cleanUid)
+        'auth_uid': cleanAuthUid,
+      'agreement_accepted': metadata['agreement_accepted'] ?? true,
+      'accepted_at':
+          metadata['accepted_at'] ?? DateTime.now().toIso8601String(),
+      'ip_address': metadata['ip_address'] ?? 'unknown',
+      'device_info': metadata['device_info'] ?? 'unknown',
+      'app_version': metadata['app_version'] ?? 'unknown',
+      'timestamp': FieldValue.serverTimestamp(),
+    };
     try {
-      await FirebaseFirestore.instance.collection('user_consent_logs').doc(uid).set({
-        'user_id': uid,
-        'agreement_accepted': metadata['agreement_accepted'] ?? true,
-        'accepted_at': metadata['accepted_at'] ?? DateTime.now().toIso8601String(),
-        'ip_address': metadata['ip_address'] ?? 'unknown',
-        'device_info': metadata['device_info'] ?? 'unknown',
-        'app_version': metadata['app_version'] ?? 'unknown',
-        'timestamp': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
+      await FirebaseFirestore.instance
+          .collection('user_consent_logs')
+          .doc(cleanUid)
+          .set(payload, SetOptions(merge: true));
 
       debugPrint(
-        'Consent successfully uploaded to Firestore user_consent_logs for user $uid',
+        'Consent successfully uploaded to Firestore user_consent_logs for user $cleanUid',
       );
     } catch (e) {
+      if (cleanAuthUid.isNotEmpty && cleanAuthUid != cleanUid) {
+        try {
+          await FirebaseFirestore.instance
+              .collection('user_consent_logs')
+              .doc(cleanAuthUid)
+              .set({
+            ...payload,
+            'user_id': cleanAuthUid,
+          }, SetOptions(merge: true));
+          return;
+        } catch (_) {}
+      }
       debugPrint('Failed to upload consent to user_consent_logs: $e');
     }
   }

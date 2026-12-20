@@ -2,9 +2,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../backend/canonical_identity.dart';
 import 'email_registration_lookup.dart';
 import 'profile_email_lookup_helper.dart';
 import 'registration_route_helper.dart';
+import 'session_identity_guard.dart';
 
 enum CanonicalRouteDestination {
   approvedHome,
@@ -50,41 +52,85 @@ class CanonicalEmailRoutingHelper {
         if (result.isDeleted || result.status == 'deleted') {
           await RegistrationRouteHelper.clearStaleSession();
           if (context.mounted && shouldNavigateOnUnregistered) {
-            Navigator.pushNamedAndRemoveUntil(context, '/register', (_) => false);
+            Navigator.pushNamedAndRemoveUntil(
+                context, '/register', (_) => false);
           }
           return CanonicalRouteDestination.unregistered;
         }
 
-        // Approved profile -> Route to Main Home Screen
+        // Approved profile -> Strictly verify waiting consent + double approval before Main Home Screen
         if (result.isApproved) {
+          final resolvedUid = result.effectiveUid ??
+              CanonicalIdentity.resolveEmailUid(
+                email: cleanEmail,
+                fallbackUid: user?.uid,
+                rawData: result.data,
+              );
+          final doubleApproved = result.data != null &&
+              CanonicalIdentity.hasWaitingConsentAccepted(result.data!) &&
+              await CanonicalIdentity.isDoubleApproved(
+                db: FirebaseFirestore.instance,
+                emailUid: resolvedUid,
+                primaryData: result.data!,
+                requireWaitingConsent: true,
+              );
+          if (doubleApproved) {
+            await RegistrationRouteHelper.persistWebSession(
+              uid: resolvedUid,
+              email: cleanEmail,
+              authUid: user?.uid,
+              status: 'approved',
+              isSubmitted: false,
+            );
+            await SessionIdentityGuard.recordApprovedOwner(
+              prefs,
+              uid: resolvedUid,
+              email: cleanEmail,
+              consentAccepted: true,
+            );
+            if (context.mounted) {
+              Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
+            }
+            return CanonicalRouteDestination.approvedHome;
+          }
+
           await RegistrationRouteHelper.persistWebSession(
-            uid: result.effectiveUid ?? user?.uid ?? cleanEmail,
+            uid: resolvedUid,
             email: cleanEmail,
-            status: 'approved',
-            isSubmitted: false,
+            authUid: user?.uid,
+            status: 'pending',
+            isSubmitted: true,
           );
           if (context.mounted) {
-            Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
+            Navigator.pushNamedAndRemoveUntil(
+                context, '/waiting', (_) => false);
           }
-          return CanonicalRouteDestination.approvedHome;
+          return CanonicalRouteDestination.pendingWaiting;
         }
 
         // Pending profile -> Route directly to Verification Pending Screen
         if (result.isPending || result.isRegistered) {
           await RegistrationRouteHelper.persistWebSession(
-            uid: result.effectiveUid ?? user?.uid ?? cleanEmail,
+            uid: result.effectiveUid ??
+                CanonicalIdentity.resolveEmailUid(
+                  email: cleanEmail,
+                  fallbackUid: user?.uid,
+                ),
             email: cleanEmail,
+            authUid: user?.uid,
             status: 'pending',
             isSubmitted: true,
           );
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
-                content: Text('ഈ ഇമെയിലിൽ അപേക്ഷ നിലവിലുണ്ട്. നിങ്ങളുടെ അപേക്ഷ പരിശോധനയിലാണ്.'),
+                content: Text(
+                    'ഈ ഇമെയിലിൽ അപേക്ഷ നിലവിലുണ്ട്. നിങ്ങളുടെ അപേക്ഷ പരിശോധനയിലാണ്.'),
                 backgroundColor: Colors.blue,
               ),
             );
-            Navigator.pushNamedAndRemoveUntil(context, '/verification_pending', (_) => false);
+            Navigator.pushNamedAndRemoveUntil(
+                context, '/waiting', (_) => false);
           }
           return CanonicalRouteDestination.pendingWaiting;
         }
@@ -95,8 +141,12 @@ class CanonicalEmailRoutingHelper {
 
     // First-time email / no profile found -> Route directly to Register Screen
     await RegistrationRouteHelper.persistWebSession(
-      uid: user?.uid ?? cleanEmail,
+      uid: CanonicalIdentity.resolveEmailUid(
+        email: cleanEmail,
+        fallbackUid: user?.uid,
+      ),
       email: cleanEmail,
+      authUid: user?.uid,
       status: 'unregistered',
       isSubmitted: false,
     );

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../core/backend/canonical_identity.dart';
+import '../../core/services/main_screen_access_guard.dart';
+import '../../core/services/profile_email_lookup_helper.dart';
 import 'registration_wizard.dart';
 
 /// Legacy ProfileCompletionScreen wrapper that safely routes Users without blocking:
@@ -19,28 +22,31 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final data = widget.initialData;
 
-      final bool isApproved = data['isApproved'] == true ||
-          data['is_approved'] == true ||
-          (data['approval_status'] ?? '').toString().toLowerCase() == 'approved' ||
-          (data['status'] ?? '').toString().toLowerCase() == 'approved';
+      final bool isApprovedWithConsent =
+          CanonicalIdentity.isMainScreenEligibleMap(
+        data,
+        requireWaitingConsent: true,
+      );
 
-      if (isApproved) {
-        Navigator.of(context).pushNamedAndRemoveUntil('/home', (_) => false);
+      if (isApprovedWithConsent) {
+        await MainScreenAccessGuard.navigateIfAllowed(context);
         return;
       }
 
       final bool isPendingOrSubmitted = data['is_submitted'] == true ||
           data['registration_submitted'] == true ||
           data['is_profile_completed'] == true ||
-          (data['approval_status'] ?? '').toString().toLowerCase() == 'pending' ||
+          ProfileEmailLookupHelper.isApprovedMap(data) ||
+          (data['approval_status'] ?? '').toString().toLowerCase() ==
+              'pending' ||
           (data['status'] ?? '').toString().toLowerCase() == 'pending';
 
       if (isPendingOrSubmitted) {
-        Navigator.of(context).pushNamedAndRemoveUntil('/verification_pending', (_) => false);
+        Navigator.of(context).pushNamedAndRemoveUntil('/waiting', (_) => false);
         return;
       }
 
@@ -49,8 +55,10 @@ class _ProfileCompletionScreenState extends State<ProfileCompletionScreen> {
         MaterialPageRoute(
           builder: (_) => RegistrationWizard(
             initialEmail: data['email']?.toString(),
-            initialName: data['name']?.toString() ?? data['full_name']?.toString(),
-            initialPhone: data['phone']?.toString() ?? data['guardian_phone']?.toString(),
+            initialName:
+                data['name']?.toString() ?? data['full_name']?.toString(),
+            initialPhone:
+                data['phone']?.toString() ?? data['guardian_phone']?.toString(),
           ),
         ),
       );

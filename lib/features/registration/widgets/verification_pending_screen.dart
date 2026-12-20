@@ -6,24 +6,33 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:kurichiyar_matrimony/core/backend/canonical_identity.dart';
+import 'package:kurichiyar_matrimony/core/services/main_screen_access_guard.dart';
 import 'package:kurichiyar_matrimony/core/widgets/ad_banner_widget.dart';
 import 'package:kurichiyar_matrimony/core/widgets/native_ad_card.dart';
 import 'package:kurichiyar_matrimony/core/services/notification_manager.dart';
 import 'package:kurichiyar_matrimony/core/services/registration_route_helper.dart';
+import 'package:kurichiyar_matrimony/core/services/session_identity_guard.dart';
 import 'package:kurichiyar_matrimony/core/services/feature_toggle_service.dart';
 import 'package:kurichiyar_matrimony/core/services/approval_audio_notification_service.dart';
 import 'package:kurichiyar_matrimony/core/services/firebase_auth_service.dart';
-import 'package:kurichiyar_matrimony/core/services/profile_email_lookup_helper.dart';
 import 'package:kurichiyar_matrimony/core/services/support_contact_service.dart';
-import 'package:kurichiyar_matrimony/core/utils/mock_data.dart';
 import 'package:kurichiyar_matrimony/features/registration/services/pending_status_watcher.dart';
 import 'package:kurichiyar_matrimony/features/registration/widgets/post_registration_platform_prompt_card.dart';
 import 'package:kurichiyar_matrimony/features/registration/widgets/waiting_consent_notice_card.dart';
+import 'package:kurichiyar_matrimony/features/registration/widgets/waiting_youtube_video_card.dart';
 
 typedef PendingApprovalScreen = VerificationPendingScreen;
 
 class VerificationPendingScreen extends StatefulWidget {
-  const VerificationPendingScreen({super.key});
+  final FirebaseFirestore? firestoreOverride;
+  final User? userOverride;
+
+  const VerificationPendingScreen({
+    super.key,
+    this.firestoreOverride,
+    this.userOverride,
+  });
 
   @override
   State<VerificationPendingScreen> createState() =>
@@ -31,46 +40,51 @@ class VerificationPendingScreen extends StatefulWidget {
 }
 
 class _VerificationPendingScreenState extends State<VerificationPendingScreen>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  bool _isLoading = false;
+    with WidgetsBindingObserver {
+  bool _isLoading = true;
   bool _isCheckingStatus = false;
+  bool _isVerifyingGate = false;
+  bool _recheckQueued = false;
   bool _hasRedirected = false;
+  bool _wasBackgrounded = false;
+  bool _consentTicked = false;
   String? _currentUserId;
+  String? _memoizedStreamUid;
+  String? _lastScheduledStreamDigest;
+  Stream<DocumentSnapshot<Map<String, dynamic>>>? _memoizedDocStream;
+  final Map<String, dynamic> _latestDocData = {};
 
-  StreamSubscription<DocumentSnapshot>? _firestoreUsersSub;
-  StreamSubscription<DocumentSnapshot>? _firestoreProfilesSub;
-  StreamSubscription<DocumentSnapshot>? _firestoreFtSub;
-  Timer? _fallbackPollingTimer;
+  Timer? _loadingGuardTimer;
+  Timer? _retryGateTimer;
   final PendingStatusWatcher _statusWatcher = PendingStatusWatcher();
-  late AnimationController _pulseController;
-  late Animation<double> _pulseAnimation;
+
+  FirebaseFirestore? get _db =>
+      widget.firestoreOverride ??
+      (Firebase.apps.isNotEmpty ? FirebaseFirestore.instance : null);
+
+  User? get _fbUser =>
+      widget.userOverride ??
+      (Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1500),
-    )..repeat(reverse: true);
-    _pulseAnimation = Tween<double>(begin: 0.94, end: 1.06).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
-    );
 
-    // Immediate synchronous resolution of current user if already signed in
-    if (Firebase.apps.isNotEmpty) {
-      final fbUid = FirebaseAuth.instance.currentUser?.uid;
-      if (fbUid != null && fbUid.isNotEmpty) {
-        _currentUserId = fbUid;
+    final fbUser = _fbUser;
+    if (fbUser != null) {
+      final resolved = CanonicalIdentity.resolveEmailUid(
+        email: fbUser.email,
+        fallbackUid: fbUser.uid,
+      );
+      if (resolved.isNotEmpty) {
+        _currentUserId = resolved;
       }
     }
 
-    // CRITICAL SECURITY: Real-time listener checks Firestore for admin approval.
-    // Unapproved users are strictly kept on this pending screen until approval is granted.
     _initializeRealtimeListener();
 
-    // Safeguard: Ensure loading indicator is never stuck indefinitely
-    Timer(const Duration(milliseconds: 800), () {
+    _loadingGuardTimer = Timer(const Duration(milliseconds: 800), () {
       if (mounted && _isLoading) {
         setState(() => _isLoading = false);
       }
@@ -79,53 +93,65 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted && !_hasRedirected) {
-      _silentResumeCheck();
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _wasBackgrounded = true;
+      _statusWatcher.pause();
+      return;
+    }
+    if (state == AppLifecycleState.resumed &&
+        _wasBackgrounded &&
+        mounted &&
+        !_hasRedirected) {
+      _wasBackgrounded = false;
+      unawaited(_silentResumeCheck());
     }
   }
 
   Future<void> _silentResumeCheck() async {
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails(user)
-          .timeout(const Duration(seconds: 3));
+      final uid = (_currentUserId ?? await _resolveUserId() ?? '').trim();
+      if (uid.isNotEmpty && _statusWatcher.isActive) {
+        await _statusWatcher.refreshOnResume();
+      }
       if (!mounted || _hasRedirected) return;
-      if (regResult.isApproved) {
-        _navigateToHome();
+      final merged = <String, dynamic>{..._latestDocData};
+      if (merged.isNotEmpty) {
+        await _evaluateGateAndNavigate(merged);
       }
     } catch (e) {
-      debugPrint('[VerificationPendingScreen] Silent resume check notice: $e');
+      debugPrint('[VerificationPendingScreen] Resume check notice: $e');
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _loadingGuardTimer?.cancel();
+    _retryGateTimer?.cancel();
     _statusWatcher.dispose();
-    _firestoreFtSub?.cancel();
-    _pulseController.dispose();
     super.dispose();
   }
 
-  /// Resolves the authenticated user ID across Firebase Auth and local cache
   Future<String?> _resolveUserId() async {
-    // 1. Firebase Auth UID
-    if (Firebase.apps.isNotEmpty) {
-      try {
-        final fbUid = FirebaseAuth.instance.currentUser?.uid;
-        if (fbUid != null && fbUid.isNotEmpty) return fbUid;
-      } catch (_) {}
-    }
-
-    // 2. SharedPreferences cached IDs
     final prefs = await SharedPreferences.getInstance();
-    final cachedId = prefs.getString('pending_user_id') ??
-        prefs.getString('auth_user_id') ??
-        prefs.getString('user_id') ??
-        prefs.getString('uid');
-    if (cachedId != null && cachedId.isNotEmpty) return cachedId;
+    final fbUser = _fbUser;
+    final canonical = CanonicalIdentity.resolveEmailUid(
+      email: fbUser?.email,
+      fallbackUid: _latestDocData['email_uid']?.toString() ??
+          _latestDocData['email']?.toString() ??
+          prefs.getString('pending_user_email') ??
+          prefs.getString('auth_user_email') ??
+          prefs.getString('user_email') ??
+          prefs.getString('pending_user_id') ??
+          prefs.getString('auth_user_id') ??
+          prefs.getString('user_id') ??
+          prefs.getString('uid') ??
+          fbUser?.uid,
+      rawData: _latestDocData,
+    );
+    if (canonical.isNotEmpty) return canonical;
 
-    // 3. Auto sign-in fallback if credentials exist in prefs (bounded by 3s timeout)
     final email = prefs.getString('pending_user_email');
     final password = prefs.getString('pending_user_password');
     if (Firebase.apps.isNotEmpty &&
@@ -140,7 +166,12 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
               password: password,
             )
             .timeout(const Duration(seconds: 3));
-        if (cred?.user != null) return cred!.user!.uid;
+        if (cred?.user != null) {
+          return CanonicalIdentity.resolveEmailUid(
+            email: cred!.user!.email ?? email,
+            fallbackUid: cred.user!.uid,
+          );
+        }
       } catch (e) {
         debugPrint('Auto sign-in fallback notice: $e');
       }
@@ -149,106 +180,296 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
     return null;
   }
 
-  /// Evaluates whether the user document satisfies the approval condition
-  bool _isDocumentApproved(Map<String, dynamic> data) =>
-      ProfileEmailLookupHelper.isApprovedMap(data);
+  bool _isConsentTicked(Map<String, dynamic> data) {
+    return _consentTicked ||
+        CanonicalIdentity.hasWaitingConsentAccepted(_latestDocData) ||
+        CanonicalIdentity.hasWaitingConsentAccepted(data);
+  }
+
+  bool _passesFirstApprovalCheck(Map<String, dynamic> data) {
+    final fbUser = _fbUser;
+    final targetEmailUid = CanonicalIdentity.resolveEmailUid(
+      email: fbUser?.email,
+      fallbackUid: _currentUserId ?? fbUser?.uid,
+      rawData: data,
+    );
+    return CanonicalIdentity.isMainScreenEligibleMap(
+      data,
+      uid: targetEmailUid.isNotEmpty ? targetEmailUid : _currentUserId,
+      email: fbUser?.email ??
+          (CanonicalIdentity.isRealEmail(targetEmailUid)
+              ? targetEmailUid
+              : null),
+      requireWaitingConsent: false,
+    );
+  }
+
+  /// Performs a DOUBLE approval check across two separate reads/passes
+  /// AND requires the consent card to be ticked.
+  Future<
+      ({
+        bool allowed,
+        bool hadTransientError,
+        Map<String, dynamic>? verifiedData
+      })> _verifyGate(Map<String, dynamic> data) async {
+    if (!_isConsentTicked(data)) {
+      return (allowed: false, hadTransientError: false, verifiedData: null);
+    }
+    if (!_passesFirstApprovalCheck(data)) {
+      return (allowed: false, hadTransientError: false, verifiedData: null);
+    }
+    final db = _db;
+    if (db == null) {
+      return (allowed: false, hadTransientError: true, verifiedData: null);
+    }
+
+    final fbUser = _fbUser;
+    final emailUid = CanonicalIdentity.resolveEmailUid(
+      email: fbUser?.email,
+      fallbackUid: _currentUserId ?? fbUser?.uid,
+      rawData: data,
+    );
+    if (emailUid.isEmpty) {
+      return (allowed: false, hadTransientError: false, verifiedData: null);
+    }
+
+    final res = await CanonicalIdentity.verifyDoubleApproval(
+      db: db,
+      emailUid: emailUid,
+      primaryData: data,
+      requireWaitingConsent: true,
+    );
+    return (
+      allowed: res.approved && _isConsentTicked(data),
+      hadTransientError: res.hadTransientError,
+      verifiedData: res.serverData ?? data,
+    );
+  }
 
   bool _isDocumentDeleted(Map<String, dynamic> data) =>
-      ProfileEmailLookupHelper.isDeletedMap(data);
+      CanonicalIdentity.isDeletedMap(data);
+
+  void _absorbIncomingData(Map<String, dynamic> data) {
+    if (data.isEmpty) return;
+    final existingCol = (_latestDocData['_col'] ?? '').toString().trim();
+    final incomingCol = (data['_col'] ?? '').toString().trim();
+    final suppressNonAuthoritativeGate = existingCol == 'kurichiyar_profiles' &&
+        incomingCol.isNotEmpty &&
+        incomingCol != 'kurichiyar_profiles' &&
+        !CanonicalIdentity.isDeletedMap(data) &&
+        data['is_rejected'] != true;
+
+    if (!suppressNonAuthoritativeGate &&
+        (incomingCol.isEmpty || incomingCol == 'kurichiyar_profiles') &&
+        CanonicalIdentity.isApprovedMap(data)) {
+      _latestDocData.remove('isApproved');
+      _latestDocData.remove('admin_approved');
+      _latestDocData.remove('approved');
+    }
+
+    const authoritativeKeys = {
+      'is_approved',
+      'isApproved',
+      'admin_approved',
+      'approved',
+      'approval_status',
+      'approvalStatus',
+      'account_status',
+      'accountStatus',
+      'status',
+      'registration_status',
+      'reject_reason',
+      'rejection_reason',
+      'is_rejected',
+      'is_deleted',
+      'isDeleted',
+      'waiting_consent_accepted',
+      'waitingConsentAccepted',
+      'waiting_consent_accepted_at',
+      'screenMode',
+      'screen_mode',
+      'current_screen',
+      'app_screen_override',
+      'mode',
+      'user_mode',
+    };
+
+    data.forEach((key, value) {
+      if (suppressNonAuthoritativeGate &&
+          (key == '_col' || key == '_id' || authoritativeKeys.contains(key))) {
+        return;
+      }
+      if (value == null) return;
+      final s = value.toString().trim();
+      if (s.isEmpty || s == 'null' || s == 'undefined') return;
+      _latestDocData[key] = value;
+    });
+    if (CanonicalIdentity.hasWaitingConsentAccepted(_latestDocData)) {
+      _consentTicked = true;
+    }
+  }
+
+  void _scheduleRetryGateCheck() {
+    if (_hasRedirected || !mounted) return;
+    _retryGateTimer?.cancel();
+    _retryGateTimer = Timer(const Duration(seconds: 2), () {
+      _retryGateTimer = null;
+      if (mounted && !_hasRedirected) {
+        unawaited(_evaluateGateAndNavigate(_latestDocData));
+      }
+    });
+  }
+
+  Future<void> _evaluateGateAndNavigate(Map<String, dynamic> data) async {
+    if (_hasRedirected || !mounted) return;
+    _absorbIncomingData(data);
+
+    if (_isDocumentDeleted(_latestDocData)) {
+      _navigateToGuest();
+      return;
+    }
+
+    if (_isVerifyingGate) {
+      _recheckQueued = true;
+      return;
+    }
+
+    // Strict requirement: Consent card must be ticked AND double approval must pass
+    if (!_isConsentTicked(_latestDocData) ||
+        !_passesFirstApprovalCheck(_latestDocData)) {
+      return;
+    }
+
+    _isVerifyingGate = true;
+    bool retryTransient = false;
+    try {
+      final gateResult = await _verifyGate(_latestDocData);
+      if (gateResult.allowed && mounted && !_hasRedirected) {
+        await _navigateToHome(verifiedData: gateResult.verifiedData);
+      } else if (gateResult.hadTransientError && mounted && !_hasRedirected) {
+        retryTransient = true;
+      }
+    } finally {
+      _isVerifyingGate = false;
+      if (mounted && !_hasRedirected) {
+        if (_recheckQueued) {
+          _recheckQueued = false;
+          scheduleMicrotask(() {
+            if (mounted && !_hasRedirected) {
+              unawaited(_evaluateGateAndNavigate(_latestDocData));
+            }
+          });
+        } else if (retryTransient) {
+          _scheduleRetryGateCheck();
+        }
+      } else {
+        _recheckQueued = false;
+      }
+    }
+  }
 
   void _navigateToGuest() async {
     if (_hasRedirected) return;
     _hasRedirected = true;
+    _retryGateTimer?.cancel();
+    _retryGateTimer = null;
 
-    try { _pulseController.stop(); } catch (_) {}
     _statusWatcher.dispose();
-    _firestoreFtSub?.cancel();
-    _firestoreFtSub = null;
-
     await RegistrationRouteHelper.clearStaleSession();
 
     if (!mounted) return;
     Navigator.pushNamedAndRemoveUntil(context, '/guest', (route) => false);
   }
 
-  /// Triggers automatic transition to the Main Home Dashboard securely
-  void _navigateToHome() async {
-    if (_hasRedirected) return;
+  Future<void> _navigateToHome({Map<String, dynamic>? verifiedData}) async {
+    if (_hasRedirected || !mounted) return;
+    final payload = verifiedData ?? _latestDocData;
+    if (!_isConsentTicked(payload) || !_passesFirstApprovalCheck(payload)) {
+      return;
+    }
+
     _hasRedirected = true;
-
-    try { _pulseController.stop(); } catch (_) {}
+    if (verifiedData != null) {
+      _latestDocData.addAll(verifiedData);
+    }
+    _retryGateTimer?.cancel();
+    _retryGateTimer = null;
     _statusWatcher.dispose();
-    _firestoreFtSub?.cancel();
-    _firestoreFtSub = null;
 
-    final uid = _currentUserId ?? FirebaseAuth.instance.currentUser?.uid;
+    final fbUser = _fbUser;
+    final prefs = await SharedPreferences.getInstance();
+    final email = CanonicalIdentity.normalizeEmail(
+      fbUser?.email ??
+          _latestDocData['email']?.toString() ??
+          prefs.getString('pending_user_email') ??
+          prefs.getString('auth_user_email'),
+    );
+    final uid = CanonicalIdentity.resolveEmailUid(
+      email: email,
+      fallbackUid: _currentUserId ?? fbUser?.uid,
+      rawData: _latestDocData,
+    );
 
-    if (uid != null && uid.isNotEmpty) {
+    if (uid.isNotEmpty) {
       try {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('approval_status', 'approved');
-        await prefs.setBool('is_approved', true);
-        await prefs.setBool('isApproved', true);
+        await SessionIdentityGuard.recordApprovedOwner(
+          prefs,
+          uid: uid,
+          email: email,
+          consentAccepted: true,
+        );
         await prefs.setBool('is_verified', true);
-        await prefs.setBool('registration_submitted', false);
+        MainScreenAccessGuard.markSessionVerified(
+          uid,
+          authUid: fbUser?.uid,
+        );
         await RegistrationRouteHelper.persistWebSession(
           uid: uid,
+          email: email,
+          authUid: fbUser?.uid,
           status: 'approved',
           isSubmitted: false,
+          consentAccepted: true,
         );
       } catch (e) {
         debugPrint('Persist web session error: $e');
       }
-
-      try {
-        MockData().adminApproveProfile(uid);
-      } catch (_) {}
     }
 
-    debugPrint('[VerificationPendingScreen] User approved! Navigating to /home in real-time...');
-
-    try {
-      final user = FirebaseAuth.instance.currentUser;
-      final uid = user?.uid ?? _currentUserId ?? '';
-      final email = ProfileEmailLookupHelper.normalizeEmail(user?.email);
-      ApprovalAudioNotificationService.instance.playApprovalSuccessTuneOnce(uid: uid, email: email);
-    } catch (e) {
-      debugPrint('Approval audio trigger error: $e');
+    if (widget.firestoreOverride == null && Firebase.apps.isNotEmpty) {
+      try {
+        unawaited(
+          ApprovalAudioNotificationService.instance
+              .playApprovalSuccessTuneOnce(
+                uid: uid.isNotEmpty ? uid : (fbUser?.uid ?? ''),
+                email: email,
+              )
+              .catchError((_) {}),
+        );
+      } catch (e) {
+        debugPrint('Approval audio trigger error: $e');
+      }
     }
 
     if (!mounted) return;
     Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
   }
 
-  /// Sets up the direct real-time Firestore stream listener
   Future<void> _initializeRealtimeListener() async {
-    if (Firebase.apps.isEmpty) {
+    if (_db == null) {
       if (mounted) setState(() => _isLoading = false);
       return;
     }
 
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails(user)
-          .timeout(const Duration(seconds: 4), onTimeout: () => const UserRegistrationResult(
-                isRegistered: false, category: RegisteredCategory.none, status: 'unregistered'));
-      if (!mounted) return;
-
-      if (!regResult.isRegistered || regResult.isDeleted || regResult.status == 'unregistered' || regResult.status == 'deleted') {
-        _navigateToGuest();
-        return;
-      }
-
-      if (regResult.isApproved) {
-        _navigateToHome();
-        return;
-      }
-
       final uid = await _resolveUserId();
-      _currentUserId = uid;
+      if (!mounted) return;
+      if (uid != null && uid.isNotEmpty && _currentUserId != uid) {
+        setState(() => _currentUserId = uid);
+      }
 
       try {
-        if (uid != null && uid.isNotEmpty) {
+        if (Firebase.apps.isNotEmpty && uid != null && uid.isNotEmpty) {
           await NotificationManager.instance.registerFCMToken(uid);
         }
       } catch (_) {}
@@ -256,14 +477,14 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
       await _statusWatcher.start(
         uid: uid,
         onData: (data) {
-          if (_isDocumentDeleted(data)) {
-            _navigateToGuest();
-          } else if (_isDocumentApproved(data)) {
-            _navigateToHome();
-          }
+          unawaited(_evaluateGateAndNavigate(data));
         },
-        onApproved: _navigateToHome,
+        onApproved: () {
+          unawaited(_evaluateGateAndNavigate(_latestDocData));
+        },
         onDeleted: _navigateToGuest,
+        firestoreOverride: widget.firestoreOverride,
+        userOverride: widget.userOverride,
       );
     } catch (e) {
       debugPrint('[VerificationPendingScreen] Listener init error: $e');
@@ -274,139 +495,64 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
     }
   }
 
-  /// Manual refresh handler for user reassurance
   Future<void> _manualRefreshStatus() async {
     if (_isCheckingStatus) return;
     setState(() => _isCheckingStatus = true);
 
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      final uid = _currentUserId ?? await _resolveUserId();
-      final prefs = await SharedPreferences.getInstance();
-      final email = user?.email ?? prefs.getString('pending_user_email') ?? prefs.getString('auth_user_email');
+      final user = _fbUser;
+      final uid = (_currentUserId ?? await _resolveUserId() ?? '').trim();
 
-      bool approved = false;
+      await _statusWatcher.checkServerNow(
+        uid: uid.isNotEmpty ? uid : user?.uid,
+        onData: (data) {
+          _absorbIncomingData(data);
+        },
+        onApproved: () {},
+        onDeleted: _navigateToGuest,
+      );
 
-      // 1. Comprehensive RegistrationRouteHelper check (checks UID & normalized email across all collections)
-      final regResult = await RegistrationRouteHelper.checkUserRegistrationDetails(user)
-          .timeout(const Duration(seconds: 3), onTimeout: () => const UserRegistrationResult(
-                isRegistered: true, category: RegisteredCategory.matrimonial, status: 'pending'));
-      if (regResult.isDeleted || !regResult.isRegistered) {
-        if (mounted) _navigateToGuest();
+      if (!mounted || _hasRedirected) return;
+
+      final merged = <String, dynamic>{..._latestDocData};
+      final gateResult = await _verifyGate(merged);
+      if (!mounted || _hasRedirected) return;
+      if (gateResult.allowed) {
+        await _navigateToHome(verifiedData: gateResult.verifiedData);
         return;
       }
-      if (regResult.isApproved ||
-          regResult.status == 'approved' ||
-          regResult.status == 'verified' ||
-          regResult.status == 'live') {
-        approved = true;
-      }
 
-      // 2. Direct fetch from Firestore 'users'
-      if (!approved && uid != null && uid.isNotEmpty) {
-        try {
-          final doc = await FirebaseFirestore.instance
-              .collection('users')
-              .doc(uid)
-              .get(const GetOptions(source: Source.serverAndCache))
-              .timeout(const Duration(seconds: 3));
-          if (doc.exists && doc.data() != null && _isDocumentApproved(doc.data()!)) {
-            approved = true;
-          }
-        } catch (e) {
-          debugPrint('Manual check Firestore users: $e');
-        }
-      }
+      final consentDone = _isConsentTicked(merged);
+      final firstApproved = _passesFirstApprovalCheck(merged);
+      final message = !firstApproved
+          ? 'Profile is still under review by Admin. It will open automatically once approved.'
+          : (!consentDone
+              ? 'സമ്മത കാർഡ് ടിക്ക് ചെയ്യുകയും അഡ്മിൻ അപ്രൂവൽ ലഭിക്കുകയും ചെയ്താലേ മെയിൻ സ്ക്രീനിലേക്ക് കയറാൻ കഴിയൂ.'
+              : 'അപ്രൂവൽ വീണ്ടും പരിശോധിക്കുന്നു. ദയവായി കാത്തിരിക്കുക.');
 
-      // 3. Direct fetch from Firestore 'kurichiyar_profiles' by UID
-      if (!approved && uid != null && uid.isNotEmpty) {
-        try {
-          final doc = await FirebaseFirestore.instance
-              .collection('kurichiyar_profiles')
-              .doc(uid)
-              .get(const GetOptions(source: Source.serverAndCache))
-              .timeout(const Duration(seconds: 3));
-          if (doc.exists && doc.data() != null && _isDocumentApproved(doc.data()!)) {
-            approved = true;
-          }
-        } catch (e) {
-          debugPrint('Manual check Firestore kurichiyar_profiles: $e');
-        }
-      }
-
-      // 4. Direct fetch from Firestore by case-insensitive normalized email (doc ID & query)
-      if (!approved && email != null && email.trim().isNotEmpty) {
-        final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(email);
-
-        for (final col in ProfileEmailLookupHelper.profileCollections) {
-          if (approved) break;
-          try {
-            final doc = await FirebaseFirestore.instance
-                .collection(col)
-                .doc(cleanEmail)
-                .get(const GetOptions(source: Source.serverAndCache))
-                .timeout(const Duration(seconds: 3));
-            if (doc.exists && doc.data() != null && _isDocumentApproved(doc.data()!)) {
-              approved = true;
-              break;
-            }
-          } catch (_) {}
-
-          if (!approved) {
-            try {
-              final snap = await FirebaseFirestore.instance
-                  .collection(col)
-                  .where('email', isEqualTo: cleanEmail)
-                  .limit(1)
-                  .get(const GetOptions(source: Source.serverAndCache))
-                  .timeout(const Duration(seconds: 3));
-              if (snap.docs.isNotEmpty && _isDocumentApproved(snap.docs.first.data())) {
-                approved = true;
-                break;
-              }
-            } catch (_) {}
-          }
-        }
-
-        if (!approved) {
-          try {
-            final doc = await FirebaseFirestore.instance
-                .collection('email_lookup')
-                .doc(cleanEmail)
-                .get(const GetOptions(source: Source.server));
-            if (doc.exists && doc.data() != null && _isDocumentApproved(doc.data()!)) {
-              approved = true;
-            }
-          } catch (_) {}
-        }
-      }
-
-      if (!mounted) return;
-
-      if (approved) {
-        _navigateToHome();
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Row(
-              children: [
-                Icon(Icons.hourglass_top_rounded, color: Colors.white, size: 20),
-                SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Profile is still under review by Admin. It will open automatically once approved.',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                  ),
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              const Icon(Icons.hourglass_top_rounded,
+                  color: Colors.white, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  message,
+                  style: const TextStyle(
+                      fontSize: 13, fontWeight: FontWeight.w500),
                 ),
-              ],
-            ),
-            backgroundColor: const Color(0xFFE65100),
-            duration: const Duration(seconds: 3),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ],
           ),
-        );
-      }
+          backgroundColor: const Color(0xFFE65100),
+          duration: const Duration(seconds: 3),
+          behavior: SnackBarBehavior.floating,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -443,17 +589,13 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
   }
 
   Future<void> _logout() async {
-    _firestoreUsersSub?.cancel();
-    _firestoreProfilesSub?.cancel();
-    _firestoreFtSub?.cancel();
-    _fallbackPollingTimer?.cancel();
+    _statusWatcher.dispose();
     try {
-      await FirebaseAuth.instance.signOut();
+      if (Firebase.apps.isNotEmpty) {
+        await FirebaseAuth.instance.signOut();
+      }
     } catch (_) {}
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.clear();
-    } catch (_) {}
+    await RegistrationRouteHelper.clearStaleSession();
     if (mounted) {
       Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
     }
@@ -477,11 +619,13 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
             icon: const Icon(Icons.arrow_back_ios_new_rounded),
             tooltip: 'Back to Guest Page',
             onPressed: () {
-              Navigator.pushNamedAndRemoveUntil(context, '/guest', (route) => false);
+              Navigator.pushNamedAndRemoveUntil(
+                  context, '/guest', (route) => false);
             },
           ),
           title: const Text(
             'Account Under Verification',
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 17.5,
@@ -497,7 +641,6 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
             ),
           ],
         ),
-        // ── FIXED ADMOB BANNER AD AT BOTTOM ──
         bottomNavigationBar: SafeArea(
           child: Container(
             color: Colors.white,
@@ -508,117 +651,170 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
         body: SafeArea(
           child: Builder(
             builder: (context) {
-              final fbUid = Firebase.apps.isNotEmpty
-                  ? FirebaseAuth.instance.currentUser?.uid
-                  : null;
-              final effectiveUid = _currentUserId ?? fbUid;
-              return StreamBuilder<DocumentSnapshot>(
-                stream: (Firebase.apps.isNotEmpty &&
-                        effectiveUid != null &&
-                        effectiveUid.isNotEmpty)
-                    ? FirebaseFirestore.instance
-                        .collection('kurichiyar_profiles')
-                        .doc(effectiveUid)
-                        .snapshots()
-                    : null,
-                builder: (context, snapshot) {
-              // 1. Cleanly handle null data and loading connection state:
-              // Never block the user with an infinite blank white screen!
-              final bool isStreamWaiting = snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData;
-
-              // 2. Automatically trigger navigation the moment snapshot reflects isApproved == true or status == 'approved'
-              if (snapshot.hasData && snapshot.data != null && snapshot.data!.exists) {
-                final docData = snapshot.data!.data() as Map<String, dynamic>? ?? {};
-                if (_isDocumentApproved(docData)) {
-                  _navigateToHome();
-                }
+              final fbUser = _fbUser;
+              final db = _db;
+              final effectiveUid = CanonicalIdentity.resolveEmailUid(
+                email: fbUser?.email,
+                fallbackUid: _currentUserId ?? fbUser?.uid,
+                rawData: _latestDocData,
+              );
+              final cleanStreamUid = effectiveUid.trim();
+              if (db != null &&
+                  cleanStreamUid.isNotEmpty &&
+                  (_memoizedStreamUid != cleanStreamUid ||
+                      _memoizedDocStream == null)) {
+                _memoizedStreamUid = cleanStreamUid;
+                _memoizedDocStream = db
+                    .collection('kurichiyar_profiles')
+                    .doc(cleanStreamUid)
+                    .snapshots()
+                    .handleError((_) {});
               }
+              return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                stream: cleanStreamUid.isNotEmpty ? _memoizedDocStream : null,
+                builder: (context, snapshot) {
+                  final bool isStreamWaiting =
+                      snapshot.connectionState == ConnectionState.waiting &&
+                          !snapshot.hasData;
 
-              return SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    if ((isStreamWaiting && _isLoading) || _isCheckingStatus)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: 8.0),
-                        child: LinearProgressIndicator(
-                          backgroundColor: Color(0xFFFFECB3),
-                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFE65100)),
-                          minHeight: 3,
+                  final rawSnapData = (snapshot.hasData &&
+                          snapshot.data != null &&
+                          snapshot.data!.exists)
+                      ? snapshot.data!.data()
+                      : null;
+                  final docData = rawSnapData == null
+                      ? const <String, dynamic>{}
+                      : <String, dynamic>{
+                          '_col': 'kurichiyar_profiles',
+                          '_id': snapshot.data!.id,
+                          ...rawSnapData,
+                          if ((rawSnapData['id'] ?? '')
+                              .toString()
+                              .trim()
+                              .isEmpty)
+                            'id': snapshot.data!.id,
+                        };
+
+                  if (!_hasRedirected && docData.isNotEmpty) {
+                    final snapConsent = _isConsentTicked(docData);
+                    final curConsent = _isConsentTicked(_latestDocData);
+                    final snapApproved =
+                        CanonicalIdentity.isApprovedMap(docData);
+                    final curApproved =
+                        CanonicalIdentity.isApprovedMap(_latestDocData);
+                    final snapStatus =
+                        (docData['approval_status'] ?? docData['status'] ?? '')
+                            .toString()
+                            .toLowerCase()
+                            .trim();
+                    final curStatus = (_latestDocData['approval_status'] ??
+                            _latestDocData['status'] ??
+                            '')
+                        .toString()
+                        .toLowerCase()
+                        .trim();
+                    final streamDigest =
+                        '$snapConsent|$snapApproved|${docData['is_approved']}|${docData['isApproved']}|$snapStatus';
+                    final hasMeaningfulDiff = (snapConsent != curConsent) ||
+                        (snapApproved != curApproved) ||
+                        (docData['is_approved'] !=
+                            _latestDocData['is_approved']) ||
+                        (snapStatus.isNotEmpty && snapStatus != curStatus);
+                    if (streamDigest != _lastScheduledStreamDigest ||
+                        hasMeaningfulDiff) {
+                      _lastScheduledStreamDigest = streamDigest;
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted && !_hasRedirected) {
+                          unawaited(_evaluateGateAndNavigate(docData));
+                        }
+                      });
+                    }
+                  }
+
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 20, vertical: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        if ((isStreamWaiting && _isLoading) ||
+                            _isCheckingStatus)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 8.0),
+                            child: LinearProgressIndicator(
+                              backgroundColor: Color(0xFFFFECB3),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                  Color(0xFFE65100)),
+                              minHeight: 3,
+                            ),
+                          ),
+                        const SizedBox(height: 10),
+                        _buildWaitingAnimationCard(),
+                        const SizedBox(height: 16),
+                        WaitingConsentNoticeCard(
+                          explicitEmailUid: CanonicalIdentity.resolveEmailUid(
+                            email:
+                                fbUser?.email ?? docData['email']?.toString(),
+                            fallbackUid: effectiveUid,
+                            rawData: docData,
+                          ),
+                          remoteAccepted: _isConsentTicked(docData),
+                          remoteAcceptedAt:
+                              docData['waiting_consent_accepted_at']
+                                  ?.toString(),
+                          onAccepted: () {
+                            if (!mounted) return;
+                            if (!_consentTicked) {
+                              setState(() => _consentTicked = true);
+                            }
+                            _latestDocData['waiting_consent_accepted'] = true;
+                            unawaited(_evaluateGateAndNavigate(_latestDocData));
+                          },
                         ),
-                      ),
-                    const SizedBox(height: 10),
-
-                    // ── MODERN WAITING ANIMATION & STATUS CARD ──
-                    _buildWaitingAnimationCard(),
-
-                    const SizedBox(height: 16),
-
-                    // ── DISMISSIBLE PLATFORM & FAMILY VERIFICATION CONSENT CARD ──
-                    const WaitingConsentNoticeCard(),
-
-                    const SizedBox(height: 16),
-
-                    // ── WEB POST-REGISTRATION ANDROID APK / IPHONE NOTICE ──
-                    const PostRegistrationPlatformPromptCard(),
-
-                    const SizedBox(height: 20),
-
-                    // ── CENTER SECTION: ADMOB NATIVE AD / AD CARD ──
-                    _buildNativeAdSection(),
-
-                    const SizedBox(height: 20),
-
-                    // ── REFRESH STATUS BUTTON ──
-                    _buildRefreshButton(),
-
-                    const SizedBox(height: 16),
-
-                    // ── FAMILY REGISTRATION BUTTON ──
-                    _buildFamilyRegistrationPrompt(),
-
-                    const SizedBox(height: 16),
-
-                    // ── HELPDESK & DIRECT ADMIN CONTACT ──
-                    _buildHelpdeskCard(),
-
-                    const SizedBox(height: 14),
-
-                    // ── GUEST EXPLORE MODE (BACK TO GUEST) ──
-                    TextButton.icon(
-                      onPressed: () {
-                        Navigator.pushNamedAndRemoveUntil(context, '/guest', (route) => false);
-                      },
-                      icon: const Icon(
-                        Icons.arrow_back_rounded,
-                        size: 18,
-                        color: Color(0xFF4338CA),
-                      ),
-                      label: const Text(
-                        'Back to Guest Page / Explore Home',
-                        style: TextStyle(
-                          color: Color(0xFF4338CA),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
+                        const SizedBox(height: 16),
+                        const PostRegistrationPlatformPromptCard(),
+                        const WaitingYoutubeVideoCard(),
+                        const SizedBox(height: 20),
+                        _buildNativeAdSection(),
+                        const SizedBox(height: 20),
+                        _buildRefreshButton(),
+                        const SizedBox(height: 16),
+                        _buildFamilyRegistrationPrompt(),
+                        const SizedBox(height: 16),
+                        _buildHelpdeskCard(),
+                        const SizedBox(height: 14),
+                        TextButton.icon(
+                          onPressed: () {
+                            Navigator.pushNamedAndRemoveUntil(
+                                context, '/guest', (route) => false);
+                          },
+                          icon: const Icon(
+                            Icons.arrow_back_rounded,
+                            size: 18,
+                            color: Color(0xFF4338CA),
+                          ),
+                          label: const Text(
+                            'Back to Guest Page / Explore Home',
+                            style: TextStyle(
+                              color: Color(0xFF4338CA),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 10),
+                      ],
                     ),
-
-                    const SizedBox(height: 10),
-                  ],
-                ),
+                  );
+                },
               );
             },
-          );
-        },
+          ),
+        ),
       ),
-    ),
-  ),
-);
-}
+    );
+  }
 
-  /// Modern Verification Card with smooth pulse animation and clean typography
   Widget _buildWaitingAnimationCard() {
     return Container(
       width: double.infinity,
@@ -637,46 +833,40 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
       ),
       child: Column(
         children: [
-          // Animated Pulsing Verification Avatar
-          ScaleTransition(
-            scale: _pulseAnimation,
-            child: Container(
-              width: 88,
-              height: 88,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  colors: [
-                    Color(0xFFFFF7ED),
-                    Color(0xFFFFEDD5),
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                border: Border.all(
-                  color: const Color(0xFFFDBA74),
-                  width: 2.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFFEA580C).withValues(alpha: 0.15),
-                    blurRadius: 18,
-                    spreadRadius: 2,
-                  ),
+          Container(
+            width: 88,
+            height: 88,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                colors: [
+                  Color(0xFFFFF7ED),
+                  Color(0xFFFFEDD5),
                 ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
-              child: const Center(
-                child: Icon(
-                  Icons.hourglass_top_rounded,
-                  size: 44,
-                  color: Color(0xFFEA580C),
+              border: Border.all(
+                color: const Color(0xFFFDBA74),
+                width: 2.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFFEA580C).withValues(alpha: 0.15),
+                  blurRadius: 18,
+                  spreadRadius: 2,
                 ),
+              ],
+            ),
+            child: const Center(
+              child: Icon(
+                Icons.hourglass_top_rounded,
+                size: 44,
+                color: Color(0xFFEA580C),
               ),
             ),
           ),
           const SizedBox(height: 20),
-
-          // Primary Title
           const Text(
             'നിങ്ങളുടെ പ്രൊഫൈൽ അഡ്മിന്റെ പരിശോധനയിലാണ്',
             textAlign: TextAlign.center,
@@ -689,8 +879,6 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
             ),
           ),
           const SizedBox(height: 12),
-
-          // Subtitle Message
           const Text(
             'നിങ്ങളുടെ പ്രൊഫൈൽ അഡ്മിന്റെ പരിശോധനയിലാണ്. അപ്രൂവൽ ലഭിച്ചതിന് ശേഷം മാത്രമേ ആപ്പ് ഉപയോഗിക്കാൻ കഴിയൂ.',
             textAlign: TextAlign.center,
@@ -702,8 +890,6 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
             ),
           ),
           const SizedBox(height: 18),
-
-          // Realtime Live Status Pill with spinner
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
             decoration: BoxDecoration(
@@ -719,7 +905,8 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
                   height: 12,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFD97706)),
+                    valueColor:
+                        AlwaysStoppedAnimation<Color>(Color(0xFFD97706)),
                   ),
                 ),
                 SizedBox(width: 8),
@@ -742,7 +929,6 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
     );
   }
 
-  /// Center AdMob Native Ad Card
   Widget _buildNativeAdSection() {
     return Container(
       width: double.infinity,
@@ -786,7 +972,6 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
     );
   }
 
-  /// Manual Refresh Button with live status indicator
   Widget _buildRefreshButton() {
     return SizedBox(
       width: double.infinity,
@@ -807,6 +992,9 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
           _isCheckingStatus
               ? 'Checking Live Status...'
               : 'Refresh Status (നില പരിശോധിക്കുക)',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: 15.5,
             fontWeight: FontWeight.bold,
@@ -815,7 +1003,7 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
           ),
         ),
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF1B2A1E), // Kurichiyar Forest Green
+          backgroundColor: const Color(0xFF1B2A1E),
           elevation: 2,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -825,7 +1013,6 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
     );
   }
 
-  /// Helpdesk & Direct WhatsApp Admin support
   Widget _buildHelpdeskCard() {
     return ListenableBuilder(
       listenable: SupportContactService.instance,
@@ -894,7 +1081,6 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
     );
   }
 
-  /// Family Tree Details registration prompt while waiting for approval
   Widget _buildFamilyRegistrationPrompt() {
     if (!FeatureToggleService.instance.isFamilyTreeEnabled) {
       return const SizedBox.shrink();
@@ -918,7 +1104,8 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
                   color: Colors.green.shade100,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Icons.family_restroom, color: Colors.green.shade800, size: 22),
+                child: Icon(Icons.family_restroom,
+                    color: Colors.green.shade800, size: 22),
               ),
               const SizedBox(width: 10),
               const Expanded(

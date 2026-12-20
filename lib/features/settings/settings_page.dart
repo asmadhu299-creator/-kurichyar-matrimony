@@ -12,9 +12,7 @@ import '../../core/services/profile_deletion_service.dart';
 import '../../core/services/update_checker.dart';
 import '../../core/services/in_app_update_service.dart';
 import '../auth_splash/guest_page.dart';
-import '../../core/config/admin_config.dart';
 import '../../core/services/support_contact_service.dart';
-import '../admin/widgets/admin_feature_toggle_panel.dart';
 
 class SettingsPage extends StatefulWidget {
   final bool showAppBar;
@@ -162,14 +160,6 @@ class _SettingsPageState extends State<SettingsPage> {
         listenable: MockData(),
         builder: (context, child) {
           final mockData = MockData();
-          final currentUser = mockData.currentUser;
-          final bool isAdmin = currentUser?.isAdmin == true ||
-              currentUser?.role == 'admin' ||
-              currentUser?.role == 'super_admin' ||
-              AdminConfig.isSuperAdmin(
-                phone: currentUser?.guardianPhone ?? currentUser?.publicDisplayNumber,
-                email: currentUser?.email,
-              );
           return ListView(
             padding: const EdgeInsets.symmetric(vertical: 8),
             children: [
@@ -211,26 +201,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   ],
                 ),
               ),
-              if (isAdmin) ...[
-                const Divider(height: 1, indent: 64),
-                ListTile(
-                  leading: _buildLeadingIcon(
-                    Icons.tune,
-                    color: Colors.blue.shade900,
-                    bgColor: Colors.blue.shade50,
-                  ),
-                  title: const Text(
-                    'അഡ്മിൻ കൺട്രോൾ പാനൽ (Admin Controls)',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                  subtitle: const Text(
-                    'ഫീച്ചർ, ആപ്പ് അപ്‌ഡേറ്റ്, ഡാറ്റ കൺട്രോൾ',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-                  onTap: () => AdminFeatureTogglePanel.openScreen(context),
-                ),
-              ],
               const Divider(height: 1, indent: 64),
               ListTile(
                 leading: _buildLeadingIcon(

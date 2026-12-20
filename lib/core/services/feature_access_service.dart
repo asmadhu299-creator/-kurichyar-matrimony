@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/models.dart';
 import '../utils/mock_data.dart';
+import 'verified_entitlement_registry.dart';
 
 class FeatureAccessService {
   static final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -56,8 +57,10 @@ class FeatureAccessService {
         return false;
       }
 
-      // Check if user has a premium subscription tier
-      final bool isPremiumUser = user.subscriptionTier != SubscriptionTier.free;
+      await MockData().syncUserSubscriptionFromFirestore(user.id);
+      final currentUser = MockData().currentUser;
+      final bool isPremiumUser = currentUser != null &&
+          VerifiedEntitlementRegistry.isActiveFor(currentUser);
 
       if (isPremiumUser) {
         return true; // User has premium access
@@ -70,8 +73,7 @@ class FeatureAccessService {
       return false;
     } catch (e) {
       debugPrint('Error checking feature access: $e');
-      // On error, default to allowed to prevent locking out users due to network issues
-      return true;
+      return false;
     }
   }
 

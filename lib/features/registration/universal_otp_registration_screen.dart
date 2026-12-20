@@ -5,14 +5,18 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../clan_feed/tharavadu_list.dart';
+import '../../core/backend/canonical_identity.dart';
 import '../../core/services/admin_profile_approval_service.dart';
 import '../../core/services/canonical_email_routing_helper.dart';
 import '../../core/services/email_otp_dispatcher.dart';
 import '../../core/services/local_cache_service.dart';
 import '../../core/services/profile_email_lookup_helper.dart';
+import '../../core/services/registration_route_helper.dart';
+import '../../core/services/session_identity_guard.dart';
 import '../../core/widgets/clan_display_widget.dart';
 import '../auth/services/login_auth_actions.dart';
 import 'services/registration_draft_cleanup_helper.dart';
+import 'services/registration_firestore_writer.dart';
 import 'theme/registration_theme.dart';
 import 'widgets/email_otp_selection_card.dart';
 
@@ -72,12 +76,21 @@ class _UniversalOtpRegistrationScreenState
 
   // SharedPreferences ലോക്കൽ ക്യാഷും ഒറ്റത്തവണ .get() ഉം ഉപയോഗിച്ച് submission പരിശോധിക്കുന്നു (NO .snapshots())
   Future<void> _checkSubmissionStatus() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid != null && uid.isNotEmpty) {
+    final fbUser = FirebaseAuth.instance.currentUser;
+    final prefs = await SharedPreferences.getInstance();
+    final canonicalUid = CanonicalIdentity.resolveEmailUid(
+      email: fbUser?.email ??
+          authenticatedEmail ??
+          prefs.getString('pending_user_email') ??
+          prefs.getString('auth_user_email'),
+      fallbackUid: fbUser?.uid,
+    );
+    if (canonicalUid.isNotEmpty) {
       try {
-        final prefs = await SharedPreferences.getInstance();
-        final isLocalSubmitted = prefs.getBool('universal_reg_submitted_$uid') ?? false;
-        final cachedJson = prefs.getString('universal_reg_data_$uid');
+        final isLocalSubmitted =
+            prefs.getBool('universal_reg_submitted_$canonicalUid') ?? false;
+        final cachedJson =
+            prefs.getString('universal_reg_data_$canonicalUid');
         if (isLocalSubmitted && cachedJson != null) {
           if (mounted) {
             setState(() {
@@ -88,17 +101,33 @@ class _UniversalOtpRegistrationScreenState
           }
         }
 
-        // Single .get() read
-        final doc = await FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(uid).get();
-        if (doc.exists && doc.data() != null) {
-          final data = doc.data()!;
-          await prefs.setBool('universal_reg_submitted_$uid', true);
-          await prefs.setString('universal_reg_data_$uid', jsonEncode(data));
-          if (mounted) {
-            setState(() {
-              hasSubmitted = true;
-              userData = data;
-            });
+        // Single .get() read (email-derived ID first, then authUid fallback)
+        final docIds = <String>{
+          canonicalUid,
+          if (fbUser?.uid != null && fbUser!.uid.isNotEmpty) fbUser.uid,
+        };
+        for (final docId in docIds) {
+          final doc = await FirebaseFirestore.instance
+              .collection('kurichiyar_profiles')
+              .doc(docId)
+              .get();
+          if (doc.exists && doc.data() != null) {
+            final data = doc.data()!;
+            await prefs.setBool(
+              'universal_reg_submitted_$canonicalUid',
+              true,
+            );
+            await prefs.setString(
+              'universal_reg_data_$canonicalUid',
+              jsonEncode(data),
+            );
+            if (mounted) {
+              setState(() {
+                hasSubmitted = true;
+                userData = data;
+              });
+            }
+            break;
           }
         }
       } catch (e) {
@@ -400,6 +429,9 @@ class _UniversalOtpRegistrationScreenState
         'uid': primaryDocId,
         'user_id': primaryDocId,
         'userId': primaryDocId,
+        'email_uid': primaryDocId,
+        if (currentUid.isNotEmpty && currentUid != primaryDocId)
+          'auth_uid': currentUid,
         'name': name,
         'fullName': name,
         'full_name': name,
@@ -430,45 +462,37 @@ class _UniversalOtpRegistrationScreenState
         'auth_provider': 'google_email_otp',
       };
 
-      // 1. ഡാറ്റ ഫയർസ്റ്റോറിലേക്ക് ബാച്ച് ആയി സേവ് ചെയ്യുന്നു
-      final batch = FirebaseFirestore.instance.batch();
-      batch.set(
-        FirebaseFirestore.instance.collection('users').doc(primaryDocId),
-        profileData,
-        SetOptions(merge: true),
+      // 1. ഫയർസ്റ്റോറിലേക്ക് സുരക്ഷിതമായി സേവ് ചെയ്യുന്നു (independent writes so email alias never blocks authUid)
+      final writeResult = await RegistrationFirestoreWriter.writePendingProfile(
+        db: FirebaseFirestore.instance,
+        profileData: profileData,
+        primaryEmailUid: primaryDocId,
+        authUid: currentUid,
       );
-      batch.set(
-        FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(primaryDocId),
-        profileData,
-        SetOptions(merge: true),
-      );
-      batch.set(
-        FirebaseFirestore.instance.collection('family_tree_registrations').doc(primaryDocId),
-        profileData,
-        SetOptions(merge: true),
-      );
-      if (currentUid.isNotEmpty && currentUid != primaryDocId) {
-        batch.set(
-          FirebaseFirestore.instance.collection('users').doc(currentUid),
-          profileData,
-          SetOptions(merge: true),
-        );
-        batch.set(
-          FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(currentUid),
-          profileData,
-          SetOptions(merge: true),
+      try {
+        await FirebaseFirestore.instance
+            .collection('family_tree_registrations')
+            .doc(primaryDocId)
+            .set(profileData, SetOptions(merge: true));
+      } catch (_) {}
+      if (!writeResult.savedPrimary) {
+        throw Exception(
+          writeResult.lastError ?? 'Unable to persist pending profile',
         );
       }
-      await batch.commit();
       await AdminProfileApprovalService.syncEmailLookup(
         db: FirebaseFirestore.instance,
-        uid: currentUid,
+        uid: primaryDocId,
+        authUid: currentUid,
         email: cleanEmail,
-        fields: {'approval_status': 'pending', 'is_approved': false, 'is_verified': true},
+        fields: {
+          'approval_status': 'pending',
+          'email_uid': primaryDocId,
+          'is_approved': false,
+          'is_verified': false,
+        },
       );
 
-      // 1. In the registration form submit function, ensure that after await batch.commit(),
-      // any local loading states (_isLoading = false) are properly reset inside a setState.
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -481,21 +505,34 @@ class _UniversalOtpRegistrationScreenState
       // SharedPreferences local cache save & draft cleanup
       try {
         final prefs = await SharedPreferences.getInstance();
-        await prefs.setBool('universal_reg_submitted_$currentUid', true);
-        await prefs.setString('universal_reg_data_$currentUid', jsonEncode(profileData));
-        await prefs.setString('approval_status', 'pending');
-        await prefs.setBool('is_approved', false);
+        await prefs.setBool('universal_reg_submitted_$primaryDocId', true);
+        await prefs.setString(
+          'universal_reg_data_$primaryDocId',
+          jsonEncode(profileData),
+        );
+        await SessionIdentityGuard.markPendingSubmission(
+          prefs,
+          uid: primaryDocId,
+          email: cleanEmail,
+          phone: formattedPhone,
+        );
+        await RegistrationRouteHelper.persistWebSession(
+          uid: primaryDocId,
+          email: cleanEmail,
+          authUid: currentUid,
+          status: 'pending',
+          isSubmitted: true,
+        );
         await _clearDraft();
       } catch (e) {
         debugPrint('Cache notice: $e');
       }
 
-      // 2. Directly force the navigation using:
-      // Navigator.pushNamedAndRemoveUntil(context, '/verification_pending', (route) => false);
+      // 2. Directly force navigation to WaitingScreen until Admin approves
       if (mounted) {
         Navigator.pushNamedAndRemoveUntil(
           context,
-          '/verification_pending',
+          '/waiting',
           (route) => false,
         );
       }

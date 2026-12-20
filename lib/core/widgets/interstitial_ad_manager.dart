@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../services/ad_frequency_controller.dart';
 import '../services/ad_status_service.dart';
+import '../services/admob_service.dart';
 
 class InterstitialAdManager {
   static final InterstitialAdManager _instance =
@@ -11,9 +12,6 @@ class InterstitialAdManager {
 
   InterstitialAd? _interstitialAd;
   bool _isAdLoaded = false;
-
-  // Test Interstitial Ad Unit ID
-  final String _adUnitId = 'ca-app-pub-3940256099942544/1033173712';
 
   void loadAd() {
     if (kIsWeb) return;
@@ -25,8 +23,15 @@ class InterstitialAdManager {
       return;
     }
 
+    final adUnitId = AdMobService.resolveInterstitialAdUnitId();
+    if (adUnitId.isEmpty) {
+      debugPrint(
+          '[InterstitialAdManager] Release AdMob interstitial unit ID is not configured.');
+      return;
+    }
+
     InterstitialAd.load(
-      adUnitId: _adUnitId,
+      adUnitId: adUnitId,
       request: const AdRequest(),
       adLoadCallback: InterstitialAdLoadCallback(
         onAdLoaded: (ad) {
@@ -36,20 +41,20 @@ class InterstitialAdManager {
 
           _interstitialAd?.fullScreenContentCallback =
               FullScreenContentCallback(
-                onAdDismissedFullScreenContent: (ad) {
-                  ad.dispose();
-                  _interstitialAd = null;
-                  _isAdLoaded = false;
-                  // Preload the next ad
-                  loadAd();
-                },
-                onAdFailedToShowFullScreenContent: (ad, error) {
-                  ad.dispose();
-                  _interstitialAd = null;
-                  _isAdLoaded = false;
-                  loadAd();
-                },
-              );
+            onAdDismissedFullScreenContent: (ad) {
+              ad.dispose();
+              _interstitialAd = null;
+              _isAdLoaded = false;
+              // Preload the next ad
+              loadAd();
+            },
+            onAdFailedToShowFullScreenContent: (ad, error) {
+              ad.dispose();
+              _interstitialAd = null;
+              _isAdLoaded = false;
+              loadAd();
+            },
+          );
         },
         onAdFailedToLoad: (error) {
           debugPrint('Interstitial ad failed to load: $error');
@@ -101,6 +106,12 @@ class InterstitialAdManager {
       return;
     }
 
+    final adUnitId = AdMobService.resolveInterstitialAdUnitId();
+    if (adUnitId.isEmpty) {
+      onComplete();
+      return;
+    }
+
     // Ad not loaded yet — attempt on-demand load with 3-second timeout
     bool loadFinished = false;
     void finishOnDemand() {
@@ -111,7 +122,7 @@ class InterstitialAdManager {
     }
 
     InterstitialAd.load(
-      adUnitId: _adUnitId,
+      adUnitId: adUnitId,
       request: const AdRequest(),
       adLoadCallback: InterstitialAdLoadCallback(
         onAdLoaded: (ad) {

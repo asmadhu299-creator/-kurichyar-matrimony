@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:screen_protector/screen_protector.dart';
 import '../core/security/ssl_pinning_service.dart';
 import '../core/security/tamper_detection_service.dart';
@@ -28,7 +27,7 @@ import 'notification_channels.dart';
 Future<void> initializePlatformAndBackgroundServices() async {
   if (!kIsWeb) {
     try {
-      await MobileAds.instance.initialize();
+      await AdMobService.instance.ensureInitialized();
       AdMobService.instance.loadRewardedAd();
     } catch (e) {
       debugPrint('MobileAds initialization error: $e');

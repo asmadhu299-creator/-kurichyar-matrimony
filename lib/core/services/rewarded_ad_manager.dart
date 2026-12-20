@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'ad_status_service.dart';
+import 'admob_service.dart';
 
 /// Manages pre-loading, caching, and displaying Rewarded Ads with instant availability.
 class RewardedAdManager {
@@ -11,13 +12,18 @@ class RewardedAdManager {
   bool _isLoading = false;
   bool _isShowing = false;
 
-  final String _adUnitId = 'ca-app-pub-3940256099942544/5224354917';
-
   bool get isReady => _cachedAd != null;
 
   void preload() {
     if (kIsWeb || AdStatusService.instance.isPremiumUser) return;
     if (_cachedAd != null || _isLoading) return;
+
+    final adUnitId = AdMobService.resolveRewardedAdUnitId();
+    if (adUnitId.isEmpty) {
+      debugPrint(
+          '[RewardedAdManager] Release AdMob rewarded unit ID is not configured.');
+      return;
+    }
 
     _isLoading = true;
     bool timeoutTriggered = false;
@@ -30,7 +36,7 @@ class RewardedAdManager {
     });
 
     RewardedAd.load(
-      adUnitId: _adUnitId,
+      adUnitId: adUnitId,
       request: const AdRequest(),
       rewardedAdLoadCallback: RewardedAdLoadCallback(
         onAdLoaded: (ad) {
@@ -38,7 +44,8 @@ class RewardedAdManager {
             ad.dispose();
             return;
           }
-          debugPrint('[RewardedAdManager] Ad pre-loaded and cached successfully.');
+          debugPrint(
+              '[RewardedAdManager] Ad pre-loaded and cached successfully.');
           _cachedAd = ad;
           _isLoading = false;
         },
@@ -71,7 +78,8 @@ class RewardedAdManager {
           dismissedAd.dispose();
           _isShowing = false;
           preload();
-          onComplete(true); // Automatically trigger compatibility check and result on close/skip
+          onComplete(
+              true); // Automatically trigger compatibility check and result on close/skip
         },
         onAdFailedToShowFullScreenContent: (failedAd, error) {
           debugPrint('[RewardedAdManager] Failed to show ad: $error');
@@ -85,7 +93,8 @@ class RewardedAdManager {
       try {
         ad.show(
           onUserEarnedReward: (AdWithoutView adView, RewardItem rewardItem) {
-            debugPrint('[RewardedAdManager] User earned reward: ${rewardItem.amount}');
+            debugPrint(
+                '[RewardedAdManager] User earned reward: ${rewardItem.amount}');
             onRewardEarned();
           },
         );

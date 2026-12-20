@@ -31,7 +31,7 @@ class _RegistrationQrScannerScreenState
       _isProcessing = true;
     });
 
-    debugPrint('=== [QR_SCANNER] Scanned Raw Data: $data ===');
+    debugPrint('=== [QR_SCANNER] Scanned payload length: ${data.length} ===');
 
     try {
       if (data.startsWith('KM_ENC:')) {

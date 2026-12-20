@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/models/models.dart';
+import '../../core/backend/canonical_identity.dart';
 import '../../models/person_model.dart';
 import '../../screens/scan_result_screen.dart';
 import '../subscriptions/subscription_page.dart';
@@ -219,11 +221,42 @@ class _RealtimeFamilyTreeScreenState extends State<RealtimeFamilyTreeScreen> {
           p.getString('ft_phone') ??
           p.getString('registered_phone');
       final uid = _effectiveUserId.isNotEmpty ? _effectiveUserId : (id?.trim() ?? '');
-      final isPaid = uid.isNotEmpty &&
-          (p.getBool('is_lifetime_paid_$uid') == true ||
-              p.getBool('ft_lifetime_unlocked_$uid') == true ||
-              (p.getString('ft_paid_user_uid') == uid &&
-                  p.getBool('is_lifetime_paid') == true));
+      final emailUid = CanonicalIdentity.resolveEmailUid(
+        email: FirebaseAuth.instance.currentUser?.email,
+      );
+      var isPaid = false;
+      if (emailUid.isNotEmpty) {
+        final product = await FirebaseFirestore.instance
+            .collection('product_entitlements')
+            .doc('${emailUid}_family_tree')
+            .get(const GetOptions(source: Source.server));
+        final productData = product.data();
+        isPaid = product.exists &&
+            productData != null &&
+            productData['feature_id'] == 'family_tree' &&
+            productData['payment_verified'] == true &&
+            productData['verified_by'] == 'SERVER_PAYMENT_VERIFIER' &&
+            productData['status']?.toString().toLowerCase().trim() == 'active';
+      }
+      if (!isPaid && emailUid.isNotEmpty) {
+        final entitlement = await FirebaseFirestore.instance
+            .collection('subscription_entitlements')
+            .doc(emailUid)
+            .get(const GetOptions(source: Source.server));
+        final data = entitlement.data();
+        final expiryValue = data?['expires_at'];
+        final expiry = expiryValue is Timestamp
+            ? expiryValue.toDate()
+            : DateTime.tryParse(expiryValue?.toString() ?? '');
+        isPaid = entitlement.exists &&
+            data != null &&
+            CanonicalIdentity.normalizeEmail(data['email_uid']?.toString()) == emailUid &&
+            data['payment_verified'] == true &&
+            data['verified_by'] == 'SERVER_PAYMENT_VERIFIER' &&
+            data['status']?.toString().toLowerCase().trim() == 'active' &&
+            (data['is_lifetime_paid'] == true ||
+                (expiry != null && expiry.isAfter(DateTime.now())));
+      }
       final savedData = p.getString('ft_member_data'),
           sp = p.getString('ft_view_perspective');
       if (mounted) {
@@ -270,15 +303,9 @@ class _RealtimeFamilyTreeScreenState extends State<RealtimeFamilyTreeScreen> {
       ),
     );
     if (mounted && unlocked == true) {
-      final u = _effectiveUserId;
-      if (u.isNotEmpty) {
-        final p = await SharedPreferences.getInstance();
-        await p.setBool('is_lifetime_paid_$u', true);
-        await p.setBool('ft_lifetime_unlocked_$u', true);
-        await p.setString('ft_paid_user_uid', u);
-      }
+      await _loadLocalUid();
       if (!mounted) return;
-      setState(() => _isLifetimeUnlocked = true);
+      if (!_isLifetimeUnlocked) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('🎉 കുടുംബവൃക്ഷം ലൈഫ് ടൈം ആക്സസ് അൺലോക്ക് ചെയ്യപ്പെട്ടു!'),
@@ -607,7 +634,7 @@ class _RealtimeFamilyTreeScreenState extends State<RealtimeFamilyTreeScreen> {
             _latestCombinedUserData = cData;
             if (ph != null && _cachedLocalPhone == null) _cachedLocalPhone = ph;
             if (isPaid && !_isLifetimeUnlocked) {
-              if (mounted) setState(() => _isLifetimeUnlocked = true);
+              unawaited(_loadLocalUid());
             }
           },
           onOpenEditSheet: (sCtx, sUid, sData,

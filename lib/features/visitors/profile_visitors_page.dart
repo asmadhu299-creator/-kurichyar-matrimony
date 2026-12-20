@@ -4,6 +4,7 @@ import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/services/admob_service.dart';
 import '../../core/services/matching_service.dart';
+import '../../core/services/verified_entitlement_registry.dart';
 import '../profile_detail/profile_detail_page.dart';
 
 class ProfileVisitorsPage extends StatefulWidget {
@@ -184,7 +185,8 @@ class _ProfileVisitorsPageState extends State<ProfileVisitorsPage> {
   Widget build(BuildContext context) {
     final me = MockData().currentUser;
     final bool isUnlocked =
-        (me != null && me.isPremiumUser) || _adsWatched >= 3;
+        (me != null && VerifiedEntitlementRegistry.isActiveFor(me)) ||
+            _adsWatched >= 3;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Profile Visitors (സന്ദർശകർ)')),

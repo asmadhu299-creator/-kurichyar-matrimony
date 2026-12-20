@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import '../../core/utils/mock_data.dart';
+import '../../core/backend/canonical_identity.dart';
+import '../../core/models/models.dart';
+import '../../core/services/admin_profile_approval_service.dart';
 import '../../core/widgets/clan_display_widget.dart';
+import '../agent_dashboard/services/admin_queue_service.dart';
 
 class AdminPendingApprovalsScreen extends StatefulWidget {
   final int streamLimit;
@@ -16,9 +18,28 @@ class _AdminPendingApprovalsScreenState
     extends State<AdminPendingApprovalsScreen> {
   final Set<String> _processingIds = {};
   String _searchFilter = '';
+  late Stream<List<UserProfile>> _pendingStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _pendingStream = _createStream();
+  }
+
+  Stream<List<UserProfile>> _createStream() => AdminQueueService.watchForUser(
+        forwardedOnly: false,
+        assumeAdmin: true,
+      );
+
+  void _refreshQueue() {
+    if (mounted) {
+      setState(() => _pendingStream = _createStream());
+    }
+  }
 
   Future<void> _approveProfile(
     BuildContext context,
+    UserProfile profile,
     String docId,
     String profileName,
   ) async {
@@ -27,35 +48,14 @@ class _AdminPendingApprovalsScreenState
     setState(() => _processingIds.add(docId));
 
     try {
-      final batch = FirebaseFirestore.instance.batch();
-      final kurichiyarRef = FirebaseFirestore.instance
-          .collection('kurichiyar_profiles')
-          .doc(docId);
-      final usersRef =
-          FirebaseFirestore.instance.collection('users').doc(docId);
-      final profilesRef =
-          FirebaseFirestore.instance.collection('profiles').doc(docId);
-
-      final Map<String, dynamic> updateData = {
-        'status': 'approved',
-        'isApproved': true,
-        'is_approved': true,
-        'approval_status': 'approved',
-        'account_status': 'approved',
-        'verification_status': 'approved',
-        'registration_status': 'approved',
-        'approved_at': FieldValue.serverTimestamp(),
-        'updated_at': FieldValue.serverTimestamp(),
-      };
-
-      batch.set(kurichiyarRef, updateData, SetOptions(merge: true));
-      batch.set(usersRef, updateData, SetOptions(merge: true));
-      batch.set(profilesRef, updateData, SetOptions(merge: true));
-
-      await batch.commit();
-
-      // Update in-memory MockData state if loaded
-      MockData().adminApproveProfile(docId);
+      final ok = await AdminProfileApprovalService.approveProfile(
+        profile: profile,
+        overrideEmail: profile.email,
+      );
+      if (!ok) {
+        throw Exception('Approval sync failed');
+      }
+      _refreshQueue();
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -100,6 +100,7 @@ class _AdminPendingApprovalsScreenState
 
   Future<void> _rejectProfile(
     BuildContext context,
+    UserProfile profile,
     String docId,
     String profileName,
   ) async {
@@ -155,32 +156,15 @@ class _AdminPendingApprovalsScreenState
           ? reasonController.text.trim()
           : 'അഡ്മിൻ പരിശോധനയിൽ നിരസിക്കപ്പെട്ടു';
 
-      final batch = FirebaseFirestore.instance.batch();
-      final kurichiyarRef = FirebaseFirestore.instance
-          .collection('kurichiyar_profiles')
-          .doc(docId);
-      final usersRef =
-          FirebaseFirestore.instance.collection('users').doc(docId);
-      final profilesRef =
-          FirebaseFirestore.instance.collection('profiles').doc(docId);
-
-      final Map<String, dynamic> updateData = {
-        'status': 'rejected',
-        'isApproved': false,
-        'is_approved': false,
-        'approval_status': 'rejected',
-        'account_status': 'rejected',
-        'rejection_reason': reason,
-        'updated_at': FieldValue.serverTimestamp(),
-      };
-
-      batch.set(kurichiyarRef, updateData, SetOptions(merge: true));
-      batch.set(usersRef, updateData, SetOptions(merge: true));
-      batch.set(profilesRef, updateData, SetOptions(merge: true));
-
-      await batch.commit();
-
-      MockData().adminRejectProfile(docId, reason: reason);
+      final ok = await AdminProfileApprovalService.rejectProfile(
+        profile: profile,
+        docId: docId,
+        reason: reason,
+      );
+      if (!ok) {
+        throw Exception('Rejection sync failed');
+      }
+      _refreshQueue();
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -252,6 +236,13 @@ class _AdminPendingApprovalsScreenState
         backgroundColor: const Color(0xFF00154F),
         foregroundColor: Colors.white,
         elevation: 2,
+        actions: [
+          IconButton(
+            tooltip: 'പുതുക്കുക (Refresh)',
+            onPressed: _refreshQueue,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -261,7 +252,7 @@ class _AdminPendingApprovalsScreenState
             color: Colors.white,
             child: TextField(
               decoration: InputDecoration(
-                hintText: 'പേര്, ഫോൺ നമ്പർ, ഗോത്രം തിരയുക...',
+                hintText: 'പേര്, ഇ-മെയിൽ, ഫോൺ നമ്പർ, ഗോത്രം തിരയുക...',
                 prefixIcon: const Icon(Icons.search, color: Color(0xFF00154F)),
                 suffixIcon: _searchFilter.isNotEmpty
                     ? IconButton(
@@ -281,16 +272,12 @@ class _AdminPendingApprovalsScreenState
             ),
           ),
 
-          // Real-time Stream of Pending Profiles
+          // Real-time Merged Stream of Pending Profiles (Newest First across collections)
           Expanded(
-            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: FirebaseFirestore.instance
-                  .collection('kurichiyar_profiles')
-                  .where('status', whereIn: ['pending', 'PENDING'])
-                  .limit(widget.streamLimit)
-                  .snapshots(),
+            child: StreamBuilder<List<UserProfile>>(
+              stream: _pendingStream,
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
                   return const Center(
                     child: CircularProgressIndicator(),
                   );
@@ -309,34 +296,26 @@ class _AdminPendingApprovalsScreenState
                   );
                 }
 
-                final allDocs = snapshot.data?.docs ?? [];
+                final allProfiles = snapshot.data ?? [];
 
                 // Filter by local search query
-                final docs = allDocs.where((doc) {
+                final profiles = allProfiles.where((p) {
                   if (_searchFilter.isEmpty) return true;
-                  final data = doc.data();
                   final q = _searchFilter.toLowerCase();
-                  final name = (data['name'] ?? data['full_name'] ?? '')
-                      .toString()
-                      .toLowerCase();
-                  final phone = (data['phone'] ?? '').toString().toLowerCase();
-                  final fatherClan = (data['father_clan'] ??
-                          data['father_tharavadu'] ??
-                          '')
-                      .toString()
-                      .toLowerCase();
-                  final motherClan = (data['mother_clan'] ??
-                          data['mother_tharavadu'] ??
-                          '')
-                      .toString()
-                      .toLowerCase();
-                  return name.contains(q) ||
+                  final raw = p.rawProfileData ?? const <String, dynamic>{};
+                  final phoneStr = p.phone.isNotEmpty
+                      ? p.phone
+                      : (p.guardianPhone ?? raw['phone'] ?? '').toString();
+                  final phone = phoneStr.toLowerCase();
+                  return p.name.toLowerCase().contains(q) ||
+                      p.email.toLowerCase().contains(q) ||
+                      p.id.toLowerCase().contains(q) ||
                       phone.contains(q) ||
-                      fatherClan.contains(q) ||
-                      motherClan.contains(q);
-                }).toList();
+                      (p.fatherTharavadu ?? '').toLowerCase().contains(q) ||
+                      (p.motherTharavadu ?? '').toLowerCase().contains(q);
+                }).take(widget.streamLimit).toList();
 
-                if (docs.isEmpty) {
+                if (profiles.isEmpty) {
                   return Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -370,33 +349,36 @@ class _AdminPendingApprovalsScreenState
                   );
                 }
 
-                return ListView.builder(
+                return RefreshIndicator(
+                  onRefresh: () async => _refreshQueue(),
+                  child: ListView.builder(
                   padding: const EdgeInsets.all(12),
-                  itemCount: docs.length,
+                  itemCount: profiles.length,
                   itemBuilder: (context, index) {
-                    final doc = docs[index];
-                    final data = doc.data();
-                    final docId = doc.id;
-                    final name = (data['name'] ?? data['full_name'] ?? 'അജ്ഞാതൻ')
-                        .toString();
-                    final age = data['age']?.toString() ??
-                        data['exact_age']?.toString() ??
-                        '';
-                    final gender = (data['gender'] ?? '').toString();
-                    final phone = (data['phone'] ?? '').toString();
-                    final email = (data['email'] ?? '').toString();
-                    final fatherClan = (data['father_clan'] ??
-                            data['father_tharavadu'] ??
-                            '')
-                        .toString();
-                    final motherClan = (data['mother_clan'] ??
-                            data['mother_tharavadu'] ??
-                            '')
-                        .toString();
-                    final district = (data['district'] ?? '').toString();
-                    final job = (data['job'] ?? data['career'] ?? '').toString();
-                    final photoUrl = (data['photo_url'] ?? '').toString();
-                    final idDocUrl = (data['id_document_url'] ?? '').toString();
+                    final profile = profiles[index];
+                    final data = profile.rawProfileData ?? const <String, dynamic>{};
+                    final canonicalProfileId = CanonicalIdentity.resolveEmailUid(
+                      email: profile.email,
+                      fallbackUid: profile.id,
+                      rawData: data,
+                    );
+                    final docId = canonicalProfileId.isNotEmpty
+                        ? canonicalProfileId
+                        : profile.id;
+                    final name = profile.name.isNotEmpty ? profile.name : 'അജ്ഞാതൻ';
+                    final age = profile.age > 0 ? profile.age.toString() : '';
+                    final gender = profile.gender.name;
+                    final phone = (profile.guardianPhone ?? profile.publicDisplayNumber ?? data['phone'] ?? '').toString();
+                    final email = profile.email.isNotEmpty
+                        ? profile.email
+                        : (data['email_uid'] ?? '').toString();
+                    final fatherClan = profile.fatherTharavadu ?? '';
+                    final motherClan = profile.motherTharavadu ?? '';
+                    final district = (data['district'] ?? profile.region).toString();
+                    final job = profile.occupation ?? '';
+                    final photoUrl = profile.photoUrl;
+                    final idDocUrl = (data['id_document_url'] ?? data['idDocumentUrl'] ?? '').toString();
+                    final bool hasWaitingConsent = data['waiting_consent_accepted'] == true;
                     final isProcessing = _processingIds.contains(docId);
 
                     return Card(
@@ -457,6 +439,20 @@ class _AdminPendingApprovalsScreenState
                                         ),
                                       ),
                                       const SizedBox(height: 4),
+                                      if (docId.isNotEmpty)
+                                        Padding(
+                                          padding: const EdgeInsets.only(bottom: 4),
+                                          child: Text(
+                                            'ID: $docId',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: Color(0xFF475569),
+                                            ),
+                                          ),
+                                        ),
                                       Wrap(
                                         spacing: 8,
                                         runSpacing: 4,
@@ -669,6 +665,16 @@ class _AdminPendingApprovalsScreenState
 
                             const SizedBox(height: 14),
 
+                            if (hasWaitingConsent)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: _buildPill(
+                                  'സമ്മതപത്രം ടിക്ക് ചെയ്തു ✓',
+                                  const Color(0xFFECFDF5),
+                                  const Color(0xFF065F46),
+                                ),
+                              ),
+
                             // Action Buttons: Approve & Reject
                             Row(
                               children: [
@@ -679,6 +685,7 @@ class _AdminPendingApprovalsScreenState
                                         ? null
                                         : () => _approveProfile(
                                               context,
+                                              profile,
                                               docId,
                                               name,
                                             ),
@@ -725,6 +732,7 @@ class _AdminPendingApprovalsScreenState
                                         ? null
                                         : () => _rejectProfile(
                                               context,
+                                              profile,
                                               docId,
                                               name,
                                             ),
@@ -759,6 +767,7 @@ class _AdminPendingApprovalsScreenState
                       ),
                     );
                   },
+                ),
                 );
               },
             ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/backend/canonical_identity.dart';
 import '../../../core/models/models.dart';
 import '../../../core/services/matching_service.dart';
 import '../../../core/widgets/watermarked_image.dart';
@@ -194,12 +195,16 @@ class ProfileHeaderWidget extends StatelessWidget {
               const SizedBox(height: 4),
               Builder(
                 builder: (_) {
-                  final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(profile.email);
-                  final displayId = (cleanEmail.isNotEmpty && !cleanEmail.endsWith('@auth.kurichiyar.com'))
-                      ? cleanEmail
-                      : (profile.id.contains('@') ? profile.id.toLowerCase().trim() : (cleanEmail.isNotEmpty ? cleanEmail : profile.id.toLowerCase().trim()));
+                  final displayId = CanonicalIdentity.resolveEmailUid(
+                    email: profile.email,
+                    fallbackUid: profile.id,
+                    rawData: profile.rawProfileData,
+                  );
                   return Text(
                     'Profile ID: $displayId',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.grey,
                       fontWeight: FontWeight.w600,

@@ -7,7 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'email_registration_lookup.dart';
 import 'feature_toggle_service.dart';
 import 'local_cache_service.dart';
+import 'network_error_classifier.dart';
 import 'profile_email_lookup_helper.dart';
+import 'session_identity_guard.dart';
+import '../backend/canonical_identity.dart';
 import '../config/admin_config.dart';
 import '../../features/registration/registration_wizard.dart';
 
@@ -25,6 +28,7 @@ class UserRegistrationResult {
   final String status; // 'approved', 'pending', 'rejected', or 'unregistered'
   final Map<String, dynamic>? data;
   final String? effectiveUid;
+  final bool serverVerifiedApproval;
 
   const UserRegistrationResult({
     required this.isRegistered,
@@ -32,17 +36,20 @@ class UserRegistrationResult {
     required this.status,
     this.data,
     this.effectiveUid,
+    this.serverVerifiedApproval = false,
   });
 
   bool get isApproved =>
       status == 'approved' || status == 'live' || status == 'verified';
   bool get isPending =>
-      status == 'pending' ||
-      status == 'adminreview' ||
-      status == 'agentreview';
+      status == 'pending' || status == 'adminreview' || status == 'agentreview';
   bool get isRejected => status == 'rejected';
-  bool get isDeleted => status == 'deleted' || data?['is_deleted'] == true || data?['isDeleted'] == true;
-  bool get isUnregistered => !isRegistered || status == 'unregistered' || isDeleted;
+  bool get isDeleted =>
+      status == 'deleted' ||
+      data?['is_deleted'] == true ||
+      data?['isDeleted'] == true;
+  bool get isUnregistered =>
+      !isRegistered || status == 'unregistered' || isDeleted;
   bool get isKinshipOnly =>
       category == RegisteredCategory.familyTree ||
       data?['is_kinship_only'] == true ||
@@ -63,39 +70,110 @@ class RegistrationRouteHelper {
   static Future<void> clearStaleSession() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove('pending_user_id');
-      await prefs.remove('pending_user_email');
-      await prefs.remove('pending_user_phone');
+      const sessionKeys = [
+        'pending_user_id',
+        'pending_user_email',
+        'pending_user_phone',
+        'auth_user_id',
+        'auth_user_email',
+        'firebase_auth_uid',
+        'user_id',
+        'uid',
+        'approval_status',
+        'is_approved',
+        'isApproved',
+        'is_registered',
+        'is_pending',
+        'is_verified',
+        'registration_submitted',
+        'registered_category',
+        'approved_owner_uid',
+        'approved_owner_email',
+      ];
+      for (final key in sessionKeys) {
+        await prefs.remove(key);
+      }
+      final lockedKeys = prefs
+          .getKeys()
+          .where((k) => k.startsWith('locked_profile_json_'))
+          .toList();
+      for (final k in lockedKeys) {
+        await prefs.remove(k);
+      }
     } catch (_) {}
     try {
       await LocalCacheService.instance.clearAllProfileCaches();
     } catch (_) {}
   }
 
-  /// Persists session data locally to survive Web reloads
+  /// Persists session data locally with canonical email-UID scoping
   static Future<void> persistWebSession({
     required String uid,
     String? email,
+    String? authUid,
     String? status,
     bool isSubmitted = true,
     RegisteredCategory? category,
+    bool? consentAccepted,
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('auth_user_id', uid);
-      await prefs.setString('pending_user_id', uid);
-      if (email != null && email.isNotEmpty) {
-        await prefs.setString('auth_user_email', email);
-        await prefs.setString('pending_user_email', email);
+      final normalizedStatus = (status ?? '').toLowerCase().trim();
+      final cleanEmail = SessionIdentityGuard.cleanEmail(email);
+      final canonicalUid = CanonicalIdentity.resolveEmailUid(
+        email: cleanEmail,
+        fallbackUid: uid,
+      );
+      final rawAuthUid = (authUid ??
+              (Firebase.apps.isNotEmpty
+                  ? FirebaseAuth.instance.currentUser?.uid
+                  : null) ??
+              (!CanonicalIdentity.isRealEmail(uid) ? uid : ''))
+          .trim();
+      if (canonicalUid.isNotEmpty) {
+        await prefs.setString('auth_user_id', canonicalUid);
+        await prefs.setString('pending_user_id', canonicalUid);
       }
-      if (status != null && status.isNotEmpty) {
-        await prefs.setString('approval_status', status.toLowerCase());
+      if (rawAuthUid.isNotEmpty &&
+          rawAuthUid != canonicalUid &&
+          !CanonicalIdentity.isRealEmail(rawAuthUid)) {
+        await prefs.setString('firebase_auth_uid', rawAuthUid);
+      }
+      if (cleanEmail.isNotEmpty) {
+        await prefs.setString('auth_user_email', cleanEmail);
+        await prefs.setString('pending_user_email', cleanEmail);
       }
       if (category != null) {
         await prefs.setString('registered_category', category.name);
       }
-      await prefs.setBool('registration_submitted', isSubmitted);
-      debugPrint('[RegistrationRouteHelper] Persisted session for uid: $uid, status: $status, category: ${category?.name}');
+      if (normalizedStatus == 'approved') {
+        final effectiveConsent = consentAccepted ??
+            SessionIdentityGuard.hasLocalWaitingConsentForUser(
+              prefs,
+              uid: canonicalUid,
+              email: cleanEmail,
+            );
+        await SessionIdentityGuard.recordApprovedOwner(
+          prefs,
+          uid: canonicalUid,
+          email: cleanEmail,
+          consentAccepted: effectiveConsent,
+        );
+      } else {
+        await prefs.remove('approved_owner_uid');
+        await prefs.remove('approved_owner_email');
+        await prefs.setBool('is_approved', false);
+        await prefs.setBool('isApproved', false);
+        await prefs.setBool('is_registered', false);
+        if (normalizedStatus.isNotEmpty) {
+          await prefs.setString('approval_status', normalizedStatus);
+        }
+        await prefs.setBool('registration_submitted', isSubmitted);
+        await prefs.setBool(
+            'is_pending', normalizedStatus == 'pending' || isSubmitted);
+      }
+      debugPrint(
+          '[RegistrationRouteHelper] Persisted session for uid: $canonicalUid, status: $status, category: ${category?.name}');
     } catch (e) {
       debugPrint('[RegistrationRouteHelper] Error persisting web session: $e');
     }
@@ -121,16 +199,35 @@ class RegistrationRouteHelper {
           user = FirebaseAuth.instance.currentUser;
         } catch (_) {}
       }
-      final cachedUid = prefs.getString('pending_user_id') ??
-          prefs.getString('auth_user_id') ??
-          prefs.getString('user_id');
-      final uid = user?.uid ?? cachedUid;
+      final canUseCached = user == null ||
+          SessionIdentityGuard.matchesCachedOwner(
+            prefs,
+            uid: user.uid,
+            email: user.email,
+          );
+      final cachedUid = canUseCached
+          ? (prefs.getString('pending_user_id') ??
+              prefs.getString('auth_user_id') ??
+              prefs.getString('user_id'))
+          : null;
+      final authUid = user?.uid ??
+          (canUseCached ? prefs.getString('firebase_auth_uid') : null);
       final rawEmail = user?.email ??
-          prefs.getString('auth_user_email') ??
-          prefs.getString('pending_user_email');
+          (canUseCached
+              ? (prefs.getString('auth_user_email') ??
+                  prefs.getString('pending_user_email'))
+              : null);
       final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(rawEmail);
       final email = cleanEmail.isNotEmpty ? cleanEmail : null;
-      final phone = user?.phoneNumber ?? prefs.getString('pending_user_phone');
+      final canonicalUid = CanonicalIdentity.resolveEmailUid(
+        email: email,
+        fallbackUid: cachedUid ?? authUid,
+      );
+      final uid =
+          canonicalUid.isNotEmpty ? canonicalUid : (authUid ?? cachedUid);
+      final lookupUid = (authUid != null && authUid.isNotEmpty) ? authUid : uid;
+      final phone = user?.phoneNumber ??
+          (canUseCached ? prefs.getString('pending_user_phone') : null);
 
       if ((uid == null || uid.isEmpty) &&
           (email == null || email.isEmpty) &&
@@ -142,35 +239,14 @@ class RegistrationRouteHelper {
         );
       }
 
-      // Fast path for approved users: avoid network delays or re-verification loops
-      final bool isApprovedLocally =
-          (prefs.getString('approval_status')?.toLowerCase() == 'approved') ||
-          (prefs.getBool('is_approved') == true) ||
-          (prefs.getBool('isApproved') == true);
-
-      if (isApprovedLocally) {
-        final cachedCategoryStr = prefs.getString('registered_category');
-        RegisteredCategory fallbackCategory = RegisteredCategory.matrimonial;
-        if (cachedCategoryStr == 'familyTree' || (prefs.getBool('ft_is_registered') ?? false)) {
-          fallbackCategory = RegisteredCategory.familyTree;
-        } else if (cachedCategoryStr == 'agent') {
-          fallbackCategory = RegisteredCategory.agent;
-        } else if (cachedCategoryStr == 'admin') {
-          fallbackCategory = RegisteredCategory.admin;
-        }
-        return UserRegistrationResult(
-          isRegistered: true,
-          category: fallbackCategory,
-          status: 'approved',
-          effectiveUid: uid,
-        );
-      }
-
-      // 1. Check Super Admin / Admin
+      // 1. Check Super Admin strictly from verified FirebaseAuth phone/email
+      final verifiedAuthEmail =
+          ProfileEmailLookupHelper.normalizeEmail(user?.email);
       final bool isSuperAdmin = AdminConfig.isSuperAdmin(
-        phone: phone,
-        email: email,
-      ) || email?.toLowerCase() == 'kuricha8@gmail.com';
+            phone: user?.phoneNumber,
+            email: verifiedAuthEmail.isNotEmpty ? verifiedAuthEmail : null,
+          ) ||
+          verifiedAuthEmail == 'kuricha8@gmail.com';
 
       if (isSuperAdmin) {
         return UserRegistrationResult(
@@ -184,11 +260,15 @@ class RegistrationRouteHelper {
       bool serverChecked = false;
       if (Firebase.apps.isNotEmpty) {
         // Check 'admin_users'
-        if (uid != null && uid.isNotEmpty) {
+        final lookupIds = <String>{
+          if (uid != null && uid.isNotEmpty) uid,
+          if (lookupUid != null && lookupUid.isNotEmpty) lookupUid,
+        };
+        for (final targetId in lookupIds) {
           try {
             final adminDoc = await FirebaseFirestore.instance
                 .collection('admin_users')
-                .doc(uid)
+                .doc(targetId)
                 .get(const GetOptions(source: Source.serverAndCache))
                 .timeout(const Duration(seconds: 2));
             if (adminDoc.exists) {
@@ -197,33 +277,42 @@ class RegistrationRouteHelper {
                 category: RegisteredCategory.admin,
                 status: 'approved',
                 data: adminDoc.data(),
-                effectiveUid: uid,
+                effectiveUid: uid ?? targetId,
               );
             }
           } catch (_) {}
         }
 
         // 2. Check 'agents' collection
-        if (uid != null && uid.isNotEmpty) {
+        for (final targetId in lookupIds) {
           try {
             final agentDoc = await FirebaseFirestore.instance
                 .collection('agents')
-                .doc(uid)
+                .doc(targetId)
                 .get(const GetOptions(source: Source.serverAndCache))
                 .timeout(const Duration(seconds: 2));
             if (agentDoc.exists && agentDoc.data() != null) {
               final data = agentDoc.data()!;
-              final raw = (data['approval_status'] ?? data['status'] ?? 'PENDING')
-                  .toString()
-                  .toLowerCase()
-                  .trim();
-              final status = raw == 'approved' ? 'approved' : (raw == 'rejected' ? 'rejected' : 'pending');
+              final raw =
+                  (data['approval_status'] ?? data['status'] ?? 'PENDING')
+                      .toString()
+                      .toLowerCase()
+                      .trim();
+              final explicitFlag =
+                  data['is_approved'] == true || data['isApproved'] == true;
+              final status = (raw == 'approved' && explicitFlag)
+                  ? 'approved'
+                  : (raw == 'rejected' ? 'rejected' : 'pending');
               return UserRegistrationResult(
                 isRegistered: true,
                 category: RegisteredCategory.agent,
                 status: status,
                 data: data,
-                effectiveUid: uid,
+                effectiveUid: CanonicalIdentity.resolveEmailUid(
+                  email: email,
+                  fallbackUid: uid ?? targetId,
+                  rawData: data,
+                ),
               );
             }
           } catch (_) {}
@@ -240,17 +329,26 @@ class RegistrationRouteHelper {
                 .timeout(const Duration(seconds: 2));
             if (snap.docs.isNotEmpty) {
               final data = snap.docs.first.data();
-              final raw = (data['approval_status'] ?? data['status'] ?? 'PENDING')
-                  .toString()
-                  .toLowerCase()
-                  .trim();
-              final status = raw == 'approved' ? 'approved' : (raw == 'rejected' ? 'rejected' : 'pending');
+              final raw =
+                  (data['approval_status'] ?? data['status'] ?? 'PENDING')
+                      .toString()
+                      .toLowerCase()
+                      .trim();
+              final explicitFlag =
+                  data['is_approved'] == true || data['isApproved'] == true;
+              final status = (raw == 'approved' && explicitFlag)
+                  ? 'approved'
+                  : (raw == 'rejected' ? 'rejected' : 'pending');
               return UserRegistrationResult(
                 isRegistered: true,
                 category: RegisteredCategory.agent,
                 status: status,
                 data: data,
-                effectiveUid: snap.docs.first.id,
+                effectiveUid: CanonicalIdentity.resolveEmailUid(
+                  email: email,
+                  fallbackUid: snap.docs.first.id,
+                  rawData: data,
+                ),
               );
             }
           } catch (_) {}
@@ -260,7 +358,7 @@ class RegistrationRouteHelper {
         final outcome = await EmailRegistrationLookup.resolveMatrimonial(
           db: FirebaseFirestore.instance,
           prefs: prefs,
-          uid: uid,
+          uid: lookupUid,
           rawEmail: email,
         );
         serverChecked = serverChecked || outcome.serverChecked;
@@ -279,10 +377,15 @@ class RegistrationRouteHelper {
                   .timeout(const Duration(seconds: 2));
               if (ftDoc.exists && ftDoc.data() != null) {
                 final data = ftDoc.data()!;
-                final raw = (data['approval_status'] ?? 'verified').toString().toLowerCase().trim();
+                final raw = (data['approval_status'] ?? 'pending')
+                    .toString()
+                    .toLowerCase()
+                    .trim();
+                final approvedFt = raw == 'approved' &&
+                    (data['is_approved'] == true || data['isApproved'] == true);
                 final status = (raw == 'rejected')
                     ? 'rejected'
-                    : ((raw == 'verified' || raw == 'approved') ? 'approved' : 'pending');
+                    : (approvedFt ? 'approved' : 'pending');
                 return UserRegistrationResult(
                   isRegistered: true,
                   category: RegisteredCategory.familyTree,
@@ -304,10 +407,15 @@ class RegistrationRouteHelper {
                   .timeout(const Duration(seconds: 2));
               if (snap.docs.isNotEmpty) {
                 final data = snap.docs.first.data();
-                final raw = (data['approval_status'] ?? 'verified').toString().toLowerCase().trim();
+                final raw = (data['approval_status'] ?? 'pending')
+                    .toString()
+                    .toLowerCase()
+                    .trim();
+                final approvedFt = raw == 'approved' &&
+                    (data['is_approved'] == true || data['isApproved'] == true);
                 final status = (raw == 'rejected')
                     ? 'rejected'
-                    : ((raw == 'verified' || raw == 'approved') ? 'approved' : 'pending');
+                    : (approvedFt ? 'approved' : 'pending');
                 return UserRegistrationResult(
                   isRegistered: true,
                   category: RegisteredCategory.familyTree,
@@ -321,9 +429,26 @@ class RegistrationRouteHelper {
         }
       }
 
-      // Check local cache flag as fallback first before declaring unregistered
+      if (!canUseCached) {
+        if (Firebase.apps.isNotEmpty && !serverChecked && !user.isAnonymous) {
+          return UserRegistrationResult(
+            isRegistered: true,
+            category: RegisteredCategory.matrimonial,
+            status: 'pending',
+            effectiveUid: uid,
+          );
+        }
+        return const UserRegistrationResult(
+          isRegistered: false,
+          category: RegisteredCategory.none,
+          status: 'unregistered',
+        );
+      }
+
+      // Offline fallback ONLY when Firestore lookup did not succeed for the matching owner
       final localSubmitted = prefs.getBool('registration_submitted') ?? false;
-      final cachedStatus = prefs.getString('approval_status')?.toLowerCase();
+      final cachedStatus =
+          prefs.getString('approval_status')?.toLowerCase().trim() ?? '';
       final cachedCategoryStr = prefs.getString('registered_category');
       final isFtRegistered = prefs.getBool('ft_is_registered') ?? false;
 
@@ -337,15 +462,6 @@ class RegistrationRouteHelper {
         fallbackCategory = RegisteredCategory.admin;
       }
 
-      if (cachedStatus == 'approved' || (isFtRegistered && cachedStatus == null)) {
-        return UserRegistrationResult(
-          isRegistered: true,
-          category: fallbackCategory,
-          status: 'approved',
-          effectiveUid: uid,
-        );
-      }
-
       if (cachedStatus == 'rejected') {
         return UserRegistrationResult(
           isRegistered: true,
@@ -355,7 +471,9 @@ class RegistrationRouteHelper {
         );
       }
 
-      if (localSubmitted || cachedStatus == 'pending') {
+      if (localSubmitted ||
+          cachedStatus == 'pending' ||
+          (prefs.getBool('is_pending') ?? false)) {
         return UserRegistrationResult(
           isRegistered: true,
           category: fallbackCategory,
@@ -373,29 +491,77 @@ class RegistrationRouteHelper {
         );
       }
 
-      if (cachedStatus == 'approved' || (isFtRegistered && cachedStatus == null)) {
+      if (SessionIdentityGuard.isLocalApprovalValidForUser(
+            prefs,
+            uid: uid,
+            email: email,
+            requireWaitingConsent: true,
+          ) ||
+          (fallbackCategory == RegisteredCategory.familyTree &&
+              FeatureToggleService.instance.isFamilyTreeEnabled &&
+              isFtRegistered &&
+              cachedStatus == 'approved')) {
         return UserRegistrationResult(
           isRegistered: true,
           category: fallbackCategory,
           status: 'approved',
+          effectiveUid: uid,
         );
       }
-      if (cachedStatus == 'rejected') {
-        return UserRegistrationResult(
-          isRegistered: true,
-          category: fallbackCategory,
-          status: 'rejected',
-        );
-      }
-      if (localSubmitted || cachedStatus == 'pending') {
+
+      if (Firebase.apps.isNotEmpty &&
+          !serverChecked &&
+          ((user != null && !user.isAnonymous) ||
+              (prefs.getBool('is_registered') ?? false) ||
+              NetworkErrorClassifier.hasAnyCachedSession(prefs))) {
         return UserRegistrationResult(
           isRegistered: true,
           category: fallbackCategory,
           status: 'pending',
+          effectiveUid: uid,
         );
       }
     } catch (e) {
-      debugPrint('[RegistrationRouteHelper] Error in checkUserRegistrationDetails: $e');
+      debugPrint(
+          '[RegistrationRouteHelper] Error in checkUserRegistrationDetails: $e');
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final fbUser = userOverride ??
+            (Firebase.apps.isNotEmpty
+                ? FirebaseAuth.instance.currentUser
+                : null);
+        final resolvedUid = NetworkErrorClassifier.resolveCachedOwnerUid(
+          prefs,
+          fbUser: fbUser,
+        );
+        final resolvedEmail = ProfileEmailLookupHelper.normalizeEmail(
+          fbUser?.email ??
+              prefs.getString('pending_user_email') ??
+              prefs.getString('auth_user_email'),
+        );
+        if (SessionIdentityGuard.isLocalApprovalValidForUser(
+          prefs,
+          uid: resolvedUid,
+          email: resolvedEmail,
+          requireWaitingConsent: true,
+        )) {
+          return UserRegistrationResult(
+            isRegistered: true,
+            category: RegisteredCategory.matrimonial,
+            status: 'approved',
+            effectiveUid: resolvedUid.isNotEmpty ? resolvedUid : fbUser?.uid,
+          );
+        }
+        if ((fbUser != null && !fbUser.isAnonymous) ||
+            NetworkErrorClassifier.hasAnyCachedSession(prefs)) {
+          return UserRegistrationResult(
+            isRegistered: true,
+            category: RegisteredCategory.matrimonial,
+            status: 'pending',
+            effectiveUid: resolvedUid.isNotEmpty ? resolvedUid : fbUser?.uid,
+          );
+        }
+      } catch (_) {}
     }
 
     return const UserRegistrationResult(
@@ -415,7 +581,10 @@ class RegistrationRouteHelper {
   /// Checks if the current user has an active, non-deleted registration application
   static Future<bool> isUserRegisteredOrPending() async {
     final result = await checkUserRegistrationDetails();
-    if (result.isDeleted || result.isUnregistered || result.status == 'deleted' || result.status == 'unregistered') {
+    if (result.isDeleted ||
+        result.isUnregistered ||
+        result.status == 'deleted' ||
+        result.status == 'unregistered') {
       await clearStaleSession();
       return false;
     }
@@ -439,18 +608,31 @@ class RegistrationRouteHelper {
     }
 
     try {
-      final status = await getUserVerificationStatus().timeout(
-        const Duration(milliseconds: 1000),
-        onTimeout: () => 'unregistered',
+      final reg = await checkUserRegistrationDetails().timeout(
+        const Duration(milliseconds: 1800),
+        onTimeout: () => const UserRegistrationResult(
+          isRegistered: false,
+          category: RegisteredCategory.none,
+          status: 'unregistered',
+        ),
       );
       if (!context.mounted) return;
 
-      if (status == 'pending' || status == 'rejected') {
-        Navigator.pushNamed(context, '/verification_pending');
+      if (reg.isPending || reg.isRejected) {
+        Navigator.pushNamed(context, '/waiting');
         return;
       }
-      if (status == 'approved') {
-        Navigator.pushNamed(context, '/home');
+      if (reg.isApproved) {
+        final doubleOk = reg.data != null &&
+            CanonicalIdentity.hasWaitingConsentAccepted(reg.data!) &&
+            await CanonicalIdentity.isDoubleApproved(
+              db: FirebaseFirestore.instance,
+              emailUid: reg.effectiveUid ?? (user.email ?? user.uid),
+              primaryData: reg.data!,
+              requireWaitingConsent: true,
+            );
+        if (!context.mounted) return;
+        Navigator.pushNamed(context, doubleOk ? '/home' : '/waiting');
         return;
       }
     } catch (_) {}

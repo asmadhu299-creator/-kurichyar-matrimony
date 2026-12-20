@@ -9,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'fcm_http_helper.dart';
 import 'matching_service.dart';
 import '../models/models.dart';
+import '../utils/mock_data.dart';
 import 'package:flutter/services.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
@@ -29,6 +30,7 @@ import 'call_signal_guard.dart';
 import 'fcm_call_guard_helper.dart';
 import 'fcm_token_sync_helper.dart';
 import 'profile_email_lookup_helper.dart';
+import 'notification_recipient_guard.dart';
 
 class NotificationManager {
   NotificationManager._();
@@ -38,11 +40,16 @@ class NotificationManager {
 
   static void playNotificationTone([String? soundName]) {
     try {
-      final rawClean =
-          (soundName ?? '').trim().replaceAll('.mp3', '').replaceAll('.wav', '').toLowerCase();
-      
+      final rawClean = (soundName ?? '')
+          .trim()
+          .replaceAll('.mp3', '')
+          .replaceAll('.wav', '')
+          .toLowerCase();
+
       // Only Match Ready / compatibility match notification uses custom match_found sound asset
-      if (rawClean == 'match_found' || rawClean == 'match_ready' || rawClean == 'new_match') {
+      if (rawClean == 'match_found' ||
+          rawClean == 'match_ready' ||
+          rawClean == 'new_match') {
         try {
           final player = AudioPlayer();
           player.play(AssetSource('sounds/match_found.wav')).then((_) {
@@ -67,12 +74,14 @@ class NotificationManager {
 
   /// Navigates directly to Notification Center when a notification is tapped.
   /// If it is an update notification, passes `trigger_update: true` to present update sheet right away.
-  static void handleNotificationTapPayload(dynamic payload, {Map<String, dynamic>? data}) {
+  static void handleNotificationTapPayload(dynamic payload,
+      {Map<String, dynamic>? data}) {
     final Map<String, dynamic> combinedData = {};
     if (data != null) combinedData.addAll(data);
 
     final String rawStr = (payload ?? '').toString();
-    final String type = (combinedData['type'] ?? rawStr).toString().toLowerCase();
+    final String type =
+        (combinedData['type'] ?? rawStr).toString().toLowerCase();
     final String title = (combinedData['title'] ?? '').toString().toLowerCase();
     final String body = (combinedData['body'] ?? '').toString().toLowerCase();
 
@@ -109,10 +118,9 @@ class NotificationManager {
         sound: true,
       );
 
-      final androidPlugin = flutterLocalNotificationsPlugin
-          .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin
-          >();
+      final androidPlugin =
+          flutterLocalNotificationsPlugin.resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
       if (androidPlugin != null) {
         for (final legacyId in kLegacyNotificationChannelIds) {
           await androidPlugin.deleteNotificationChannel(channelId: legacyId);
@@ -125,10 +133,10 @@ class NotificationManager {
       // Enable heads-up banner display & sound when app is in foreground
       await FirebaseMessaging.instance
           .setForegroundNotificationPresentationOptions(
-            alert: true,
-            badge: true,
-            sound: true,
-          );
+        alert: true,
+        badge: true,
+        sound: true,
+      );
 
       // Listen for native CallKit incoming events (Accept, Decline, Timeout)
       try {
@@ -149,9 +157,11 @@ class NotificationManager {
               final callerId =
                   event.body?['extra']?['caller_id']?.toString() ?? '';
               final callerName = CallPrivacyPatterns.redactPhoneFromName(
-                event.body?['nameCaller']?.toString() ?? 'കുറിച്ച്യർ ഉപയോക്താവ്',
+                event.body?['nameCaller']?.toString() ??
+                    'കുറിച്ച്യർ ഉപയോക്താവ്',
               );
-              final rawCallType = event.body?['extra']?['call_type']?.toString() ?? '';
+              final rawCallType =
+                  event.body?['extra']?['call_type']?.toString() ?? '';
               final isWebRtc = rawCallType == 'webrtc_voip';
               final callType = (event.body?['type'] == 1) ? 'video' : 'audio';
 
@@ -283,7 +293,8 @@ class NotificationManager {
               callId: callId,
               callerId: callerId,
               callerName: callerName,
-              callType: isWebRtc ? 'webrtc_voip' : (isVideo ? 'video' : 'audio'),
+              callType:
+                  isWebRtc ? 'webrtc_voip' : (isVideo ? 'video' : 'audio'),
               currentUserId: currentUserId,
               isWebRtcVoip: isWebRtc,
               autoDismissSeconds: remainingSec,
@@ -324,8 +335,7 @@ class NotificationManager {
           return;
         }
 
-        final senderId =
-            message.data['sender_id']?.toString() ??
+        final senderId = message.data['sender_id']?.toString() ??
             message.data['userId']?.toString();
         final isCurrentChat =
             senderId != null && senderId == currentActiveChatId;
@@ -343,13 +353,11 @@ class NotificationManager {
         }
         // ----------------------------------
 
-        final title =
-            message.notification?.title ??
+        final title = message.notification?.title ??
             message.data['title'] ??
             'പുതിയ അറിയിപ്പ്';
         final body = message.notification?.body ?? message.data['body'] ?? '';
-        final notifId =
-            message.notification?.hashCode ?? message.hashCode;
+        final notifId = message.notification?.hashCode ?? message.hashCode;
 
         showNotification(
           id: notifId,
@@ -371,10 +379,14 @@ class NotificationManager {
       FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
         debugPrint('FCM_NOTIFICATION_TAP: ${message.notification?.title}');
         handleNotificationTapPayload(
-          message.data['type'] ?? message.data['payload'] ?? message.data['sender_id'],
+          message.data['type'] ??
+              message.data['payload'] ??
+              message.data['sender_id'],
           data: <String, dynamic>{
-            if (message.notification?.title != null) 'title': message.notification!.title,
-            if (message.notification?.body != null) 'body': message.notification!.body,
+            if (message.notification?.title != null)
+              'title': message.notification!.title,
+            if (message.notification?.body != null)
+              'body': message.notification!.body,
             ...message.data,
           },
         );
@@ -415,38 +427,38 @@ class NotificationManager {
           .where('type', whereIn: ['interest', 'mutual_interest', 'new_match'])
           .snapshots()
           .listen((snapshot) {
-        if (isInitial) {
-          isInitial = false;
-          return;
-        }
+            if (isInitial) {
+              isInitial = false;
+              return;
+            }
 
-        for (final change in snapshot.docChanges) {
-          if (change.type == DocumentChangeType.added) {
-            final data = change.doc.data() ?? {};
-            final String senderName =
-                data['sender_name'] ?? data['title'] ?? 'ഒരു ഉപയോക്താവ്';
-            final String titleText = data['type'] == 'mutual_interest'
-                ? '🎉 പരസ്പര പൊരുത്തം!'
-                : (data['title'] ?? '❤️ പുതിയ താല്പര്യം ലഭിച്ചു!');
+            for (final change in snapshot.docChanges) {
+              if (change.type == DocumentChangeType.added) {
+                final data = change.doc.data() ?? {};
+                final String senderName =
+                    data['sender_name'] ?? data['title'] ?? 'ഒരു ഉപയോക്താവ്';
+                final String titleText = data['type'] == 'mutual_interest'
+                    ? '🎉 പരസ്പര പൊരുത്തം!'
+                    : (data['title'] ?? '❤️ പുതിയ താല്പര്യം ലഭിച്ചു!');
 
-            // 1. Cross-Device Heavy Haptic Vibration
-            HapticFeedback.heavyImpact();
+                // 1. Cross-Device Heavy Haptic Vibration
+                HapticFeedback.heavyImpact();
 
-            // 2. Cross-Device Audio Tone Playback
-            playNotificationTone('general_notification');
+                // 2. Cross-Device Audio Tone Playback
+                playNotificationTone('general_notification');
 
-            // 3. Local High Importance Notification
-            showNotification(
-              title: titleText,
-              body: data['body'] ??
-                  '$senderName നിങ്ങൾക്ക് താല്പര്യം അറിയിച്ചിട്ടുണ്ട്.',
-              type: data['type'] ?? 'interest',
-            );
-          }
-        }
-      }, onError: (e) {
-        debugPrint('Error in realtime interest stream: $e');
-      });
+                // 3. Local High Importance Notification
+                showNotification(
+                  title: titleText,
+                  body: data['body'] ??
+                      '$senderName നിങ്ങൾക്ക് താല്പര്യം അറിയിച്ചിട്ടുണ്ട്.',
+                  type: data['type'] ?? 'interest',
+                );
+              }
+            }
+          }, onError: (e) {
+            debugPrint('Error in realtime interest stream: $e');
+          });
     } catch (e) {
       debugPrint('Error subscribing to realtime interest channel: $e');
     }
@@ -504,6 +516,7 @@ class NotificationManager {
       case 'approval':
       case 'profile_approval':
       case 'registration_approval':
+      case 'new_registration':
       case 'approved':
         return 'kym_ch_profile_approval';
 
@@ -640,6 +653,17 @@ class NotificationManager {
     }
   }
 
+  /// Keeps explicitly selected current channels, but never lets old channel IDs
+  /// leak into FCM payloads. Unknown IDs fall back to the channel for the type.
+  static String resolveDispatchChannelId(String? rawType, String? requestedId) {
+    final requested = (requestedId ?? '').trim();
+    if (requested.isNotEmpty &&
+        kAppNotificationChannels.any((channel) => channel.id == requested)) {
+      return requested;
+    }
+    return resolveChannelId(rawType);
+  }
+
   /// Displays a local notification routed to its dedicated channel ID
   static Future<void> showNotification({
     required String title,
@@ -651,7 +675,8 @@ class NotificationManager {
   }) async {
     final channelId = resolveChannelId(type);
     final isMatch = channelId == 'kym_ch_match_ready';
-    final isMessage = channelId == 'kym_ch_chat_messages' || channelId == 'kym_ch_tharavadu_chat';
+    final isMessage = channelId == 'kym_ch_chat_messages' ||
+        channelId == 'kym_ch_tharavadu_chat';
 
     List<AndroidNotificationAction>? actions;
     if (isMatch) {
@@ -696,22 +721,22 @@ class NotificationManager {
 
     final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
-          channel.id,
-          channel.name,
-          channelDescription: channel.description,
-          importance: channel.importance,
-          priority: isMatch || isMessage ? Priority.high : Priority.defaultPriority,
-          playSound: true,
-          sound: soundResource,
-          enableVibration: true,
-          icon: '@mipmap/ic_launcher',
-          audioAttributesUsage: AudioAttributesUsage.notification,
-          enableLights: true,
-          fullScreenIntent: isMatch || channelId == 'kym_ch_call_requests',
-          visibility: NotificationVisibility.public,
-          styleInformation: BigTextStyleInformation(body, contentTitle: title),
-          actions: actions,
-        );
+      channel.id,
+      channel.name,
+      channelDescription: channel.description,
+      importance: channel.importance,
+      priority: isMatch || isMessage ? Priority.high : Priority.defaultPriority,
+      playSound: true,
+      sound: soundResource,
+      enableVibration: true,
+      icon: '@mipmap/ic_launcher',
+      audioAttributesUsage: AudioAttributesUsage.notification,
+      enableLights: true,
+      fullScreenIntent: isMatch || channelId == 'kym_ch_call_requests',
+      visibility: NotificationVisibility.public,
+      styleInformation: BigTextStyleInformation(body, contentTitle: title),
+      actions: actions,
+    );
     const iosDetails = DarwinNotificationDetails(
       presentAlert: true,
       presentBadge: true,
@@ -741,8 +766,33 @@ class NotificationManager {
     required String title,
     required String body,
     Map<String, dynamic>? data,
+    String? actorUid,
+    String? actorEmail,
+    String? recipientUid,
+    String? recipientEmail,
   }) async {
     if (tokens.isEmpty) return {'successCount': 0, 'failureCount': 0};
+    final payload = data ?? const <String, dynamic>{};
+    final resolvedActorUid = actorUid ??
+        (payload['sender_id'] ?? payload['caller_id'] ?? payload['actor_uid'])
+            ?.toString();
+    final resolvedRecipientUid = recipientUid ??
+        (payload['user_id'] ??
+                payload['target_user_id'] ??
+                payload['recipient_id'])
+            ?.toString();
+    if (await NotificationRecipientGuard.isSelfNotification(
+      actorUid: resolvedActorUid,
+      actorEmail: actorEmail ?? payload['sender_email']?.toString(),
+      recipientUid: resolvedRecipientUid,
+      recipientEmail: recipientEmail ?? payload['recipient_email']?.toString(),
+    )) {
+      return {
+        'successCount': 0,
+        'failureCount': tokens.length,
+        'skippedSelf': true
+      };
+    }
 
     // FCM Legacy HTTP API limits registration_ids to 1000 per request.
     // We will batch them into chunks of 500 to guarantee delivery.
@@ -751,9 +801,8 @@ class NotificationManager {
     int totalFailure = 0;
 
     for (var i = 0; i < tokens.length; i += batchSize) {
-      final end = (i + batchSize < tokens.length)
-          ? i + batchSize
-          : tokens.length;
+      final end =
+          (i + batchSize < tokens.length) ? i + batchSize : tokens.length;
       final batch = tokens.sublist(i, end);
 
       final batchResult = await sendFcmViaHttp(batch, title, body, data ?? {});
@@ -859,10 +908,20 @@ class NotificationManager {
           .limit(100)
           .get();
 
-      allTokens = snap.docs
-          .map((d) => d.data()['fcm_token']?.toString() ?? '')
-          .where((t) => t.isNotEmpty)
-          .toList();
+      final currentUser = FirebaseAuth.instance.currentUser;
+      final mockUser = MockData().currentUser;
+      for (final doc in snap.docs) {
+        if (await NotificationRecipientGuard.isSelfNotification(
+          actorUid: currentUser?.uid ?? mockUser?.id,
+          actorEmail: currentUser?.email ?? mockUser?.email,
+          recipientUid: doc.id,
+          recipientProfile: doc.data(),
+        )) {
+          continue;
+        }
+        final token = doc.data()['fcm_token']?.toString() ?? '';
+        if (token.isNotEmpty) allTokens.add(token);
+      }
     } catch (e) {
       debugPrint('Failed to fetch tokens for broadcast: $e');
     }
@@ -884,8 +943,24 @@ class NotificationManager {
     String body,
     String token, {
     Map<String, dynamic>? data,
+    String? actorUid,
+    String? actorEmail,
+    String? recipientUid,
+    String? recipientEmail,
   }) async {
-    await sendPush(tokens: [token], title: title, body: body, data: data);
+    await sendPush(
+      tokens: [token],
+      title: title,
+      body: body,
+      data: data,
+      actorUid: actorUid ??
+          (data?['sender_id'] ?? data?['caller_id'] ?? data?['actor_uid'])
+              ?.toString(),
+      actorEmail: actorEmail ?? data?['sender_email']?.toString(),
+      recipientUid: recipientUid ??
+          (data?['target_user_id'] ?? data?['recipient_id'])?.toString(),
+      recipientEmail: recipientEmail ?? data?['recipient_email']?.toString(),
+    );
   }
 
   Future<void> notifyAdminNewRegistration({
@@ -911,6 +986,14 @@ class NotificationManager {
             email == 'kuricha8@gmail.com' || email == 'support@kurichiyar.com';
 
         if (isAdmin || isKnownAdmin) {
+          if (await NotificationRecipientGuard.isSelfNotification(
+            actorUid: userId,
+            recipientUid: doc.id,
+            recipientEmail: email,
+            recipientProfile: data,
+          )) {
+            continue;
+          }
           final token =
               data['fcm_token']?.toString() ?? data['fcmToken']?.toString();
           if (token != null && token.trim().isNotEmpty) {
@@ -933,7 +1016,6 @@ class NotificationManager {
           'phone': userPhone,
           'sound': 'alert_sound',
           'sound_name': 'alert_sound',
-          'channel_id': 'high_importance_channel_v2',
           'icon': 'ic_launcher',
         },
       );
@@ -961,11 +1043,10 @@ class NotificationManager {
       }
       approvedRow['id'] = approvedDoc.id;
 
-      final String name = (approvedRow['name'] ?? 'പുതിയ പൊരുത്തം')
-          .toString()
-          .trim();
-      final String gender = (approvedRow['gender']?.toString() ?? '')
-          .toLowerCase();
+      final String name =
+          (approvedRow['name'] ?? 'പുതിയ പൊരുത്തം').toString().trim();
+      final String gender =
+          (approvedRow['gender']?.toString() ?? '').toLowerCase();
 
       // Calculate Age
       int age = 22;
@@ -975,29 +1056,27 @@ class NotificationManager {
         age = approvedRow['age'] as int;
       } else if (approvedRow['dob'] != null ||
           approvedRow['date_of_birth'] != null) {
-        final dobStr = (approvedRow['dob'] ?? approvedRow['date_of_birth'])
-            .toString();
+        final dobStr =
+            (approvedRow['dob'] ?? approvedRow['date_of_birth']).toString();
         final dob = DateTime.tryParse(dobStr);
         if (dob != null) {
           age = DateTime.now().year - dob.year;
         }
       }
 
-      final String familyName =
-          (approvedRow['family_name'] ??
-                  approvedRow['house_name'] ??
-                  approvedRow['family'] ??
-                  'കുടുംബം')
-              .toString()
-              .trim();
+      final String familyName = (approvedRow['family_name'] ??
+              approvedRow['house_name'] ??
+              approvedRow['family'] ??
+              'കുടുംബം')
+          .toString()
+          .trim();
 
-      final String tharavaduName =
-          (approvedRow['tharavad_name'] ??
-                  approvedRow['mother_clan_name'] ??
-                  approvedRow['tharavadu'] ??
-                  'തറവാട്')
-              .toString()
-              .trim();
+      final String tharavaduName = (approvedRow['tharavad_name'] ??
+              approvedRow['mother_clan_name'] ??
+              approvedRow['tharavadu'] ??
+              'തറവാട്')
+          .toString()
+          .trim();
 
       String photoUrl =
           (approvedRow['photo_url'] ?? approvedRow['profile_photo_url'] ?? '')
@@ -1013,14 +1092,12 @@ class NotificationManager {
           .collection('kurichiyar_profiles')
           .get();
 
-      final candidateRows = candidateSnap.docs
-          .where((d) => d.id != approvedUserId)
-          .map((d) {
-            final data = d.data();
-            data['id'] = d.id;
-            return data;
-          })
-          .toList();
+      final candidateRows =
+          candidateSnap.docs.where((d) => d.id != approvedUserId).map((d) {
+        final data = d.data();
+        data['id'] = d.id;
+        return data;
+      }).toList();
 
       if (candidateRows.isEmpty) {
         debugPrint(
@@ -1041,7 +1118,19 @@ class NotificationManager {
         final isMaleA = (gender == 'male' || gender == 'ആൺ' || gender == 'm');
         final isMaleB =
             (candGender == 'male' || candGender == 'ആൺ' || candGender == 'm');
-        if (isMaleA == isMaleB) continue;
+        if (isMaleA == isMaleB) {
+          continue;
+        }
+
+        final candidateId = row['id']?.toString();
+        if (await NotificationRecipientGuard.isSelfNotification(
+          actorUid: approvedUserId,
+          recipientUid: candidateId,
+          recipientEmail: row['email']?.toString(),
+          recipientProfile: row,
+        )) {
+          continue;
+        }
 
         final candidateUserProfile = UserProfile.fromMap(row);
 
@@ -1052,7 +1141,8 @@ class NotificationManager {
         );
 
         if (isCompatible) {
-          final token = row['fcm_token']?.toString() ?? row['fcmToken']?.toString();
+          final token =
+              row['fcm_token']?.toString() ?? row['fcmToken']?.toString();
           final candId = row['id']?.toString();
           if (token != null && token.isNotEmpty) {
             matchingTokens.add(token);
@@ -1088,16 +1178,22 @@ class NotificationManager {
           'sender_id': approvedUserId,
           'sound': 'match_found',
           'sound_name': 'match_found',
-          'channel_id': 'kurichiyar_matches_channel_v2',
           'icon': 'ic_launcher',
           if (photoUrl.isNotEmpty) 'image_url': photoUrl,
           if (photoUrl.isNotEmpty) 'image': photoUrl,
         },
+        actorUid: approvedUserId,
       );
 
       // Save notification to DB for matching candidates
       for (final candId in matchingUserIds) {
         try {
+          if (await NotificationRecipientGuard.isSelfNotification(
+            actorUid: approvedUserId,
+            recipientUid: candId,
+          )) {
+            continue;
+          }
           await FirebaseFirestore.instance.collection('notifications').add({
             'user_id': candId,
             'title': notificationTitle,
@@ -1122,7 +1218,18 @@ class NotificationManager {
     required String title,
     required String body,
     String? imageUrl,
+    String? actorUid,
+    String? actorEmail,
+    String? recipientEmail,
   }) async {
+    if (await NotificationRecipientGuard.isSelfNotification(
+      actorUid: actorUid,
+      actorEmail: actorEmail,
+      recipientUid: target,
+      recipientEmail: recipientEmail,
+    )) {
+      return;
+    }
     String finalToken = target;
     try {
       final doc = await FirebaseFirestore.instance
@@ -1144,8 +1251,12 @@ class NotificationManager {
   }
 
   /// Look up recipient FCM token across target UID and normalized email in Firestore and Supabase
-  Future<String?> getUserFcmToken(String targetUserId, [String? targetEmail]) async {
-    if (targetUserId.trim().isEmpty && (targetEmail == null || targetEmail.trim().isEmpty)) return null;
+  Future<String?> getUserFcmToken(String targetUserId,
+      [String? targetEmail]) async {
+    if (targetUserId.trim().isEmpty &&
+        (targetEmail == null || targetEmail.trim().isEmpty)) {
+      return null;
+    }
 
     final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
       targetEmail ?? (targetUserId.contains('@') ? targetUserId : null),
@@ -1166,7 +1277,8 @@ class NotificationManager {
     for (final docId in targetDocIds) {
       for (final col in ['kurichiyar_profiles', 'users']) {
         try {
-          final doc = await FirebaseFirestore.instance.collection(col).doc(docId).get();
+          final doc =
+              await FirebaseFirestore.instance.collection(col).doc(docId).get();
           if (doc.exists && doc.data() != null) {
             final data = doc.data()!;
             final token = data['fcm_token']?.toString() ??
@@ -1174,7 +1286,8 @@ class NotificationManager {
                 data['fcm_device_token']?.toString() ??
                 data['token']?.toString();
             if (token != null && token.trim().isNotEmpty) {
-              debugPrint('[NotificationManager] Found FCM token in $col/$docId');
+              debugPrint(
+                  '[NotificationManager] Found FCM token in $col/$docId');
               return token.trim();
             }
           }
@@ -1197,7 +1310,8 @@ class NotificationManager {
                 data['fcmToken']?.toString() ??
                 data['token']?.toString();
             if (token != null && token.trim().isNotEmpty) {
-              debugPrint('[NotificationManager] Found FCM token by email in $col for $cleanEmail');
+              debugPrint(
+                  '[NotificationManager] Found FCM token by email in $col for $cleanEmail');
               return token.trim();
             }
           }
@@ -1216,7 +1330,8 @@ class NotificationManager {
           .trim();
 
       final res = await http.get(
-        Uri.parse('$supabaseUrl/rest/v1/users?id=eq.$targetUserId&select=fcm_token'),
+        Uri.parse(
+            '$supabaseUrl/rest/v1/users?id=eq.$targetUserId&select=fcm_token'),
         headers: {
           'apikey': anonKey,
           'Authorization': 'Bearer $anonKey',

@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import '../../core/services/direct_support_call_service.dart';
+import '../../core/services/main_screen_access_guard.dart';
 import '../../core/services/malayalam_tts_service.dart';
 import '../../core/services/notification_manager.dart';
 import '../../core/services/rule_based_chatbot_service.dart';
@@ -67,7 +68,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
   bool _isTranscribing = false;
   int _recordingSeconds = 0;
   Timer? _recordingTimer;
-  double _maxRecordedAmplitude = -160.0; // Audio energy tracking for noise floor & silence detection
+  double _maxRecordedAmplitude =
+      -160.0; // Audio energy tracking for noise floor & silence detection
 
   // Two-Way Live Conversational Voice Mode (Interactive Voice Chat)
   bool _isLiveVoiceMode = false;
@@ -204,8 +206,12 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
     if (!_isLiveVoiceMode || !mounted) return;
 
     try {
-      try { await MalayalamTtsService.instance.stop(); } catch (_) {}
-      try { await VoiceoverPlayer.instance.stop(); } catch (_) {}
+      try {
+        await MalayalamTtsService.instance.stop();
+      } catch (_) {}
+      try {
+        await VoiceoverPlayer.instance.stop();
+      } catch (_) {}
 
       // Flush OS speaker buffer before opening microphone to prevent self-hearing TTS
       await Future.delayed(const Duration(milliseconds: 300));
@@ -214,7 +220,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
       String? filePath;
       if (kIsWeb) {
         await _audioRecorder.start(
-          MalayalamSpeechService.instance.getHighSensitivityRecordConfig(isWeb: true),
+          MalayalamSpeechService.instance
+              .getHighSensitivityRecordConfig(isWeb: true),
           path: '',
         );
       } else {
@@ -222,7 +229,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
         filePath =
             '${tempDir.path}/live_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
         await _audioRecorder.start(
-          MalayalamSpeechService.instance.getHighSensitivityRecordConfig(isWeb: false),
+          MalayalamSpeechService.instance
+              .getHighSensitivityRecordConfig(isWeb: false),
           path: filePath,
         );
       }
@@ -236,7 +244,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
       });
 
       _recordingTimer?.cancel();
-      _recordingTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      _recordingTimer =
+          Timer.periodic(const Duration(seconds: 1), (timer) async {
         if (!mounted || !_isLiveVoiceMode) {
           timer.cancel();
           return;
@@ -307,9 +316,9 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
       // High sensitivity vocal energy detection (-75.0 dBFS, >= 250 bytes)
       final bool hasSufficientAudioEnergy =
           MalayalamSpeechService.instance.hasSufficientAudioEnergy(
-            maxRecordedAmplitude: _maxRecordedAmplitude,
-            byteLength: audioBytes?.length ?? 0,
-          );
+        maxRecordedAmplitude: _maxRecordedAmplitude,
+        byteLength: audioBytes?.length ?? 0,
+      );
 
       if (audioBytes != null &&
           audioBytes.isNotEmpty &&
@@ -472,7 +481,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
       String? filePath;
       if (kIsWeb) {
         await _audioRecorder.start(
-          MalayalamSpeechService.instance.getHighSensitivityRecordConfig(isWeb: true),
+          MalayalamSpeechService.instance
+              .getHighSensitivityRecordConfig(isWeb: true),
           path: '',
         );
       } else {
@@ -480,7 +490,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
         filePath =
             '${tempDir.path}/chat_voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
         await _audioRecorder.start(
-          MalayalamSpeechService.instance.getHighSensitivityRecordConfig(isWeb: false),
+          MalayalamSpeechService.instance
+              .getHighSensitivityRecordConfig(isWeb: false),
           path: filePath,
         );
       }
@@ -493,7 +504,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
       });
 
       _recordingTimer?.cancel();
-      _recordingTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      _recordingTimer =
+          Timer.periodic(const Duration(seconds: 1), (timer) async {
         try {
           final amp = await _audioRecorder.getAmplitude();
           if (amp.current > _maxRecordedAmplitude) {
@@ -551,9 +563,9 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
       // High sensitivity vocal energy detection (-75.0 dBFS, >= 250 bytes)
       final bool hasSufficientAudioEnergy =
           MalayalamSpeechService.instance.hasSufficientAudioEnergy(
-            maxRecordedAmplitude: _maxRecordedAmplitude,
-            byteLength: audioBytes?.length ?? 0,
-          );
+        maxRecordedAmplitude: _maxRecordedAmplitude,
+        byteLength: audioBytes?.length ?? 0,
+      );
 
       if (audioBytes != null &&
           audioBytes.isNotEmpty &&
@@ -629,7 +641,10 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
   }
 
   bool _matchesDocTarget(Map<String, dynamic> data, Set<String> targetIds) {
-    final msgUid = (data['user_id'] ?? data['recipient_id'] ?? data['uid'] ?? '').toString().trim();
+    final msgUid =
+        (data['user_id'] ?? data['recipient_id'] ?? data['uid'] ?? '')
+            .toString()
+            .trim();
     if (msgUid.isNotEmpty && targetIds.contains(msgUid)) return true;
     final msgEmail = ProfileEmailLookupHelper.normalizeEmail(
       data['email'] ?? data['recipient_email'] ?? data['user_email'],
@@ -687,9 +702,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
   Future<void> _fetchMessages() async {
     try {
       final targetIds = _resolveTargetIds();
-      final snap = await FirebaseFirestore.instance
-          .collection('support_messages')
-          .get();
+      final snap =
+          await FirebaseFirestore.instance.collection('support_messages').get();
 
       if (mounted) {
         final Map<String, Map<String, dynamic>> dedupDocs = {};
@@ -729,9 +743,13 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
     try {
       final nowIso = DateTime.now().toUtc().toIso8601String();
       final unreadIds = _messages
-          .where((m) => m['is_from_admin'] == true && m['read_by_user'] == false)
+          .where(
+              (m) => m['is_from_admin'] == true && m['read_by_user'] == false)
           .map((m) => m['id']?.toString() ?? '')
-          .where((id) => id.isNotEmpty && !id.startsWith('temp_') && !id.startsWith('bot_'))
+          .where((id) =>
+              id.isNotEmpty &&
+              !id.startsWith('temp_') &&
+              !id.startsWith('bot_'))
           .toSet();
       if (unreadIds.isEmpty) return;
 
@@ -832,19 +850,22 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
           text.contains("ചെക്കൻ") ||
           text.contains("പെൺ") ||
           text.contains("ആൺ")) {
-        botResponseText = RuleBasedChatbotService.instance.processConversationalCompatibility(
+        botResponseText =
+            RuleBasedChatbotService.instance.processConversationalCompatibility(
           text,
           currentUserName: widget.userName,
           currentUserGender: _userGender,
           currentUserTharavadu: _userTharavadu,
         );
-        matchingProfiles = []; // Strictly no profile cards rendered in Support Assistant
+        matchingProfiles =
+            []; // Strictly no profile cards rendered in Support Assistant
       }
 
       // 0ms Fast-Path: If query matches known community rules, chips or intents, respond instantly
       if (botResponseText == null &&
           RuleBasedChatbotService.instance.hasDirectMatch(text)) {
-        botResponseText = RuleBasedChatbotService.instance.processConversationalCompatibility(
+        botResponseText =
+            RuleBasedChatbotService.instance.processConversationalCompatibility(
           text,
           currentUserName: widget.userName,
           currentUserGender: _userGender,
@@ -865,7 +886,9 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
             text,
             language: targetLang,
             conversationHistory: history,
-          ).timeout(const Duration(seconds: 4)); // Tight 4-second timeout for instant real-time response
+          ).timeout(const Duration(
+              seconds:
+                  4)); // Tight 4-second timeout for instant real-time response
         } catch (e) {
           debugPrint('Gemini chatbot error or timeout: $e');
           botResponseText = null;
@@ -891,7 +914,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
             "ക്ഷമിക്കണം, ചെറിയൊരു കണക്ഷൻ തടസ്സം നേരിട്ടു. താങ്കൾ ചോദിച്ച കാര്യം ഒന്നുകൂടി വ്യക്തമാക്കാമോ? (ഉദാഹരണത്തിന്: നിങ്ങളുടെ തറവാട്ടുപേര് നൽകിയാൽ അനുയോജ്യമായ മാച്ചുകൾ കണ്ടെത്താൻ സഹായിക്കാം, അല്ലെങ്കിൽ താഴെയുള്ള ലൈവ് അഡ്മിൻ ബട്ടൺ വഴിയും ബന്ധപ്പെടാം).";
       }
 
-      final isEscalated = RuleBasedChatbotService.instance.isEscalationRequested(
+      final isEscalated =
+          RuleBasedChatbotService.instance.isEscalationRequested(
         text,
       );
       final botNowIso = DateTime.now().toUtc().toIso8601String();
@@ -949,7 +973,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
           'read_by_admin': true,
           'status': 'read',
           'created_at': botNowIso,
-          if (matchingProfiles.isNotEmpty) 'matching_profiles': matchingProfiles,
+          if (matchingProfiles.isNotEmpty)
+            'matching_profiles': matchingProfiles,
         }).timeout(const Duration(seconds: 4));
       } catch (e) {
         debugPrint('Error saving bot message to DB: $e');
@@ -1027,6 +1052,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
             'user_id': widget.userId,
             'is_escalated_to_admin': 'true',
           },
+          actorUid: widget.userId,
+          recipientUid: adminId,
         );
       }
     } catch (err) {
@@ -1093,7 +1120,7 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
             if (Navigator.canPop(context)) {
               Navigator.pop(context);
             } else {
-              Navigator.pushReplacementNamed(context, '/home');
+              MainScreenAccessGuard.navigateIfAllowed(context, replace: true);
             }
           },
         ),
@@ -1141,7 +1168,9 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
                 ? 'ലൈവ് വോയ്‌സ് മോഡ് നിർത്തുക (Exit Live Voice)'
                 : 'തത്സമയ സംഭാഷണം (Two-Way Live Voice Mode)',
             icon: Icon(
-              _isLiveVoiceMode ? Icons.record_voice_over : Icons.record_voice_over_outlined,
+              _isLiveVoiceMode
+                  ? Icons.record_voice_over
+                  : Icons.record_voice_over_outlined,
               color: _isLiveVoiceMode ? Colors.amberAccent : Colors.white,
               size: 20,
             ),
@@ -1177,7 +1206,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
                 color: Colors.green.shade700,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.phone_in_talk, color: Colors.white, size: 15),
+              child: const Icon(Icons.phone_in_talk,
+                  color: Colors.white, size: 15),
             ),
             onPressed: _initiateLiveAdminCall,
           ),
@@ -1185,7 +1215,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 2),
             constraints: const BoxConstraints(),
             tooltip: 'സപ്പോർട്ട് ലോബി',
-            icon: const Icon(Icons.meeting_room_outlined, color: Colors.white, size: 20),
+            icon: const Icon(Icons.meeting_room_outlined,
+                color: Colors.white, size: 20),
             onPressed: () {
               Navigator.push(
                 context,
@@ -1326,8 +1357,7 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
                                 .toLowerCase();
                             final rawAdmin = msg['is_from_admin'];
                             final senderId = msg['sender_id']?.toString();
-                            final isFromAdmin =
-                                rawAdmin == true ||
+                            final isFromAdmin = rawAdmin == true ||
                                 rawAdmin == 1 ||
                                 rawAdmin.toString().toLowerCase() == 'true' ||
                                 msg['is_admin_reply'] == true ||
@@ -1374,18 +1404,19 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
                               senderTitle: isMe
                                   ? 'നിങ്ങൾ (You)'
                                   : (senderType == 'bot' ||
-                                            msg['is_bot'] == true
-                                        ? '🤖 എഐ സപ്പോർട്ട് അസിസ്റ്റന്റ്'
-                                        : 'സപ്പോർട്ട് ടീം'),
+                                          msg['is_bot'] == true
+                                      ? '🤖 എഐ സപ്പോർട്ട് അസിസ്റ്റന്റ്'
+                                      : 'സപ്പോർട്ട് ടീം'),
                               showDateDivider: showDivider,
                               dateDividerText: dividerText,
                               onSpeakTap: !isMe
                                   ? () => _speakMessage(
-                                      msg['message']?.toString() ?? '',
-                                    )
+                                        msg['message']?.toString() ?? '',
+                                      )
                                   : null,
                               onLiveAdminCallTap: _initiateLiveAdminCall,
-                              onSuggestedReplyTap: (reply) => _sendMessage(reply),
+                              onSuggestedReplyTap: (reply) =>
+                                  _sendMessage(reply),
                               onOpenLineageCheckerTap: () {
                                 Navigator.push(
                                   context,
@@ -1429,9 +1460,10 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
                       itemCount: chips.length,
                       itemBuilder: (context, idx) {
                         final chipText = chips[idx];
-                        final isEscalateChip = chipText.contains("Live Admin") ||
-                            chipText.contains("അഡ്മിൻ") ||
-                            chipText.contains("Call Admin");
+                        final isEscalateChip =
+                            chipText.contains("Live Admin") ||
+                                chipText.contains("അഡ്മിൻ") ||
+                                chipText.contains("Call Admin");
                         return Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: ActionChip(
@@ -1572,8 +1604,10 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
                 // Two-Way Live Conversational Voice Mode Overlay / Floating Bar
                 if (_isLiveVoiceMode)
                   Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    margin:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
                         colors: [Color(0xFF000080), Color(0xFF1E3A8A)],
@@ -1583,7 +1617,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
                       borderRadius: BorderRadius.circular(20),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF000080).withValues(alpha: 0.35),
+                          color:
+                              const Color(0xFF000080).withValues(alpha: 0.35),
                           blurRadius: 10,
                           offset: const Offset(0, 4),
                         ),
@@ -1601,21 +1636,26 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
                               color: _liveVoiceState == LiveVoiceState.listening
                                   ? Colors.redAccent.withValues(alpha: 0.25)
                                   : (_liveVoiceState == LiveVoiceState.speaking
-                                      ? Colors.tealAccent.withValues(alpha: 0.25)
-                                      : Colors.amberAccent.withValues(alpha: 0.25)),
+                                      ? Colors.tealAccent
+                                          .withValues(alpha: 0.25)
+                                      : Colors.amberAccent
+                                          .withValues(alpha: 0.25)),
                             ),
                             child: Center(
                               child: Icon(
                                 _liveVoiceState == LiveVoiceState.listening
                                     ? Icons.mic_rounded
-                                    : (_liveVoiceState == LiveVoiceState.speaking
+                                    : (_liveVoiceState ==
+                                            LiveVoiceState.speaking
                                         ? Icons.volume_up_rounded
                                         : Icons.hourglass_top_rounded),
-                                color: _liveVoiceState == LiveVoiceState.listening
-                                    ? Colors.redAccent
-                                    : (_liveVoiceState == LiveVoiceState.speaking
-                                        ? Colors.tealAccent
-                                        : Colors.amberAccent),
+                                color:
+                                    _liveVoiceState == LiveVoiceState.listening
+                                        ? Colors.redAccent
+                                        : (_liveVoiceState ==
+                                                LiveVoiceState.speaking
+                                            ? Colors.tealAccent
+                                            : Colors.amberAccent),
                                 size: 20,
                               ),
                             ),
@@ -1656,25 +1696,36 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
                                 backgroundColor: Colors.green.shade600,
                                 foregroundColor: Colors.white,
                                 elevation: 0,
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 6),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14)),
                               ),
                               icon: const Icon(Icons.send_rounded, size: 13),
-                              label: const Text('അയക്കുക', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+                              label: const Text('അയക്കുക',
+                                  style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.bold)),
                               onPressed: _finishLiveVoiceTurnAndSend,
                             ),
                             const SizedBox(width: 4),
-                          ] else if (_liveVoiceState == LiveVoiceState.speaking) ...[
+                          ] else if (_liveVoiceState ==
+                              LiveVoiceState.speaking) ...[
                             ElevatedButton.icon(
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.orange.shade700,
                                 foregroundColor: Colors.white,
                                 elevation: 0,
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 6),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14)),
                               ),
                               icon: const Icon(Icons.mic_rounded, size: 13),
-                              label: const Text('ചോദിക്കുക', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold)),
+                              label: const Text('ചോദിക്കുക',
+                                  style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.bold)),
                               onPressed: () {
                                 MalayalamTtsService.instance.stop();
                                 _startLiveVoiceTurn();
@@ -1685,8 +1736,10 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
                           IconButton(
                             tooltip: 'ലൈവ് മോഡ് നിർത്തുക (Exit Live Mode)',
                             padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                            icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
+                            constraints: const BoxConstraints(
+                                minWidth: 32, minHeight: 32),
+                            icon: const Icon(Icons.close_rounded,
+                                color: Colors.white70, size: 20),
                             onPressed: _stopLiveVoiceMode,
                           ),
                         ],
@@ -1722,7 +1775,8 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
                             child: IconButton(
                               tooltip: 'തത്സമയ സംഭാഷണം (Live Voice Mode)',
                               padding: const EdgeInsets.all(8),
-                              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                              constraints: const BoxConstraints(
+                                  minWidth: 40, minHeight: 40),
                               icon: const Icon(
                                 Icons.record_voice_over_rounded,
                                 color: Color(0xFF8C6D32),
@@ -1734,16 +1788,21 @@ class _UserSupportChatScreenState extends State<UserSupportChatScreen> {
                           const SizedBox(width: 4),
                           // Single Turn Voice Recording Button
                           Material(
-                            color: _isRecording ? Colors.red.shade100 : Colors.transparent,
+                            color: _isRecording
+                                ? Colors.red.shade100
+                                : Colors.transparent,
                             shape: const CircleBorder(),
                             child: IconButton(
                               tooltip: _isRecording
                                   ? 'റെക്കോർഡിംഗ് നിർത്തുക (Stop & Transcribe)'
                                   : 'വോയ്‌സ് റെക്കോർഡിംഗ് (Voice Record)',
                               padding: const EdgeInsets.all(8),
-                              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                              constraints: const BoxConstraints(
+                                  minWidth: 40, minHeight: 40),
                               icon: Icon(
-                                _isRecording ? Icons.stop_circle_rounded : Icons.mic_rounded,
+                                _isRecording
+                                    ? Icons.stop_circle_rounded
+                                    : Icons.mic_rounded,
                                 color: _isRecording
                                     ? Colors.red.shade800
                                     : const Color(0xFF000080),

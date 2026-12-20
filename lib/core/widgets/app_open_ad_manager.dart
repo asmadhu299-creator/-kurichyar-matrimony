@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../services/ad_frequency_controller.dart';
 import '../services/ad_status_service.dart';
+import '../services/admob_service.dart';
 
 class AppOpenAdManager {
   static final AppOpenAdManager _instance = AppOpenAdManager._internal();
@@ -18,9 +19,6 @@ class AppOpenAdManager {
   final Duration maxCacheDuration = const Duration(hours: 4);
   DateTime? _appOpenLoadTime;
 
-  // Test App Open Ad Unit ID
-  final String _adUnitId = 'ca-app-pub-3940256099942544/9257395921';
-
   Future<void> loadAd() async {
     final isPremiumUser = AdStatusService.instance.isPremiumUser;
     if (isPremiumUser) {
@@ -29,8 +27,15 @@ class AppOpenAdManager {
       return;
     }
 
+    final adUnitId = AdMobService.resolveAppOpenAdUnitId();
+    if (adUnitId.isEmpty) {
+      debugPrint(
+          '[AppOpenAdManager] Release AdMob app-open unit ID is not configured.');
+      return;
+    }
+
     AppOpenAd.load(
-      adUnitId: _adUnitId,
+      adUnitId: adUnitId,
       request: const AdRequest(),
       adLoadCallback: AppOpenAdLoadCallback(
         onAdLoaded: (ad) {

@@ -13,6 +13,7 @@ import '../registration/theme/registration_theme.dart';
 import '../../core/widgets/logo_widget.dart';
 import '../../core/utils/email_helper.dart';
 import '../../core/services/firebase_auth_service.dart';
+import '../../core/services/main_screen_access_guard.dart';
 import '../../core/services/registration_route_helper.dart';
 import 'widgets/agent_login_view.dart';
 
@@ -324,20 +325,8 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
         );
 
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'ഏജന്റ് രജിസ്ട്രേഷൻ വിജയകരമായി പൂർത്തിയായി! ഏജന്റ് ഡാഷ്‌ബോർഡിലേക്ക് സ്വാഗതം.',
-              ),
-              backgroundColor: Colors.green,
-            ),
-          );
-          // Directly enter Agent Dashboard (Bypass pending screen)
-          Navigator.pushNamedAndRemoveUntil(
-            context,
-            '/home',
-            (route) => false,
-          );
+          // Enforce double admin approval + waiting consent before Main Screen
+          await MainScreenAccessGuard.navigateIfAllowed(context);
         }
       } else {
         throw Exception('Failed to create user.');

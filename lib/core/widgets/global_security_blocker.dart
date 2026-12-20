@@ -17,6 +17,7 @@ class _GlobalSecurityBlockerState extends State<GlobalSecurityBlocker> {
   StreamSubscription<User?>? _authSub;
 
   bool _isBanned = false;
+  String? _subscribedUid;
 
   @override
   void initState() {
@@ -26,27 +27,35 @@ class _GlobalSecurityBlockerState extends State<GlobalSecurityBlocker> {
 
       _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
         if (mounted) {
-          _checkAndSubscribe();
+          _checkAndSubscribe(user);
         }
       });
     } catch (_) {}
   }
 
-  void _checkAndSubscribe() {
-    User? user;
-    try {
-      user = FirebaseAuth.instance.currentUser;
-    } catch (_) {}
+  void _checkAndSubscribe([User? authUser]) {
+    User? user = authUser;
+    if (user == null) {
+      try {
+        user = FirebaseAuth.instance.currentUser;
+      } catch (_) {}
+    }
 
     if (user == null) {
+      _subscribedUid = null;
       _cancelSubscription();
-      if (mounted) {
+      if (mounted && _isBanned) {
         setState(() {
           _isBanned = false;
         });
       }
       return;
     }
+
+    if (_subscribedUid == user.uid && _profileSubscription != null) {
+      return;
+    }
+    _subscribedUid = user.uid;
 
     try {
       _profileSubscription?.cancel();
@@ -65,9 +74,11 @@ class _GlobalSecurityBlockerState extends State<GlobalSecurityBlocker> {
               dbStatus != 'LIVE' &&
               dbStatus != 'APPROVED';
 
-          setState(() {
-            _isBanned = isBanned;
-          });
+          if (_isBanned != isBanned) {
+            setState(() {
+              _isBanned = isBanned;
+            });
+          }
         },
         onError: (err) {
           debugPrint('GlobalSecurityBlocker stream error: $err');

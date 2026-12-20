@@ -73,11 +73,14 @@ class _HomeTabState extends State<HomeTab> {
     super.initState();
     _loadExclusions();
     _fetchMutualViews();
-    MockData().addListener(_onMockDataChanged);
     _scrollController.addListener(_onScroll);
-    if (!MockData().isProfilesSynced && MockData().profiles.isEmpty) {
-      MockData().syncProfilesFromDatabase(limit: 15);
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          !MockData().isProfilesSynced &&
+          MockData().profiles.isEmpty) {
+        unawaited(MockData().syncProfilesFromDatabase(limit: 15));
+      }
+    });
     
     _shakeDetector = ShakeDetector.autoStart(
       onPhoneShake: (_) => _handleShakeToChange(),
@@ -154,12 +157,21 @@ class _HomeTabState extends State<HomeTab> {
   void _onScroll() {
     if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 200) {
       if (!_isLoadingMore && MockData().isProfilesSynced) {
-        _loadMoreProfiles();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              _scrollController.hasClients &&
+              !_isLoadingMore &&
+              _scrollController.position.pixels >=
+                  _scrollController.position.maxScrollExtent - 200) {
+            unawaited(_loadMoreProfiles());
+          }
+        });
       }
     }
   }
 
   Future<void> _loadMoreProfiles() async {
+    if (!mounted || _isLoadingMore) return;
     setState(() => _isLoadingMore = true);
     final currentOffset = MockData().profiles.length;
     await MockData().syncProfilesFromDatabase(limit: 15, offset: currentOffset);
@@ -196,12 +208,7 @@ class _HomeTabState extends State<HomeTab> {
     _searchController.dispose();
     _debounce?.cancel();
     _profileSubscription?.cancel();
-    MockData().removeListener(_onMockDataChanged);
     super.dispose();
-  }
-
-  void _onMockDataChanged() {
-    if (mounted) setState(() {});
   }
 
   void _onSearchChanged(String query) {
@@ -248,7 +255,7 @@ class _HomeTabState extends State<HomeTab> {
         }
       }
 
-      if (!MatchingController().isApprovedStatus(profile) && !profile.isApproved) {
+      if (!MatchingController.isApprovedStatus(profile) && !profile.isApproved) {
         return false;
       }
       if (profile.profileStatus == ProfileStatus.married) return false;

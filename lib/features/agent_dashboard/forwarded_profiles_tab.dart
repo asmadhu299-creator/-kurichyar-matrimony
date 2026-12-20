@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/backend/canonical_identity.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/photo_helper.dart';
 import 'profile_review_card.dart';
@@ -46,6 +47,11 @@ class _ForwardedProfilesTabState extends State<ForwardedProfilesTab> {
                   itemCount: list.length,
                   itemBuilder: (_, index) {
                     final p = list[index];
+                    final displayId = CanonicalIdentity.resolveEmailUid(
+                      email: p.email,
+                      fallbackUid: p.id,
+                      rawData: p.rawProfileData,
+                    );
                     final isReview = !p.isApproved;
                     final photo = getSafePhotoUrl(p, rawProfileData: p.rawProfileData);
                     final hasPhoto = photo.startsWith('http');
@@ -53,8 +59,12 @@ class _ForwardedProfilesTabState extends State<ForwardedProfilesTab> {
                       margin: const EdgeInsets.only(bottom: 12),
                       child: ListTile(
                         leading: CircleAvatar(backgroundImage: hasPhoto ? NetworkImage(photo) : null, child: hasPhoto ? null : const Icon(Icons.person)),
-                        title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text('${p.email.isNotEmpty ? "${p.email} • " : ""}${isReview ? "പരിശോധനയിൽ" : "അംഗീകരിച്ചു"}'),
+                        title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis),
+                        subtitle: Text(
+                          '${displayId.isNotEmpty ? "ID: $displayId • " : ""}${isReview ? "പരിശോധനയിൽ" : "അംഗീകരിച്ചു"}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                         trailing: Icon(isReview ? Icons.hourglass_top : Icons.check_circle, color: isReview ? Colors.orange : Colors.green),
                         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileReviewCard(profile: p))).then((_) {
                           if (mounted) setState(() => _forwardedStream = _createStream());

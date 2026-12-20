@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import '../models/user_profile.dart';
 import '../utils/mock_data.dart';
 import 'notification_manager.dart';
+import 'notification_recipient_guard.dart';
 import 'match_status_security_service.dart';
 
 /// Backend coordination service for user express interests across Firestore and Supabase
@@ -35,9 +36,8 @@ class InterestBackendService {
       return 'ഒരേ വയസ്സ് (Same Age)';
     }
 
-    final String relStr = targetAge > myAge
-        ? 'മൂത്തയാൾ (Older)'
-        : 'ഇളയയാൾ (Younger)';
+    final String relStr =
+        targetAge > myAge ? 'മൂത്തയാൾ (Older)' : 'ഇളയയാൾ (Younger)';
     return '$diff വയസ്സ് വ്യത്യാസം ($diff Years $relStr)';
   }
 
@@ -52,7 +52,8 @@ class InterestBackendService {
   }
 
   /// Queries Supabase REST API `user_express_interests` for status
-  static Future<({bool found, String? status, String? senderId, String? receiverId})>
+  static Future<
+          ({bool found, String? status, String? senderId, String? receiverId})>
       querySupabaseInterest({
     required String currentUserId,
     required String targetId,
@@ -206,10 +207,7 @@ class InterestBackendService {
     final roomId = currentUserId.compareTo(targetId) < 0
         ? '${currentUserId}_$targetId'
         : '${targetId}_$currentUserId';
-    await FirebaseFirestore.instance
-        .collection('chat_rooms')
-        .doc(roomId)
-        .set({
+    await FirebaseFirestore.instance.collection('chat_rooms').doc(roomId).set({
       'users': [currentUserId, targetId],
       'is_approved_by_admin': true,
       'is_mutual_accepted': true,
@@ -268,12 +266,30 @@ class InterestBackendService {
     required String targetId,
     required bool isMutual,
   }) {
+    unawaited(_dispatchNotificationChecked(
+      currentUserId: currentUserId,
+      targetId: targetId,
+      isMutual: isMutual,
+    ));
+  }
+
+  static Future<void> _dispatchNotificationChecked({
+    required String currentUserId,
+    required String targetId,
+    required bool isMutual,
+  }) async {
+    if (await NotificationRecipientGuard.isSelfNotification(
+      actorUid: currentUserId,
+      recipientUid: targetId,
+    )) {
+      return;
+    }
     final me = MockData().currentUser;
     final myName = me?.name ?? 'ഒരു ഉപയോക്താവ്';
 
     if (!isMutual) {
       try {
-        FirebaseFirestore.instance.collection('notifications').add({
+        await FirebaseFirestore.instance.collection('notifications').add({
           'user_id': targetId,
           'sender_id': currentUserId,
           'sender_name': myName,
@@ -289,17 +305,19 @@ class InterestBackendService {
 
       NotificationManager.instance.sendTargetedTestNotification(
         target: targetId,
+        actorUid: currentUserId,
         title: '🔔 $myName നിങ്ങൾക്ക് താല്പര്യം അറിയിച്ചിരിക്കുന്നു!',
         body: '$myName നിങ്ങൾക്ക് താല്പര്യം അറിയിച്ചിട്ടുണ്ട്.',
       );
     } else {
       try {
-        FirebaseFirestore.instance.collection('notifications').add({
+        await FirebaseFirestore.instance.collection('notifications').add({
           'user_id': targetId,
           'sender_id': currentUserId,
           'sender_name': myName,
           'title': '🎉 പരസ്പര പൊരുത്തം! (Mutual Match)',
-          'body': '$myName നിങ്ങളുടെ താല്പര്യം സ്വീകരിച്ചു! ചാറ്റും കോളുകളും അൺലോക്ക് ആയി.',
+          'body':
+              '$myName നിങ്ങളുടെ താല്പര്യം സ്വീകരിച്ചു! ചാറ്റും കോളുകളും അൺലോക്ക് ആയി.',
           'type': 'mutual_interest',
           'created_at': FieldValue.serverTimestamp(),
           'is_read': false,
@@ -308,10 +326,11 @@ class InterestBackendService {
 
       NotificationManager.instance.sendTargetedTestNotification(
         target: targetId,
+        actorUid: currentUserId,
         title: '🎉 പരസ്പര പൊരുത്തം! (Mutual Match)',
-        body: '$myName നിങ്ങളുടെ താല്പര്യം സ്വീകരിച്ചു! ചാറ്റും കോളുകളും അൺലോക്ക് ആയി.',
+        body:
+            '$myName നിങ്ങളുടെ താല്പര്യം സ്വീകരിച്ചു! ചാറ്റും കോളുകളും അൺലോക്ക് ആയി.',
       );
     }
   }
 }
-

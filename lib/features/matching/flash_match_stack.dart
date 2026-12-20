@@ -8,6 +8,7 @@ import '../../core/utils/mock_data.dart';
 import '../../l10n/app_localizations.dart';
 import '../../core/services/global_features_service.dart';
 import '../../core/services/matching_service.dart';
+import '../../core/services/verified_entitlement_registry.dart';
 import '../../core/widgets/universal_profile_card.dart';
 import 'match_success_sheet.dart';
 // നമ്മൾ ഉണ്ടാക്കിയ MoietyVoiceService ഇവിടെ ഇംപോർട്ട് ചെയ്തു
@@ -302,7 +303,7 @@ class _FlashMatchStackState extends State<FlashMatchStack> {
 
               final me = MockData().currentUser;
               final isPremium =
-                  me != null && me.subscriptionTier != SubscriptionTier.free;
+                  me != null && VerifiedEntitlementRegistry.isActiveFor(me);
               final isLocked = !isPremium && index >= 2;
 
               return SizedBox(

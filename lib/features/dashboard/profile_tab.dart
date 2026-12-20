@@ -2,12 +2,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
+import '../../core/backend/canonical_identity.dart';
 import '../../core/models/models.dart';
 import '../../core/theme/subscription_theme.dart';
 import '../../core/services/email_registration_lookup.dart';
 import '../../core/services/profile_email_lookup_helper.dart';
+import '../../core/services/session_identity_guard.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/utils/photo_helper.dart';
 import '../../features/clan_feed/tharavadu_list.dart';
@@ -50,31 +53,67 @@ class _ProfileTabState extends State<ProfileTab> {
 
   Future<void> _loadData() async {
     try {
-      final me = MockData().currentUser;
-      if (me != null && mounted) {
+      final fbUser = Firebase.apps.isNotEmpty
+          ? FirebaseAuth.instance.currentUser
+          : null;
+      final prefs = await SharedPreferences.getInstance();
+      final memUser = MockData().currentUser;
+      final bool memMatches = memUser != null &&
+          (fbUser == null ||
+              SessionIdentityGuard.profileMatchesFirebaseUser(memUser, fbUser));
+      if (!memMatches && memUser != null) {
+        MockData().clearCurrentUserMemory();
+      }
+      final me = memMatches ? memUser : null;
+      if (mounted) {
         setState(() => _myProfile = me);
       }
 
-      final fbUser = FirebaseAuth.instance.currentUser;
-      final prefs = await SharedPreferences.getInstance();
-      final uid = fbUser?.uid ?? me?.id ?? '';
+      final canUsePrefsEmail = fbUser == null ||
+          SessionIdentityGuard.matchesCachedOwner(
+            prefs,
+            uid: fbUser.uid,
+            email: fbUser.email,
+          );
       final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
-        fbUser?.email ?? me?.email ?? prefs.getString('pending_user_email') ?? prefs.getString('auth_user_email'),
+        fbUser?.email ??
+            me?.email ??
+            (canUsePrefsEmail
+                ? (prefs.getString('pending_user_email') ??
+                    prefs.getString('auth_user_email'))
+                : null),
       );
+      final canonicalUid = CanonicalIdentity.resolveEmailUid(
+        email: cleanEmail,
+        fallbackUid: me?.id ?? fbUser?.uid,
+        rawData: me?.rawProfileData,
+      );
+      final uid = canonicalUid.isNotEmpty
+          ? canonicalUid
+          : (fbUser?.uid ?? me?.id ?? '');
+      final lookupUid = (fbUser?.uid ?? '').trim().isNotEmpty
+          ? fbUser!.uid.trim()
+          : uid;
 
       if (uid.isEmpty && cleanEmail.isEmpty) return;
 
-      // Non-destructive profile resolution across UID & normalized email
+      // Non-destructive profile resolution strictly scoped to active UID & normalized email
       try {
         final outcome = await EmailRegistrationLookup.resolveMatrimonial(
           db: FirebaseFirestore.instance,
           prefs: prefs,
-          uid: uid.isNotEmpty ? uid : null,
+          uid: lookupUid.isNotEmpty ? lookupUid : null,
           rawEmail: cleanEmail.isNotEmpty ? cleanEmail : null,
         );
 
         final freshData = outcome.bestProfile;
-        if (freshData != null && freshData.isNotEmpty) {
+        if (freshData != null &&
+            freshData.isNotEmpty &&
+            SessionIdentityGuard.profileMapMatchesIdentity(
+              freshData,
+              uid: uid,
+              email: cleanEmail,
+            )) {
           final existingMap = _myProfile?.toMap() ?? me?.toMap() ?? {};
           final mergedMap = <String, dynamic>{...existingMap};
 
@@ -88,10 +127,19 @@ class _ProfileTabState extends State<ProfileTab> {
           });
 
           final updatedProfile = UserProfile.fromMap(mergedMap);
-          if (mounted) {
-            setState(() => _myProfile = updatedProfile);
+          if (SessionIdentityGuard.profileMatchesIdentity(
+            updatedProfile,
+            uid: uid,
+            email: cleanEmail,
+          )) {
+            if (mounted) {
+              setState(() => _myProfile = updatedProfile);
+            }
+            MockData().syncProfileData(
+              updatedProfile,
+              allowAssignCurrentUser: true,
+            );
           }
-          MockData().syncProfileData(updatedProfile);
         }
       } catch (err) {
         debugPrint('ProfileTab profile load notice: $err');
@@ -159,8 +207,22 @@ class _ProfileTabState extends State<ProfileTab> {
 
   @override
   Widget build(BuildContext context) {
-    final me =
-        _myProfile ?? MockData().currentUser ?? MockData().profiles.first;
+    final activeUser = Firebase.apps.isNotEmpty
+        ? FirebaseAuth.instance.currentUser
+        : null;
+    final rawMe = _myProfile ?? MockData().currentUser;
+    final me = (rawMe != null &&
+            (activeUser == null ||
+                SessionIdentityGuard.profileMatchesFirebaseUser(rawMe, activeUser)))
+        ? rawMe
+        : null;
+    if (me == null) {
+      return const Scaffold(
+        body: Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
     final st = SubscriptionTheme(
       SubscriptionTheme.parse(
         me.subscriptionTier == SubscriptionTier.tier2

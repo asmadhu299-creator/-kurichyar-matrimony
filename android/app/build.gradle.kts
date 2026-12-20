@@ -26,6 +26,9 @@ val platformToAbi = mapOf(
 )
 val debugAbis = targetPlatformsProp.mapNotNull { platformToAbi[it] }.ifEmpty { listOf("arm64-v8a") }
 val excludedDebugAbis = listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64").filterNot { it in debugAbis }
+val testAdmobApplicationId = "ca-app-pub-3940256099942544~3347511713"
+val releaseAdmobApplicationId = providers.gradleProperty("admobApplicationId").orNull
+    ?: System.getenv("ADMOB_APPLICATION_ID")
 
 android {
     namespace = "com.kurichiyar.matrimony"
@@ -74,6 +77,7 @@ android {
         applicationId = "com.kurichiyar.matrimony"
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
+        manifestPlaceholders["admobApplicationId"] = testAdmobApplicationId
 
         if (!splits.abi.isEnable) {
             ndk {
@@ -123,6 +127,14 @@ android {
             }
         }
         release {
+            val configuredAdmobApplicationId = releaseAdmobApplicationId?.trim().orEmpty()
+            check(
+                configuredAdmobApplicationId.isNotEmpty() &&
+                    configuredAdmobApplicationId != testAdmobApplicationId
+            ) {
+                "Release builds require a real AdMob application ID via -PadmobApplicationId or ADMOB_APPLICATION_ID."
+            }
+            manifestPlaceholders["admobApplicationId"] = configuredAdmobApplicationId
             isCrunchPngs = false
             isMinifyEnabled = true
             isShrinkResources = true

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:kurichiyar_matrimony/core/backend/canonical_identity.dart';
 import 'package:kurichiyar_matrimony/core/services/firebase_auth_service.dart';
+import 'package:kurichiyar_matrimony/core/services/main_screen_access_guard.dart';
 import 'package:kurichiyar_matrimony/features/registration/theme/registration_theme.dart';
 import 'package:kurichiyar_matrimony/core/widgets/logo_widget.dart';
 
@@ -329,20 +331,13 @@ class _AgentLoginViewState extends State<AgentLoginView> {
             ?.toString()
             .toUpperCase()
             .trim();
-        final isApproved = statusVal == 'APPROVED' || data['isApproved'] == true || data['is_approved'] == true;
-        final isRejected = statusVal == 'REJECTED' || data['isRejected'] == true;
+        final isApproved = CanonicalIdentity.isApprovedMap(data);
+        final isRejected = statusVal == 'REJECTED' || data['isRejected'] == true || data['is_rejected'] == true;
 
         if (!mounted) return;
 
         if (isApproved) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('ലോഗിൻ വിജയിച്ചു! ഏജന്റ് ഡാഷ്‌ബോർഡിലേക്ക് സ്വാഗതം.'),
-              backgroundColor: Colors.green,
-              duration: Duration(seconds: 2),
-            ),
-          );
-          Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+          await MainScreenAccessGuard.navigateIfAllowed(context);
           return;
         } else if (isRejected) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -354,8 +349,8 @@ class _AgentLoginViewState extends State<AgentLoginView> {
           );
           return;
         } else {
-          // Agent registered -> route directly to matrimony home
-          Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+          // Unapproved agent -> route to WaitingScreen until approved
+          Navigator.pushNamedAndRemoveUntil(context, '/waiting', (route) => false);
           return;
         }
       }
@@ -387,12 +382,18 @@ class _AgentLoginViewState extends State<AgentLoginView> {
             return;
           }
 
-          // Direct entry to matrimony home
-          Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+          final isApproved = CanonicalIdentity.isApprovedMap(userData);
+          if (!isApproved) {
+            Navigator.pushNamedAndRemoveUntil(context, '/waiting', (route) => false);
+            return;
+          }
+
+          // Enforce double approval + waiting consent before Main Screen
+          await MainScreenAccessGuard.navigateIfAllowed(context);
           return;
         } else if (role == 'admin' || role == 'super_admin') {
           if (!mounted) return;
-          Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+          await MainScreenAccessGuard.navigateIfAllowed(context);
           return;
         }
       }

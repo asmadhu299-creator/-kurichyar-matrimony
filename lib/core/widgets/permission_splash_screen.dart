@@ -19,12 +19,14 @@ class _PermissionSplashScreenState extends State<PermissionSplashScreen> {
   }
 
   Future<void> _initPermissionsAndRoute() async {
-    await PermissionRouter.requestEssentialPermissions();
+    await PermissionRouter.requestEssentialPermissions()
+        .timeout(const Duration(seconds: 2), onTimeout: () {});
     if (mounted) {
       if (widget.nextScreen != null) {
         setState(() => _isLoading = false);
       } else {
-        final targetRoute = await PermissionRouter.getInitialRoute();
+        final targetRoute = await PermissionRouter.getInitialRoute()
+            .timeout(const Duration(seconds: 3), onTimeout: () => '/waiting');
         if (mounted) {
           Navigator.of(context).pushReplacementNamed(targetRoute);
         }

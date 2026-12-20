@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:screen_protector/screen_protector.dart';
 import '../security/ssl_pinning_service.dart';
 import '../security/window_security_service.dart';
@@ -24,7 +23,7 @@ class AppServicesBootstrapper {
 
   static Future<void> _initMobileServices() async {
     try {
-      await MobileAds.instance.initialize();
+      await AdMobService.instance.ensureInitialized();
       AdMobService.instance.loadRewardedAd();
     } catch (_) {}
     try {

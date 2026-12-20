@@ -9,6 +9,7 @@ import '../../core/utils/mock_data.dart';
 import '../../core/widgets/universal_profile_card.dart';
 import '../auth_splash/widgets/guest_auth_bottom_sheet.dart';
 import '../../core/services/registration_route_helper.dart';
+import '../../core/services/main_screen_access_guard.dart';
 import '../../core/services/biometric_auth_service.dart';
 import '../../core/services/support_contact_service.dart';
 
@@ -321,10 +322,10 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
     if (!context.mounted) return;
 
     if (status == 'pending' || status == 'rejected') {
-      Navigator.pushNamed(context, '/verification_pending');
+      Navigator.pushNamed(context, '/waiting');
       return;
     } else if (status == 'approved') {
-      Navigator.pushNamed(context, '/home');
+      await MainScreenAccessGuard.navigateIfAllowed(context);
       return;
     }
 

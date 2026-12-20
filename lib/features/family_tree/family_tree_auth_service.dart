@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kurichiyar_matrimony/core/services/feature_toggle_service.dart';
+import 'package:kurichiyar_matrimony/core/services/main_screen_access_guard.dart';
 import 'family_tree_home_screen.dart';
 import 'family_registration_screen.dart';
 
@@ -223,7 +224,7 @@ class FamilyTreeAuthService {
               backgroundColor: Color(0xFF1E293B),
             ),
           );
-          Navigator.pushReplacementNamed(context, '/dashboard');
+          await MainScreenAccessGuard.navigateIfAllowed(context, replace: true);
         }
         return;
       }

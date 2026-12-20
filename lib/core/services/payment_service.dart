@@ -222,6 +222,7 @@ class PaymentService {
   Completer<PaymentResult>? _activePaymentCompleter;
   PaymentParams? _activeParams;
   String? _activeOrderId;
+  bool _checkoutFlowInFlight = false;
 
   /// Exposes active parameters for inspection/monitoring
   PaymentParams? get activeParams => _activeParams;
@@ -231,6 +232,28 @@ class PaymentService {
 
   /// Main entry point to process a payment with dynamic [PaymentParams].
   Future<PaymentResult> processPayment(
+    BuildContext context,
+    PaymentParams params,
+  ) async {
+    if (_checkoutFlowInFlight) {
+      const message = 'A payment is already in progress.';
+      params.onFailure?.call(message);
+      return PaymentResult.failure(
+        orderId: params.orderId ?? '',
+        amount: params.amount,
+        purpose: params.purpose,
+        errorMessage: message,
+      );
+    }
+    _checkoutFlowInFlight = true;
+    try {
+      return await _runPayment(context, params);
+    } finally {
+      _checkoutFlowInFlight = false;
+    }
+  }
+
+  Future<PaymentResult> _runPayment(
     BuildContext context,
     PaymentParams params,
   ) async {
@@ -248,7 +271,7 @@ class PaymentService {
     final cleanId = resolvedUserId.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
     final shortId = cleanId.length > 12 ? cleanId.substring(0, 12) : (cleanId.isNotEmpty ? cleanId : 'cust');
 
-    final generatedOrderId = (params.orderId != null && params.orderId!.trim().isNotEmpty)
+    var generatedOrderId = (params.orderId != null && params.orderId!.trim().isNotEmpty)
         ? params.orderId!.trim().replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_')
         : '${params.orderIdPrefix}_${shortId}_${DateTime.now().millisecondsSinceEpoch}';
     _activeOrderId = generatedOrderId;
@@ -315,6 +338,10 @@ class PaymentService {
           errorMessage: errorMsg,
         );
       }
+
+      // All verification, callbacks, and cancellation paths use the server order ID.
+      generatedOrderId = (orderData['order_id'] ?? generatedOrderId).toString();
+      _activeOrderId = generatedOrderId;
 
       // Use the authoritative server-enforced amount from the backend order response
       final serverEnforcedAmount = double.tryParse(
@@ -606,6 +633,7 @@ class PaymentService {
   }
 
   /// Creates a Cashfree order via Backend Proxy (CORS-safe for Web) or direct Cashfree API (Mobile).
+  /// Creates a Cashfree order only through the authenticated Firebase backend.
   Future<Map<String, dynamic>?> createOrder({
     required String customerId,
     required String customerPhone,
@@ -615,327 +643,135 @@ class PaymentService {
     String? customerEmail,
     String? planName,
     String? tierName,
+    String? productId,
     int durationMonths = 0,
     String? returnUrl,
     bool? isProduction,
   }) async {
     lastError = null;
     lastDebugDetail = null;
-    _debugTraces.clear();
-    await CashfreePaymentHelper.ensureEnvLoaded();
-    final client = httpClient ?? http.Client();
-
-    final envSetting = (_getEnv('CASHFREE_ENVIRONMENT') ?? 'SANDBOX').trim();
-    final appId = (_getEnv('CASHFREE_APP_ID') ?? '').trim();
-    final secretKey = (_getEnv('CASHFREE_SECRET_KEY') ?? '').trim();
-    final bool isProd = CashfreePaymentHelper.resolveIsProduction(
-      explicitIsProduction: isProduction,
-      envSetting: envSetting,
-      appId: appId,
-      secretKey: secretKey,
-    );
-    debugPrint(
-      '[PaymentService] Config: ${CashfreePaymentHelper.redactConfigDiagnostic(envSetting: envSetting, appId: appId, secretKey: secretKey, isProd: isProd)}',
-    );
-
-    final cleanId = CashfreePaymentHelper.sanitizeOrderId(customerId, 'cust');
-    final shortId = cleanId.length > 14 ? cleanId.substring(0, 14) : cleanId;
-    final generatedOrderId = CashfreePaymentHelper.sanitizeOrderId(
-      orderId,
-      'ORD_${shortId}_${DateTime.now().millisecondsSinceEpoch}',
-    );
-
-    String cleanPhone = customerPhone.replaceAll(RegExp(r'\D'), '');
-    if (cleanPhone.length > 10) cleanPhone = cleanPhone.substring(cleanPhone.length - 10);
-    if (cleanPhone.length < 10) cleanPhone = '9876543210';
-
-    final validAmount = double.parse((orderAmount <= 0 ? 1.0 : orderAmount).toStringAsFixed(2));
-    final resolvedCustomerName = (customerName != null && customerName.trim().isNotEmpty) ? customerName.trim() : 'Customer';
-    final resolvedCustomerEmail = CashfreePaymentHelper.sanitizeCustomerEmail(
-      customerEmail,
-      cleanId,
-    );
-    final resolvedPlanName = (planName != null && planName.trim().isNotEmpty) ? planName.trim() : 'Payment Order';
-
-    final supabaseUrl = (_getEnv('SUPABASE_URL') ?? 'https://noidreeslytswkmsnmcn.supabase.co').trim();
-    final supabaseAnonKey = (_getEnv('SUPABASE_ANON_KEY') ?? '').trim();
-
-    // Strategy 1: Supabase Backend Proxy Function (Primary for Web, keeps secrets server-side)
-    if (supabaseUrl.isNotEmpty) {
-      try {
-        final proxyUrl = '${supabaseUrl.replaceAll(RegExp(r'/+$'), '')}/functions/v1/create-cashfree-order';
-        debugPrint('[PaymentService] Calling Supabase Proxy: $proxyUrl');
-
-        final proxyPayload = <String, dynamic>{
-          'amount': validAmount,
-          'orderAmount': validAmount,
-          'order_amount': validAmount,
-          'userId': cleanId,
-          'customerId': cleanId,
-          'customer_id': cleanId,
-          'userName': resolvedCustomerName,
-          'customerName': resolvedCustomerName,
-          'userEmail': resolvedCustomerEmail,
-          'customerEmail': resolvedCustomerEmail,
-          'userPhone': cleanPhone,
-          'customerPhone': cleanPhone,
-          'orderId': generatedOrderId,
-          'order_id': generatedOrderId,
-          'planName': resolvedPlanName,
-          'tierName': tierName,
-          'durationMonths': durationMonths,
-          if (returnUrl != null && returnUrl.trim().isNotEmpty) 'returnUrl': returnUrl.trim(),
-          if (isProduction != null) 'isProduction': isProduction,
-          if (isProduction != null) 'environment': isProduction ? 'PRODUCTION' : 'SANDBOX',
-        };
-
-        final response = await client.post(
-          Uri.parse(proxyUrl),
-          headers: {
-            'Content-Type': 'application/json',
-            if (supabaseAnonKey.isNotEmpty) 'apikey': supabaseAnonKey,
-            if (supabaseAnonKey.isNotEmpty) 'Authorization': 'Bearer $supabaseAnonKey',
-          },
-          body: jsonEncode(proxyPayload),
-        ).timeout(const Duration(seconds: 15));
-
-        dynamic resData;
-        try {
-          resData = jsonDecode(response.body);
-        } catch (_) {
-          resData = null;
-        }
-
-        if ((response.statusCode == 200 || response.statusCode == 201) && resData is Map) {
-          final map = Map<String, dynamic>.from(resData);
-          final sessionId = (map['payment_session_id'] ?? map['paymentSessionId'] ?? map['data']?['payment_session_id'])?.toString();
-          if (sessionId != null && sessionId.trim().isNotEmpty && sessionId != 'null') {
-            final resolvedProd = CashfreePaymentHelper.resolveOrderIsProduction(
-              map,
-              fallbackIsProduction: isProd,
-            );
-            map['payment_session_id'] = sessionId.trim();
-            map['order_id'] = map['order_id'] ?? generatedOrderId;
-            map['environment'] = resolvedProd ? 'PRODUCTION' : 'SANDBOX';
-            final dynamicLink = (map['payment_link'] ?? map['payments']?['url'])?.toString();
-            map['payment_link'] = (dynamicLink != null && !dynamicLink.contains('/pg/view/sessions/')) ? dynamicLink : null;
-            map['checkout_url'] = (dynamicLink != null && dynamicLink.isNotEmpty && !dynamicLink.contains('/pg/view/sessions/'))
-                ? dynamicLink
-                : (resolvedProd
-                    ? 'https://payments.cashfree.com/order/#/payment-session?payment_session_id=$sessionId'
-                    : 'https://payments-test.cashfree.com/order/#/payment-session?payment_session_id=$sessionId');
-            return map;
-          }
-          lastError = CashfreePaymentHelper.extractErrorFromBody(resData) ??
-              lastError ??
-              'Payment proxy did not return a payment session.';
-          _recordDebugDiagnostic(
-            CashfreePaymentHelper.buildDebugDiagnostic(
-              stage: 'Proxy',
-              statusCode: response.statusCode,
-              decoded: resData,
-              fallbackMessage: lastError,
-            ),
-          );
-        } else {
-          lastError = CashfreePaymentHelper.extractErrorFromBody(resData) ??
-              'Payment proxy returned HTTP ${response.statusCode}';
-          _recordDebugDiagnostic(
-            CashfreePaymentHelper.buildDebugDiagnostic(
-              stage: 'Proxy',
-              statusCode: response.statusCode,
-              decoded: resData,
-              fallbackMessage: lastError,
-            ),
-          );
-        }
-      } on http.ClientException catch (ce) {
-        lastError = 'Network error communicating with payment server: ${ce.message}';
-        _recordDebugDiagnostic('Proxy | ClientException | ${ce.message}');
-      } on TimeoutException {
-        lastError = 'Payment server request timed out. Please try again.';
-        _recordDebugDiagnostic('Proxy | TimeoutException');
-      } catch (e) {
-        lastError = e.toString();
-        _recordDebugDiagnostic('Proxy | Exception | $e');
-      }
+    final user = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      lastError = 'Sign in before starting checkout.';
+      return null;
     }
-
-    // Strategy 2: Direct Cashfree API (Mobile only, !kIsWeb) when local keys are present
-    if (!kIsWeb && appId.isNotEmpty && secretKey.isNotEmpty) {
-      try {
-        final envLabel = isProd ? 'PRODUCTION' : 'SANDBOX';
-        final baseUrl = isProd
-            ? 'https://api.cashfree.com/pg/orders'
-            : 'https://sandbox.cashfree.com/pg/orders';
-
-        final response = await client.post(
-          Uri.parse(baseUrl),
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'x-client-id': appId,
-            'x-client-secret': secretKey,
-            'x-api-version': '2023-08-01',
-          },
-          body: jsonEncode({
-            'order_id': generatedOrderId,
-            'order_amount': validAmount,
-            'order_currency': 'INR',
-            'order_note': resolvedPlanName,
-            'customer_details': {
-              'customer_id': cleanId,
-              'customer_phone': cleanPhone,
-              'customer_email': resolvedCustomerEmail,
-              'customer_name': resolvedCustomerName,
-            },
-            'order_meta': {
-              'return_url': returnUrl ??
-                  SupportContactService.instance.current.buildUrl(
-                    '/#/payment-status?order_id={order_id}',
-                  ),
-            },
-          }),
-        ).timeout(const Duration(seconds: 15));
-
-        dynamic responseBody;
-        try {
-          responseBody = jsonDecode(response.body);
-        } catch (_) {
-          responseBody = null;
-        }
-        if ((response.statusCode == 200 || response.statusCode == 201) && responseBody is Map) {
-          final map = Map<String, dynamic>.from(responseBody);
-          final sessionId = map['payment_session_id']?.toString().trim();
-          if (sessionId != null && sessionId.isNotEmpty && sessionId != 'null') {
-            final dynamicLink = (map['payment_link'] ?? map['payments']?['url'])?.toString();
-            map['payment_link'] = dynamicLink;
-            map['order_id'] = generatedOrderId;
-            map['environment'] = envLabel;
-            map['checkout_url'] = (dynamicLink != null && dynamicLink.isNotEmpty)
-                ? dynamicLink
-                : (isProd
-                    ? 'https://payments.cashfree.com/order/#/payment-session?payment_session_id=$sessionId'
-                    : 'https://payments-test.cashfree.com/order/#/payment-session?payment_session_id=$sessionId');
-            lastError = null;
-            lastDebugDetail = null;
-            _debugTraces.clear();
-            return map;
-          }
-          lastError = CashfreePaymentHelper.extractErrorFromBody(responseBody) ?? lastError;
-          _recordDebugDiagnostic(
-            CashfreePaymentHelper.buildDebugDiagnostic(
-              stage: 'Direct $envLabel',
-              statusCode: response.statusCode,
-              decoded: responseBody,
-              fallbackMessage: lastError,
-            ),
-          );
-        } else {
-          lastError = CashfreePaymentHelper.extractErrorFromBody(responseBody) ??
-              'Cashfree API rejected request (${response.statusCode})';
-          _recordDebugDiagnostic(
-            CashfreePaymentHelper.buildDebugDiagnostic(
-              stage: 'Direct $envLabel',
-              statusCode: response.statusCode,
-              decoded: responseBody,
-              fallbackMessage: lastError,
-            ),
-          );
-        }
-      } catch (e) {
-        lastError ??= e.toString();
-        _recordDebugDiagnostic('Direct API | Exception | $e');
-      }
-    } else {
-      if (!kIsWeb && (appId.isEmpty || secretKey.isEmpty)) {
-        _recordDebugDiagnostic('Direct API skipped | missing CASHFREE_APP_ID or CASHFREE_SECRET_KEY in .env');
-      }
-      lastError ??= 'Unable to reach payment gateway. Please check payment configuration.';
+    final purpose = (planName ?? '').trim().toLowerCase();
+    final tier = (tierName ?? '').trim().toLowerCase();
+    final product = (productId ?? '').trim().toLowerCase().isNotEmpty
+        ? productId!.trim().toLowerCase()
+        : purpose.contains('kinship scan')
+            ? 'kinship_scan'
+            : purpose.contains('till marriage') || purpose.contains('lifetime plan')
+            ? 'lifetime'
+            : purpose.contains('lifetime access')
+                ? 'lifetime_access'
+                : purpose.contains('registration')
+                    ? 'registration_fee'
+            : purpose.contains('contact')
+                ? 'contact_unlock'
+                : purpose.contains('family tree')
+                    ? 'family_tree'
+                    : purpose.contains('compatibility')
+                        ? 'compatibility_pass'
+                : purpose.contains('moiety') || tier == 'moietypass' || tier == 'moiety_pass'
+                    ? 'compatibility_pass'
+                        : purpose.contains('guest')
+                            ? 'guest_pass'
+                            : tier == 'gold' || tier == 'tier1'
+                                ? 'gold'
+                                : tier == 'diamond' || tier == 'tier2'
+                                    ? 'diamond'
+                                    : tier == 'platinum' || tier == 'tier3'
+                                        ? 'platinum'
+                                        : tier == 'stealth'
+                                            ? 'stealth'
+                                            : '';
+    if (product.isEmpty) {
+      lastError = 'This payment option is not available for secure checkout.';
+      return null;
     }
-
-    return null;
+    try {
+      final token = await user.getIdToken();
+      final projectId = Firebase.app().options.projectId;
+      if (projectId == null || projectId.trim().isEmpty || token == null) {
+        lastError = 'Secure payment service is unavailable.';
+        return null;
+      }
+      final response = await (httpClient ?? http.Client()).post(
+        Uri.parse('https://us-central1-$projectId.cloudfunctions.net/createCashfreeOrder'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+        body: jsonEncode({
+          'product_id': product,
+          'customer_phone': customerPhone,
+          'customer_name': customerName,
+        }),
+      ).timeout(const Duration(seconds: 20));
+      dynamic decoded;
+      try {
+        decoded = jsonDecode(response.body);
+      } catch (_) {
+        decoded = null;
+      }
+      if ((response.statusCode == 200 || response.statusCode == 201) && decoded is Map) {
+        final order = Map<String, dynamic>.from(decoded);
+        final session = (order['payment_session_id'] ?? '').toString().trim();
+        final serverOrderId = (order['order_id'] ?? '').toString().trim();
+        final serverAmount = num.tryParse(
+          (order['enforced_amount'] ?? order['order_amount'] ?? '').toString(),
+        );
+        if (session.isNotEmpty && serverOrderId.isNotEmpty && serverAmount != null && serverAmount > 0) {
+          order['order_id'] = serverOrderId;
+          order['payment_session_id'] = session;
+          order['enforced_amount'] = serverAmount;
+          order['environment'] = order['environment'] ?? 'SANDBOX';
+          return order;
+        }
+      }
+      final code = decoded is Map ? decoded['error']?.toString() : null;
+      lastError = switch (code) {
+        'PLAN_ALREADY_ACTIVE' => 'This plan is already active.',
+        'PAYMENTS_NOT_CONFIGURED' => 'Payments are not configured yet.',
+        'UNKNOWN_PRODUCT' => 'This payment option is no longer available.',
+        _ => 'The secure payment service could not create an order.',
+      };
+      return null;
+    } on TimeoutException {
+      lastError = 'Payment service timed out. Please retry shortly.';
+      return null;
+    } catch (_) {
+      lastError = 'Unable to reach the secure payment service.';
+      return null;
+    }
   }
 
-  /// Strictly verifies order payment status with backend/Cashfree servers.
-  Future<bool> verifyOrderStatus(String orderId, [String? userId, String? planType]) async {
+  /// Returns true only after the server has recorded a verified Cashfree webhook.
+  Future<bool> verifyOrderStatus(
+    String orderId, [
+    String? userId,
+    String? planType,
+  ]) async {
+    final user = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser;
     final cleanOrderId = orderId.trim();
-    if (cleanOrderId.isEmpty) return false;
-
-    final client = httpClient ?? http.Client();
-    final envSetting = (_getEnv('CASHFREE_ENVIRONMENT') ?? 'SANDBOX').trim();
-    final appId = (_getEnv('CASHFREE_APP_ID') ?? '').trim();
-    final secretKey = (_getEnv('CASHFREE_SECRET_KEY') ?? '').trim();
-    final bool isProd = CashfreePaymentHelper.resolveIsProduction(
-      envSetting: envSetting,
-      appId: appId,
-      secretKey: secretKey,
-    );
-
-    final supabaseUrl = (_getEnv('SUPABASE_URL') ?? 'https://noidreeslytswkmsnmcn.supabase.co').trim();
-    final supabaseAnonKey = (_getEnv('SUPABASE_ANON_KEY') ?? '').trim();
-
-    // 1. Backend Proxy Verification (keeps Cashfree secrets server-side)
-    if (supabaseUrl.isNotEmpty) {
-      try {
-        final verifyEndpoint = '${supabaseUrl.replaceAll(RegExp(r'/+$'), '')}/functions/v1/verify-cashfree-order';
-        final verifyRes = await client.post(
-          Uri.parse(verifyEndpoint),
-          headers: {
-            'Content-Type': 'application/json',
-            if (supabaseAnonKey.isNotEmpty) 'apikey': supabaseAnonKey,
-            if (supabaseAnonKey.isNotEmpty) 'Authorization': 'Bearer $supabaseAnonKey',
-          },
-          body: jsonEncode({
-            'orderId': cleanOrderId,
-            'userId': userId ?? '',
-            'planType': planType ?? 'Payment Order',
-          }),
-        ).timeout(const Duration(seconds: 12));
-
-        if (verifyRes.statusCode == 200) {
-          final resBody = jsonDecode(verifyRes.body);
-          if (resBody is Map && (resBody['success'] == true || resBody['isPaid'] == true)) {
-            return true;
-          }
-        }
-      } catch (e) {
-        debugPrint('[PaymentService] Backend verification error: $e');
+    if (user == null || cleanOrderId.isEmpty) return false;
+    try {
+      final token = await user.getIdToken();
+      final projectId = Firebase.app().options.projectId;
+      if (token == null || projectId == null || projectId.trim().isEmpty) {
+        return false;
       }
+      final response = await (httpClient ?? http.Client()).post(
+        Uri.parse('https://us-central1-$projectId.cloudfunctions.net/verifyCashfreeOrder'),
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+        body: jsonEncode({'order_id': cleanOrderId}),
+      ).timeout(const Duration(seconds: 12));
+      if (response.statusCode != 200) return false;
+      final decoded = jsonDecode(response.body);
+      return decoded is Map &&
+          decoded['isPaid'] == true &&
+          decoded['status'] == 'PAID';
+    } catch (_) {
+      return false;
     }
-
-    // 2. Direct PG API Verification (Mobile only)
-    if (!kIsWeb && appId.isNotEmpty && secretKey.isNotEmpty) {
-      try {
-        final baseUrl = isProd
-            ? 'https://api.cashfree.com/pg/orders/$cleanOrderId'
-            : 'https://sandbox.cashfree.com/pg/orders/$cleanOrderId';
-
-        final response = await client.get(
-          Uri.parse(baseUrl),
-          headers: {
-            'Content-Type': 'application/json',
-            'x-client-id': appId,
-            'x-client-secret': secretKey,
-            'x-api-version': '2023-08-01',
-          },
-        ).timeout(const Duration(seconds: 10));
-
-        if (response.statusCode == 200) {
-          final body = jsonDecode(response.body);
-          if (body is Map) {
-            final status = (body['order_status'] ?? '').toString().toUpperCase();
-            if (status == 'PAID' || status == 'SUCCESS') {
-              return true;
-            }
-          }
-        }
-      } catch (e) {
-        debugPrint('[PaymentService] Direct verification exception: $e');
-      }
-    }
-
-    return false;
   }
 
   /// Internal handler when payment is successfully confirmed.
@@ -1017,46 +853,24 @@ class PaymentService {
     final tier = planTier ?? 'Premium';
 
     try {
-      // 1. Record transaction in user_payments
+      // The mobile SDK callback is not an authoritative payment verification.
+      // Keep an intent record until a trusted server webhook confirms the order.
       await FirebaseFirestore.instance.collection('user_payments').doc(orderId).set({
         'user_id': userId,
         'order_id': orderId,
         'amount': amount ?? 0.0,
         'purpose': purpose ?? 'Payment',
         'plan_tier': tier,
-        'payment_status': 'PAID',
+        'status': 'CLIENT_CALLBACK_REPORTED',
+        'payment_status': 'CLIENT_CALLBACK_REPORTED',
+        'webhook_verified': false,
+        'verified_by': 'CLIENT_CALLBACK',
         'gateway': 'CASHFREE',
         'created_at': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
-      // 2. Update users document
-      await FirebaseFirestore.instance.collection('users').doc(userId).set({
-        'is_lifetime_paid': true,
-        'is_premium': true,
-        'premium_tier': tier,
-        'payment_order_id': orderId,
-        'paid_at': nowIso,
-        'updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-
-      // 3. Update kurichiyar_profiles document
-      await FirebaseFirestore.instance.collection('kurichiyar_profiles').doc(userId).set({
-        'is_lifetime_paid': true,
-        'is_premium': true,
-        'premium_tier': tier,
-        'payment_order_id': orderId,
-        'paid_at': nowIso,
-        'updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-
-      // 4. Update users_core document
-      await FirebaseFirestore.instance.collection('users_core').doc(userId).set({
-        'is_lifetime_paid': true,
-        'payment_id': orderId,
-        'updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-
-      // 5. Sync to Supabase user_payments and profiles
+      // Mirror only the unverified callback status; never write profile
+      // entitlement fields from the client using the public Supabase key.
       final supabaseUrl = (_getEnv('SUPABASE_URL') ??
               'https://noidreeslytswkmsnmcn.supabase.co')
           .replaceAll(RegExp(r'/+$'), '');
@@ -1076,24 +890,11 @@ class PaymentService {
               'user_id': userId,
               'amount': amount ?? 0.0,
               'purpose': purpose ?? 'Payment',
-              'payment_status': 'PAID',
+              'payment_status': 'CLIENT_CALLBACK_REPORTED',
+              'verification_status': 'pending',
+              'verified_by': 'CLIENT_CALLBACK',
               'gateway': 'CASHFREE',
               'created_at': nowIso,
-            }),
-          ).timeout(const Duration(seconds: 4));
-
-          await http.patch(
-            Uri.parse('$supabaseUrl/rest/v1/profiles?id=eq.$userId'),
-            headers: {
-              'apikey': supabaseAnonKey,
-              'Authorization': 'Bearer $supabaseAnonKey',
-              'Content-Type': 'application/json',
-            },
-            body: jsonEncode({
-              'is_lifetime_paid': true,
-              'is_premium': true,
-              'premium_tier': tier,
-              'updated_at': nowIso,
             }),
           ).timeout(const Duration(seconds: 4));
         } catch (e) {
@@ -1101,7 +902,7 @@ class PaymentService {
         }
       }
 
-      await MockData().refreshCurrentUserProfile();
+      await MockData().syncUserSubscriptionFromFirestore(userId);
     } catch (e) {
       debugPrint('[PaymentService] Database sync error: $e');
     }

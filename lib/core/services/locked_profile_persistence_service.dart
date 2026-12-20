@@ -8,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import 'local_cache_service.dart';
 import 'profile_email_lookup_helper.dart';
-import 'registration_route_helper.dart';
+import 'session_identity_guard.dart';
 
 /// Persists and locks user profile data locally by normalized email.
 /// Prevents data loss during weak network, offline state, or Airplane Mode.
@@ -73,27 +73,62 @@ class LockedProfilePersistenceService {
   }
 
   static Future<UserProfile?> getLockedProfile(String? emailOrUid) async {
+    User? fbUser;
     try {
-      if (FirebaseAuth.instance.currentUser == null) {
-        await RegistrationRouteHelper.clearStaleSession();
-        return null;
+      if (Firebase.apps.isNotEmpty) {
+        fbUser = FirebaseAuth.instance.currentUser;
+        if (fbUser == null) {
+          return null;
+        }
       }
     } catch (_) {}
 
     final cleanKey = ProfileEmailLookupHelper.normalizeEmail(emailOrUid);
     final prefs = await SharedPreferences.getInstance();
+    final canUsePrefs = fbUser == null ||
+        SessionIdentityGuard.matchesCachedOwner(
+          prefs,
+          uid: fbUser.uid,
+          email: fbUser.email,
+        );
+    final fbEmail = fbUser != null
+        ? ProfileEmailLookupHelper.normalizeEmail(fbUser.email)
+        : '';
     final effectiveKey = cleanKey.isNotEmpty
         ? cleanKey
-        : (ProfileEmailLookupHelper.normalizeEmail(
-            prefs.getString('pending_user_email') ?? prefs.getString('auth_user_email'),
-          ));
+        : (SessionIdentityGuard.isRealUserEmail(fbEmail)
+            ? fbEmail
+            : (canUsePrefs
+                ? ProfileEmailLookupHelper.normalizeEmail(
+                    prefs.getString('pending_user_email') ??
+                        prefs.getString('auth_user_email'),
+                  )
+                : ''));
 
     final targetKeys = <String>{
       if (effectiveKey.isNotEmpty) effectiveKey,
+      if (fbUser != null && SessionIdentityGuard.isRealUserEmail(fbEmail)) fbEmail,
+      if (fbUser != null && fbUser.uid.isNotEmpty) fbUser.uid,
       if (emailOrUid != null && emailOrUid.trim().isNotEmpty) emailOrUid.trim(),
-      if (prefs.getString('pending_user_id') != null) prefs.getString('pending_user_id')!,
-      if (prefs.getString('auth_user_id') != null) prefs.getString('auth_user_id')!,
+      if (canUsePrefs && prefs.getString('pending_user_id') != null)
+        prefs.getString('pending_user_id')!,
+      if (canUsePrefs && prefs.getString('auth_user_id') != null)
+        prefs.getString('auth_user_id')!,
     };
+
+    bool matchesActiveOwner(UserProfile p) {
+      if (fbUser != null) {
+        return SessionIdentityGuard.profileMatchesFirebaseUser(p, fbUser);
+      }
+      if (emailOrUid != null && emailOrUid.trim().isNotEmpty) {
+        return SessionIdentityGuard.profileMatchesIdentity(
+          p,
+          uid: emailOrUid,
+          email: cleanKey.contains('@') ? cleanKey : null,
+        );
+      }
+      return true;
+    }
 
     if (Firebase.apps.isNotEmpty) {
       for (final k in targetKeys) {
@@ -111,18 +146,20 @@ class LockedProfilePersistenceService {
       }
     }
 
-    // 1. Try loading from Hive cache first
+    // 1. Try loading from Hive cache first (strictly verified against active identity)
     for (final k in targetKeys) {
       try {
         final hiveMap = LocalCacheService.instance.getCachedUserProfile(k, allowExpiredFallback: true);
         if (hiveMap != null && hiveMap['name']?.toString() != 'അംഗം') {
           final p = UserProfile.fromMap(hiveMap);
-          if (p.name.isNotEmpty && p.name != 'അംഗം') return p;
+          if (p.name.isNotEmpty && p.name != 'അംഗം' && matchesActiveOwner(p)) {
+            return p;
+          }
         }
       } catch (_) {}
     }
 
-    // 2. Fallback to SharedPreferences immutable JSON string
+    // 2. Fallback to SharedPreferences immutable JSON string (strictly verified)
     for (final k in targetKeys) {
       try {
         final jsonStr = prefs.getString('locked_profile_json_$k');
@@ -130,7 +167,9 @@ class LockedProfilePersistenceService {
           final decoded = jsonDecode(jsonStr);
           if (decoded is Map<String, dynamic>) {
             final p = UserProfile.fromMap(decoded);
-            if (p.name.isNotEmpty && p.name != 'അംഗം') return p;
+            if (p.name.isNotEmpty && p.name != 'അംഗം' && matchesActiveOwner(p)) {
+              return p;
+            }
           }
         }
       } catch (_) {}

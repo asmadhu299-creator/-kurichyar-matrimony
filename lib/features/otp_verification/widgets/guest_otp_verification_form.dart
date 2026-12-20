@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:pinput/pinput.dart';
+import '../../../core/services/main_screen_access_guard.dart';
 import '../services/otp_service.dart';
 
 class GuestOtpVerificationForm extends StatefulWidget {
@@ -46,7 +47,10 @@ class _GuestOtpVerificationFormState extends State<GuestOtpVerificationForm> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('registration_submitted', false);
 
-      if (mounted) {
+      final decision = await MainScreenAccessGuard.verifyAccess();
+      if (!mounted) return;
+
+      if (decision.isAllowed) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -56,6 +60,19 @@ class _GuestOtpVerificationFormState extends State<GuestOtpVerificationForm> {
           ),
         );
         Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'OTP സ്ഥിരീകരിച്ചു. അഡ്മിൻ അപ്രൂവലിനും സമ്മത കാർഡിനും ശേഷം മെയിൻ സ്ക്രീൻ തുറക്കും.',
+            ),
+            backgroundColor: Colors.blue,
+          ),
+        );
+        await MainScreenAccessGuard.redirectForDecision(
+          context,
+          decision.status,
+        );
       }
     } catch (e) {
       if (mounted) {

@@ -1,8 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import '../services/admob_service.dart';
 import '../services/custom_ad_banner_loader.dart';
 import '../utils/mock_data.dart';
+import '../services/verified_entitlement_registry.dart';
 
 class NativeAdCard extends StatefulWidget {
   final bool isStatusLayout;
@@ -16,12 +18,13 @@ class _NativeAdCardState extends State<NativeAdCard> {
   NativeAd? _nativeAd;
   bool _isAdLoaded = false;
   String? _customBannerUrl;
-  static const String _adUnitId = 'ca-app-pub-3940256099942544/2247696110';
+  static const String _adUnitId = AdMobService.androidTestNativeAdUnitId;
 
   @override
   void initState() {
     super.initState();
-    if (!(MockData().currentUser?.isPremium ?? false)) {
+    final user = MockData().currentUser;
+    if (user == null || !VerifiedEntitlementRegistry.isActiveFor(user)) {
       if (!kIsWeb) _loadAd();
       _loadCustomAd();
     }
@@ -32,10 +35,15 @@ class _NativeAdCardState extends State<NativeAdCard> {
     if (mounted && url != null) setState(() => _customBannerUrl = url);
   }
 
-  void _loadAd() {
+  Future<void> _loadAd() async {
+    final initialized = await AdMobService.instance.ensureInitialized();
+    if (!mounted || !initialized) return;
+
+    final effectiveAdUnitId = AdMobService.resolveNativeAdUnitId(_adUnitId);
+    if (effectiveAdUnitId.isEmpty) return;
     try {
-      _nativeAd = NativeAd(
-        adUnitId: _adUnitId,
+      final ad = NativeAd(
+        adUnitId: effectiveAdUnitId,
         request: const AdRequest(),
         nativeTemplateStyle: NativeTemplateStyle(
           templateType: widget.isStatusLayout ? TemplateType.medium : TemplateType.small,
@@ -43,11 +51,34 @@ class _NativeAdCardState extends State<NativeAdCard> {
           cornerRadius: 16.0,
         ),
         listener: NativeAdListener(
-          onAdLoaded: (ad) { if (mounted) setState(() { _nativeAd = ad as NativeAd; _isAdLoaded = true; }); },
-          onAdFailedToLoad: (ad, _) { ad.dispose(); if (mounted) setState(() { _nativeAd = null; _isAdLoaded = false; }); },
+          onAdLoaded: (loadedAd) {
+            if (mounted) {
+              setState(() {
+                _nativeAd = loadedAd as NativeAd;
+                _isAdLoaded = true;
+              });
+            } else {
+              loadedAd.dispose();
+            }
+          },
+          onAdFailedToLoad: (ad, error) {
+            if (kDebugMode) {
+              debugPrint(
+                '[NativeAdCard] LoadAdError code=${error.code}, domain=${error.domain}, message=${error.message}, adUnitId=$effectiveAdUnitId',
+              );
+            }
+            ad.dispose();
+            if (mounted) setState(() { _nativeAd = null; _isAdLoaded = false; });
+          },
         ),
-      )..load();
-    } catch (_) {}
+      );
+      _nativeAd = ad;
+      await ad.load();
+    } catch (e) {
+      if (kDebugMode && !e.toString().contains('MissingPluginException')) {
+        debugPrint('[NativeAdCard] NativeAd load exception: $e');
+      }
+    }
   }
 
   @override
@@ -58,7 +89,10 @@ class _NativeAdCardState extends State<NativeAdCard> {
     return ListenableBuilder(
       listenable: MockData(),
       builder: (_, __) {
-        if (MockData().currentUser?.isPremium ?? false) return const SizedBox.shrink();
+        final user = MockData().currentUser;
+        if (user != null && VerifiedEntitlementRegistry.isActiveFor(user)) {
+          return const SizedBox.shrink();
+        }
         if (!kIsWeb && _isAdLoaded && _nativeAd != null) {
           return Container(
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),

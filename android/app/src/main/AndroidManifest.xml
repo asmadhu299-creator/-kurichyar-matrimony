@@ -101,10 +101,10 @@
             android:name="flutterEmbedding"
             android:value="2" />
         
-        <!-- Google Mobile Ads Application ID (Test ID) -->
+        <!-- Value is supplied by the Android Gradle build type. -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713"/>
+            android:value="${admobApplicationId}"/>
 
         <!-- FCM Default Notification Channel and Icon metadata for Android 8.0+ -->
         <meta-data

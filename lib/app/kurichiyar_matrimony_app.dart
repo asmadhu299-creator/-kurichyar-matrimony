@@ -6,14 +6,16 @@ import 'package:provider/provider.dart';
 import '../core/localization/localization_service.dart';
 import '../core/providers/app_config_provider.dart';
 import '../core/security/window_security_service.dart';
-import '../core/services/global_features_service.dart';
 import '../core/services/in_app_update_service.dart';
 import '../core/utils/mock_data.dart';
+import '../features/auth_splash/guest_page.dart';
 import 'app_route_generator.dart';
 import 'app_routes.dart';
 import 'app_shell_builder.dart';
 import 'app_startup_subscriptions.dart';
 import 'app_theme.dart';
+import '../theme/app_theme.dart' show AppThemeTokens;
+import '../theme/verified_tier_theme_controller.dart';
 import 'background_services_init.dart';
 
 final RouteObserver<PageRoute> globalRouteObserver = RouteObserver<PageRoute>();
@@ -29,10 +31,25 @@ class KurichiyarMatrimonyApp extends StatefulWidget {
 
 class _KurichiyarMatrimonyAppState extends State<KurichiyarMatrimonyApp> {
   StreamSubscription<User?>? _globalAuthSubscription;
+  late final Map<String, WidgetBuilder> _routes;
+  late final ValueNotifier<Locale> _localeNotifier;
+  late final VerifiedTierThemeController _tierThemeController;
+  VoidCallback? _localeSyncListener;
 
   @override
   void initState() {
     super.initState();
+    _routes = buildKurichiyarRoutes();
+    _tierThemeController = VerifiedTierThemeController();
+    _localeNotifier = ValueNotifier<Locale>(MockData().appLocale);
+    _localeSyncListener = () {
+      final nextLocale = MockData().appLocale;
+      if (_localeNotifier.value != nextLocale) {
+        _localeNotifier.value = nextLocale;
+      }
+    };
+    MockData().addListener(_localeSyncListener!);
+    LocalizationService.instance.addListener(_localeSyncListener!);
     if (!KurichiyarMatrimonyApp.isTesting) {
       _globalAuthSubscription =
           startKurichiyarRuntimeSubscriptions(context, () => mounted);
@@ -41,6 +58,12 @@ class _KurichiyarMatrimonyAppState extends State<KurichiyarMatrimonyApp> {
 
   @override
   void dispose() {
+    if (_localeSyncListener != null) {
+      MockData().removeListener(_localeSyncListener!);
+      LocalizationService.instance.removeListener(_localeSyncListener!);
+    }
+    _localeNotifier.dispose();
+    _tierThemeController.dispose();
     _globalAuthSubscription?.cancel();
     WindowSecurityService.dispose();
     InAppUpdateService.instance.dispose();
@@ -50,25 +73,29 @@ class _KurichiyarMatrimonyAppState extends State<KurichiyarMatrimonyApp> {
   @override
   Widget build(BuildContext context) {
     final appConfig = Provider.of<AppConfigProvider>(context);
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        MockData(),
-        LocalizationService.instance,
-        GlobalFeaturesService.instance,
-      ]),
-      builder: (context, _) => MaterialApp(
+    return ValueListenableBuilder<Locale>(
+      valueListenable: _localeNotifier,
+      builder: (context, activeLocale, _) => AnimatedBuilder(
+        animation: _tierThemeController,
+        builder: (context, _) => MaterialApp(
         navigatorKey: appNavigatorKey,
         title: 'Kurichiyar Matrimony',
         debugShowCheckedModeBanner: false,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        locale: MockData().appLocale,
-        theme: buildKurichiyarAppTheme(appConfig),
+        locale: activeLocale,
+        theme: buildKurichiyarAppTheme(tier: _tierThemeController.tier),
+        themeAnimationDuration: AppThemeTokens.transitionDuration,
         initialRoute: '/',
         navigatorObservers: [globalRouteObserver],
         builder: (ctx, child) => buildKurichiyarAppShell(ctx, child, appConfig),
-        routes: buildKurichiyarRoutes(),
+        routes: _routes,
         onGenerateRoute: onGenerateKurichiyarRoute,
+        onUnknownRoute: (settings) => MaterialPageRoute<void>(
+          builder: (_) => const GuestScreen(),
+          settings: settings,
+        ),
+        ),
       ),
     );
   }

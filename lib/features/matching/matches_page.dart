@@ -101,7 +101,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
                       Expanded(
                         child: Builder(
                           builder: (context) {
-                            if (!_controller.isApprovedStatus(me)) {
+                            if (!MatchingController.isApprovedStatus(me)) {
                               return UnapprovedMatchesView(
                                 controller: _controller,
                               );

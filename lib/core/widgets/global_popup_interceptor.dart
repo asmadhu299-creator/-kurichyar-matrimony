@@ -17,6 +17,7 @@ class GlobalPopupInterceptor extends StatefulWidget {
 
 class _GlobalPopupInterceptorState extends State<GlobalPopupInterceptor> {
   StreamSubscription? _announcementSubscription;
+  final Set<String> _presentedIds = <String>{};
 
   @override
   void initState() {
@@ -98,7 +99,8 @@ class _GlobalPopupInterceptorState extends State<GlobalPopupInterceptor> {
     final dismissedIds = prefs.getStringList('dismissed_popups') ?? [];
 
     final id = record['id'].toString();
-    if (dismissedIds.contains(id)) return;
+    if (dismissedIds.contains(id) || _presentedIds.contains(id)) return;
+    _presentedIds.add(id);
 
     final targetAudience = record['target_audience']?.toString() ?? 'all';
     final user = FirebaseAuth.instance.currentUser;

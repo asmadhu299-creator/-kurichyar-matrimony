@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../backend/canonical_identity.dart';
 import 'registration_route_models.dart';
 import 'registration_users_fallback.dart';
 
@@ -8,27 +9,34 @@ Future<UserRegistrationResult?> lookupMatrimonialProfile({
   String? phone,
 }) async {
   final db = FirebaseFirestore.instance;
-  if (uid != null && uid.isNotEmpty) {
+  final canonicalEmail = CanonicalIdentity.normalizeEmail(email);
+  final docIds = <String>{
+    if (CanonicalIdentity.isRealEmail(canonicalEmail)) canonicalEmail,
+    if (uid != null && uid.trim().isNotEmpty) uid.trim(),
+  };
+  for (final targetId in docIds) {
     try {
       final doc = await db
           .collection('kurichiyar_profiles')
-          .doc(uid)
+          .doc(targetId)
           .get(const GetOptions(source: Source.serverAndCache));
       if (doc.exists && doc.data() != null) {
-        return _matrimonialResult(doc.data()!, uid);
+        return _matrimonialResult(doc.data()!, targetId, emailHint: canonicalEmail);
       }
     } catch (_) {}
   }
-  if (email != null && email.isNotEmpty) {
-    final res = await _queryMatrimonialField(db, 'email', email);
+  if (canonicalEmail.isNotEmpty) {
+    final res = await _queryMatrimonialField(db, 'email', canonicalEmail);
     if (res != null) return res;
   }
   if (phone != null && phone.isNotEmpty) {
     final res = await _queryMatrimonialField(db, 'phone', phone);
     if (res != null) return res;
   }
-  if (uid != null && uid.isNotEmpty) {
-    return lookupUsersCollectionFallback(db, uid);
+  for (final targetId in docIds) {
+    final fallback =
+        await lookupUsersCollectionFallback(db, targetId, emailHint: canonicalEmail);
+    if (fallback != null) return fallback;
   }
   return null;
 }
@@ -51,7 +59,11 @@ Future<UserRegistrationResult?> _queryMatrimonialField(
   return null;
 }
 
-UserRegistrationResult _matrimonialResult(Map<String, dynamic> data, String id) {
+UserRegistrationResult _matrimonialResult(
+  Map<String, dynamic> data,
+  String id, {
+  String? emailHint,
+}) {
   final raw = (data['approval_status'] ??
           data['approvalStatus'] ??
           data['status'] ??
@@ -59,14 +71,21 @@ UserRegistrationResult _matrimonialResult(Map<String, dynamic> data, String id) 
       .toString()
       .toLowerCase()
       .trim();
-  final status = (raw == 'approved' || raw == 'live')
+  final bool approved =
+      !CanonicalIdentity.isKinshipOnlyMap(data) && CanonicalIdentity.isApprovedMap(data);
+  final status = approved
       ? 'approved'
-      : (raw == 'rejected' ? 'rejected' : 'pending');
+      : ((raw == 'rejected' || data['is_rejected'] == true) ? 'rejected' : 'pending');
+  final canonicalUid = CanonicalIdentity.resolveEmailUid(
+    email: emailHint,
+    fallbackUid: id,
+    rawData: data,
+  );
   return UserRegistrationResult(
     isRegistered: true,
     category: RegisteredCategory.matrimonial,
     status: status,
     data: data,
-    effectiveUid: id,
+    effectiveUid: canonicalUid.isNotEmpty ? canonicalUid : id,
   );
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/backend/canonical_identity.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/utils/photo_helper.dart';
@@ -55,6 +56,14 @@ class ProfileReviewCard extends StatelessWidget {
 
             // Identity Section
             _buildSectionHeader('Identity & Basics'),
+            _buildDetailRow(
+              'Profile ID',
+              CanonicalIdentity.resolveEmailUid(
+                email: profile.email,
+                fallbackUid: profile.id,
+                rawData: profile.rawProfileData,
+              ),
+            ),
             _buildDetailRow('Name', profile.name),
             _buildDetailRow('Age', '${profile.age} years'),
             _buildDetailRow('Gender', profile.gender.name.toUpperCase()),

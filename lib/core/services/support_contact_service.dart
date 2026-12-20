@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import '../config/admin_config.dart';
+import '../utils/youtube_url_helper.dart';
 
 /// Immutable model representing live Admin-editable Support & Contact Settings.
 @immutable
@@ -11,6 +12,7 @@ class SupportContactInfo {
   final String phone;
   final String email;
   final String website;
+  final String waitingYoutubeUrl;
   final DateTime? updatedAt;
   final String? updatedBy;
 
@@ -18,11 +20,19 @@ class SupportContactInfo {
     this.phone = AdminConfig.formattedAdminPhone,
     this.email = AdminConfig.supportEmail,
     this.website = AdminConfig.websiteDomain,
+    this.waitingYoutubeUrl = '',
     this.updatedAt,
     this.updatedBy,
   });
 
   static const SupportContactInfo defaults = SupportContactInfo();
+
+  /// Normalizes a YouTube watch/shorts/youtu.be URL to canonical format, or `''` if blank/invalid.
+  static String normalizeYoutubeUrl(String? raw) {
+    final trimmed = (raw ?? '').trim();
+    if (trimmed.isEmpty) return '';
+    return YouTubeUrlHelper.normalizeWatchUrl(trimmed) ?? '';
+  }
 
   /// Normalizes display phone number, falling back to default `+91 81290 57934`.
   static String normalizePhone(String? raw) {
@@ -136,6 +146,17 @@ class SupportContactInfo {
         ? normalizeWebsiteDisplay(rawWebsite)
         : fallback.website;
 
+    final hasYoutubeKey = data.containsKey('waiting_youtube_url') ||
+        data.containsKey('youtube_url') ||
+        data.containsKey('verification_youtube_url');
+    final rawYoutube = (data['waiting_youtube_url'] ??
+            data['youtube_url'] ??
+            data['verification_youtube_url'])
+        ?.toString();
+    final resolvedYoutube = hasYoutubeKey
+        ? normalizeYoutubeUrl(rawYoutube)
+        : fallback.waitingYoutubeUrl;
+
     DateTime? parsedUpdatedAt;
     final rawTs = data['updated_at'];
     if (rawTs is Timestamp) {
@@ -148,6 +169,7 @@ class SupportContactInfo {
       phone: resolvedPhone,
       email: resolvedEmail,
       website: resolvedWebsite,
+      waitingYoutubeUrl: resolvedYoutube,
       updatedAt: parsedUpdatedAt ?? fallback.updatedAt,
       updatedBy: data['updated_by']?.toString() ?? fallback.updatedBy,
     );
@@ -195,10 +217,19 @@ class SupportContactInfo {
     return '$base$cleanPath';
   }
 
+  bool get hasWaitingYoutubeVideo =>
+      YouTubeUrlHelper.isValidYoutubeUrl(waitingYoutubeUrl);
+
+  Uri? get waitingYoutubeUri {
+    final watch = YouTubeUrlHelper.normalizeWatchUrl(waitingYoutubeUrl);
+    return watch != null ? Uri.tryParse(watch) : null;
+  }
+
   SupportContactInfo copyWith({
     String? phone,
     String? email,
     String? website,
+    String? waitingYoutubeUrl,
     DateTime? updatedAt,
     String? updatedBy,
   }) {
@@ -206,6 +237,7 @@ class SupportContactInfo {
       phone: phone ?? this.phone,
       email: email ?? this.email,
       website: website ?? this.website,
+      waitingYoutubeUrl: waitingYoutubeUrl ?? this.waitingYoutubeUrl,
       updatedAt: updatedAt ?? this.updatedAt,
       updatedBy: updatedBy ?? this.updatedBy,
     );
@@ -217,11 +249,12 @@ class SupportContactInfo {
         (other is SupportContactInfo &&
             other.phone == phone &&
             other.email == email &&
-            other.website == website);
+            other.website == website &&
+            other.waitingYoutubeUrl == waitingYoutubeUrl);
   }
 
   @override
-  int get hashCode => Object.hash(phone, email, website);
+  int get hashCode => Object.hash(phone, email, website, waitingYoutubeUrl);
 }
 
 /// Centralized real-time service managing Admin-editable Support & Contact Settings.
@@ -246,6 +279,8 @@ class SupportContactService extends ChangeNotifier {
   String get email => current.email;
   String get website => current.websiteDisplay;
   String get websiteUrl => current.websiteUrl;
+  String get waitingYoutubeUrl => current.waitingYoutubeUrl;
+  bool get hasWaitingYoutubeVideo => current.hasWaitingYoutubeVideo;
 
   /// Starts real-time Firestore subscription to `app_config/support_info`.
   void startListening() {
@@ -352,17 +387,22 @@ class SupportContactService extends ChangeNotifier {
     required String phone,
     required String email,
     required String website,
+    String? waitingYoutubeUrl,
     String? updatedBy,
   }) async {
     final normalizedPhone = SupportContactInfo.normalizePhone(phone);
     final normalizedEmail = SupportContactInfo.normalizeEmail(email);
     final normalizedWebsite = SupportContactInfo.normalizeWebsiteDisplay(website);
     final fullWebsiteUrl = SupportContactInfo.normalizeWebsiteUrl(normalizedWebsite);
+    final normalizedYoutube = waitingYoutubeUrl != null
+        ? SupportContactInfo.normalizeYoutubeUrl(waitingYoutubeUrl)
+        : current.waitingYoutubeUrl;
 
     final next = SupportContactInfo(
       phone: normalizedPhone,
       email: normalizedEmail,
       website: normalizedWebsite,
+      waitingYoutubeUrl: normalizedYoutube,
       updatedAt: DateTime.now(),
       updatedBy: updatedBy,
     );
@@ -383,6 +423,8 @@ class SupportContactService extends ChangeNotifier {
       'email': normalizedEmail,
       'website': normalizedWebsite,
       'website_url': fullWebsiteUrl,
+      'waiting_youtube_url': normalizedYoutube,
+      'youtube_url': normalizedYoutube,
       'updated_at': FieldValue.serverTimestamp(),
       'updated_by': actor,
     };
@@ -411,6 +453,7 @@ class SupportContactService extends ChangeNotifier {
           'support_whatsapp': next.dialablePhone,
           'help_email': normalizedEmail,
           'website_url': fullWebsiteUrl,
+          'waiting_youtube_url': normalizedYoutube,
         },
         'updated_at': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));

@@ -96,13 +96,23 @@ class LocalCacheService {
   }
 
   bool isProfileDeleted(String profileId) {
-    final box = HiveBoxHelper.getBoxSync(HiveBoxHelper.deletedProfilesBox);
-    if (box == null) return false;
-    return box.containsKey(profileId);
+    try {
+      final box = HiveBoxHelper.getBoxSync(HiveBoxHelper.deletedProfilesBox);
+      if (box == null) return false;
+      return box.containsKey(profileId);
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> unmarkProfileDeleted(String profileId) async {
     try {
+      final existing = HiveBoxHelper.getBoxSync(HiveBoxHelper.deletedProfilesBox);
+      if (existing != null) {
+        await existing.delete(profileId);
+        return;
+      }
+      if (!HiveBoxHelper.isInitialized) return;
       final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.deletedProfilesBox);
       await box.delete(profileId);
     } catch (_) {}
@@ -110,6 +120,12 @@ class LocalCacheService {
 
   Future<void> purgeProfileFromCache(String profileId) async {
     try {
+      final existing = HiveBoxHelper.getBoxSync(HiveBoxHelper.profilesBox);
+      if (existing != null) {
+        await existing.delete(profileId);
+        return;
+      }
+      if (!HiveBoxHelper.isInitialized) return;
       final box = await HiveBoxHelper.ensureBoxOpen(HiveBoxHelper.profilesBox);
       await box.delete(profileId);
     } catch (_) {}

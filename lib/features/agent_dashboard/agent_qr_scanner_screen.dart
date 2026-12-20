@@ -228,7 +228,9 @@ class _AgentQrScannerScreenState extends State<AgentQrScannerScreen> {
 
       // Decrypt if it's the new PIN-protected format
       String decryptedData = data;
-      debugPrint('=== [AGENT_QR_SCANNER] Scanned Raw Data: $data ===');
+      debugPrint(
+        '=== [AGENT_QR_SCANNER] Scanned payload length: ${data.length} ===',
+      );
 
       if (data.startsWith('KM_ENC:')) {
         final encryptedBase64 = data.substring(7).trim();

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/config/admin_config.dart';
 import '../../../core/services/support_contact_service.dart';
+import '../../../core/utils/youtube_url_helper.dart';
 
 /// Editable Admin section for Support Phone Number, Support Email, and Official Website.
 /// Saves to `app_config/support_info` (and syncs `app_settings/footer_config` and
@@ -18,6 +19,7 @@ class _AdminSupportContactTabState extends State<AdminSupportContactTab>
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _websiteController = TextEditingController();
+  final _youtubeController = TextEditingController();
 
   bool _isLoading = true;
   bool _isSaving = false;
@@ -37,6 +39,7 @@ class _AdminSupportContactTabState extends State<AdminSupportContactTab>
     _phoneController.dispose();
     _emailController.dispose();
     _websiteController.dispose();
+    _youtubeController.dispose();
     super.dispose();
   }
 
@@ -44,6 +47,7 @@ class _AdminSupportContactTabState extends State<AdminSupportContactTab>
     _phoneController.text = info.phone;
     _emailController.text = info.email;
     _websiteController.text = info.websiteDisplay;
+    _youtubeController.text = info.waitingYoutubeUrl;
   }
 
   Future<void> _loadLatest() async {
@@ -67,6 +71,7 @@ class _AdminSupportContactTabState extends State<AdminSupportContactTab>
         phone: _phoneController.text,
         email: _emailController.text,
         website: _websiteController.text,
+        waitingYoutubeUrl: _youtubeController.text,
       );
       if (!mounted) return;
       _syncControllers(saved);
@@ -131,6 +136,15 @@ class _AdminSupportContactTabState extends State<AdminSupportContactTab>
     final clean = SupportContactInfo.normalizeWebsiteDisplay(raw);
     if (clean.contains(' ') || !clean.contains('.')) {
       return 'സാധുവായ വെബ്സൈറ്റ് നൽകുക (ഉദാ: ${AdminConfig.websiteDomain})';
+    }
+    return null;
+  }
+
+  String? _validateYoutubeUrl(String? value) {
+    final raw = (value ?? '').trim();
+    if (raw.isEmpty) return null;
+    if (!YouTubeUrlHelper.isValidYoutubeUrl(raw)) {
+      return 'സാധുവായ YouTube watch/shorts/youtu.be ലിങ്ക് നൽകുക';
     }
     return null;
   }
@@ -229,6 +243,14 @@ class _AdminSupportContactTabState extends State<AdminSupportContactTab>
                 _buildPreviewRow(Icons.email_outlined, 'ഇമെയിൽ', active.email),
                 const SizedBox(height: 6),
                 _buildPreviewRow(Icons.language_rounded, 'വെബ്സൈറ്റ്', active.websiteDisplay),
+                const SizedBox(height: 6),
+                _buildPreviewRow(
+                  Icons.ondemand_video_rounded,
+                  'വെയിറ്റിംഗ് യൂട്യൂബ്',
+                  active.waitingYoutubeUrl.isNotEmpty
+                      ? active.waitingYoutubeUrl
+                      : 'സെറ്റ് ചെയ്തിട്ടില്ല (Hidden)',
+                ),
               ],
             ),
           ),
@@ -325,6 +347,26 @@ class _AdminSupportContactTabState extends State<AdminSupportContactTab>
                   isDense: true,
                 ),
                 validator: _validateWebsite,
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _youtubeController,
+                keyboardType: TextInputType.url,
+                decoration: InputDecoration(
+                  labelText: 'Waiting Screen YouTube Video URL (Optional)',
+                  hintText: 'https://www.youtube.com/watch?v=... or /shorts/...',
+                  helperText: 'വെയിറ്റിംഗ് സ്ക്രീനിൽ വീഡിയോ കാണിക്കാൻ ലിങ്ക് ചേർക്കുക; ഒഴിച്ചിട്ടാൽ മറച്ചിരിക്കും.',
+                  helperMaxLines: 2,
+                  prefixIcon: const Icon(Icons.ondemand_video_rounded),
+                  suffixIcon: IconButton(
+                    tooltip: 'Clear YouTube Link',
+                    icon: const Icon(Icons.clear, size: 18),
+                    onPressed: () => _youtubeController.clear(),
+                  ),
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                ),
+                validator: _validateYoutubeUrl,
               ),
               const SizedBox(height: 18),
               Wrap(

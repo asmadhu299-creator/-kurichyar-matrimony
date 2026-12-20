@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../../../core/services/biometric_auth_service.dart';
+import '../../../core/services/main_screen_access_guard.dart';
 import '../../../core/services/registration_route_helper.dart';
 import '../../settings/guest_settings_screen.dart';
 import '../widgets/guest_auth_bottom_sheet.dart';
@@ -37,11 +38,11 @@ class GuestNavigationActions {
     final status = await RegistrationRouteHelper.getUserVerificationStatus();
     if (!context.mounted) return;
     if (status == 'pending' || status == 'rejected' || isPendingApproval) {
-      Navigator.pushNamed(context, '/verification_pending');
+      Navigator.pushNamed(context, '/waiting');
       return;
     }
     if (status == 'approved') {
-      Navigator.pushNamed(context, '/home');
+      await MainScreenAccessGuard.navigateIfAllowed(context);
       return;
     }
     showModalBottomSheet(
