@@ -996,10 +996,21 @@ exports.adminReviewProfile = functions.https.onRequest(async (req, res) => {
         targetIds.add(resolvedEmail);
         try {
           const lookup = await db.collection("email_lookup").doc(resolvedEmail).get();
-          if (lookup.exists && lookup.data() && lookup.data().uid) {
-            targetIds.add(String(lookup.data().uid).trim());
+          if (lookup.exists && lookup.data()) {
+            if (lookup.data().uid) targetIds.add(String(lookup.data().uid).trim());
+            if (lookup.data().auth_uid) targetIds.add(String(lookup.data().auth_uid).trim());
           }
         } catch (_) {}
+        if (isApproved) {
+          for (const col of ["kurichiyar_profiles", "users", "profiles", "approvals", "approved_emails"]) {
+            try {
+              const qSnap = await db.collection(col).where("email", "==", resolvedEmail).get();
+              qSnap.forEach((doc) => {
+                if (doc.id) targetIds.add(String(doc.id).trim());
+              });
+            } catch (_) {}
+          }
+        }
       }
 
       const updates = {
@@ -1013,6 +1024,21 @@ exports.adminReviewProfile = functions.https.onRequest(async (req, res) => {
         admin_approved: isApproved,
         approved: isApproved,
         is_verified: isApproved,
+        ...(isApproved ? {
+          is_deleted: false,
+          is_active: true,
+          is_rejected: false,
+          is_blocked: false,
+          isBlocked: false,
+          is_banned: false,
+          isBanned: false,
+          screenMode: admin.firestore.FieldValue.delete(),
+          screen_mode: admin.firestore.FieldValue.delete(),
+          current_screen: admin.firestore.FieldValue.delete(),
+          app_screen_override: admin.firestore.FieldValue.delete(),
+          mode: admin.firestore.FieldValue.delete(),
+          user_mode: admin.firestore.FieldValue.delete(),
+        } : {}),
         reviewed_by: reviewerUid,
         reviewed_at: admin.firestore.FieldValue.serverTimestamp(),
         updated_at: admin.firestore.FieldValue.serverTimestamp()

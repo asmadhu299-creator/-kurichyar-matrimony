@@ -471,6 +471,22 @@ class RegistrationRouteHelper {
         );
       }
 
+      // Explicit owner-scoped approval supersedes stale submission flags left
+      // behind by older registration sessions.
+      if (SessionIdentityGuard.isLocalApprovalValidForUser(
+        prefs,
+        uid: uid,
+        email: email,
+        requireWaitingConsent: true,
+      )) {
+        return UserRegistrationResult(
+          isRegistered: true,
+          category: fallbackCategory,
+          status: 'approved',
+          effectiveUid: uid,
+        );
+      }
+
       if (localSubmitted ||
           cachedStatus == 'pending' ||
           (prefs.getBool('is_pending') ?? false)) {
@@ -491,16 +507,10 @@ class RegistrationRouteHelper {
         );
       }
 
-      if (SessionIdentityGuard.isLocalApprovalValidForUser(
-            prefs,
-            uid: uid,
-            email: email,
-            requireWaitingConsent: true,
-          ) ||
-          (fallbackCategory == RegisteredCategory.familyTree &&
+      if (fallbackCategory == RegisteredCategory.familyTree &&
               FeatureToggleService.instance.isFamilyTreeEnabled &&
               isFtRegistered &&
-              cachedStatus == 'approved')) {
+              cachedStatus == 'approved') {
         return UserRegistrationResult(
           isRegistered: true,
           category: fallbackCategory,

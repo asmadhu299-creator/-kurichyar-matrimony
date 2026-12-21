@@ -325,6 +325,22 @@ class MainScreenAccessGuard {
       );
     }
 
+    if (hasRecentSessionVerification(checkUid, altUid: fbUser?.uid) &&
+        SessionIdentityGuard.isLocalApprovalValidForUser(
+          prefs,
+          uid: checkUid,
+          email: resolvedEmail,
+          requireWaitingConsent: true,
+        )) {
+      return MainScreenGateDecision(
+        status: MainScreenAccessStatus.allowedApprovedUser,
+        effectiveUid: checkUid,
+        email: resolvedEmail,
+        verifiedProfile: primaryData,
+        hadTransientError: true,
+      );
+    }
+
     clearSessionVerified();
     await SessionIdentityGuard.clearLocalApprovalOnly(prefs, status: 'pending');
     return MainScreenGateDecision(

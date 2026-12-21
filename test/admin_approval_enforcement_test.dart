@@ -183,7 +183,10 @@ void main() {
         find.textContaining('അഡ്മിൻ')
             .evaluate()
             .isNotEmpty ||
-        find.byType(CircularProgressIndicator)
+        find.textContaining('പരിശോധനയിലാണ്')
+            .evaluate()
+            .isNotEmpty ||
+        find.textContaining('Awaiting Admin Approval')
             .evaluate()
             .isNotEmpty,
         isTrue,

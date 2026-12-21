@@ -344,41 +344,6 @@ class CanonicalIdentity {
     );
     final matchEmail = isRealEmail(candidateEmail) ? candidateEmail : null;
 
-    if (primaryData != null && primaryData.isNotEmpty) {
-      if (isDeletedMap(primaryData) || isKinshipOnlyMap(primaryData)) {
-        return (
-          approved: false,
-          hadTransientError: false,
-          consentAccepted: hasWaitingConsentAccepted(primaryData),
-          serverData: primaryData,
-        );
-      }
-      if (!isStrictlyDoubleApprovedMap(primaryData)) {
-        return (
-          approved: false,
-          hadTransientError: false,
-          consentAccepted: hasWaitingConsentAccepted(primaryData),
-          serverData: primaryData,
-        );
-      }
-      if (requireWaitingConsent && !hasWaitingConsentAccepted(primaryData)) {
-        return (
-          approved: false,
-          hadTransientError: false,
-          consentAccepted: false,
-          serverData: primaryData,
-        );
-      }
-      if (!matchesMap(primaryData, uid: cleanId, email: matchEmail)) {
-        return (
-          approved: false,
-          hadTransientError: false,
-          consentAccepted: false,
-          serverData: primaryData,
-        );
-      }
-    }
-
     Future<({Map<String, dynamic>? data, String? docId})> fetchServerProfile() async {
       Map<String, dynamic>? verifiedData;
       String? verifiedDocId;
@@ -434,48 +399,46 @@ class CanonicalIdentity {
     }
 
     try {
-      // When primaryData is omitted, execute an initial server read first so
-      // two independent server reads validate approval cleanly.
-      if (primaryData == null || primaryData.isEmpty) {
-        final firstPass = await fetchServerProfile();
-        if (firstPass.data == null || firstPass.data!.isEmpty) {
-          return (
-            approved: false,
-            hadTransientError: false,
-            consentAccepted: false,
-            serverData: null,
-          );
-        }
-        final firstNorm = <String, dynamic>{
-          ...firstPass.data!,
-          if ((firstPass.data!['id'] ?? '').toString().trim().isEmpty &&
-              firstPass.docId != null)
-            'id': firstPass.docId,
-        };
-        final firstEmail = normalizeEmail(
-          matchEmail ??
-              (firstNorm['email'] ??
-                      firstNorm['real_email'] ??
-                      firstNorm['email_uid'])
-                  ?.toString(),
+      // Never let a stale/partial caller snapshot veto approval. Both passes
+      // must independently read the canonical server record.
+      final firstPass = await fetchServerProfile();
+      if (firstPass.data == null || firstPass.data!.isEmpty) {
+        return (
+          approved: false,
+          hadTransientError: false,
+          consentAccepted: false,
+          serverData: null,
         );
-        final firstConsent = hasWaitingConsentAccepted(firstNorm);
-        if (isDeletedMap(firstNorm) ||
-            isKinshipOnlyMap(firstNorm) ||
-            !matchesMap(
-              firstNorm,
-              uid: cleanId,
-              email: isRealEmail(firstEmail) ? firstEmail : null,
-            ) ||
-            !isStrictlyDoubleApprovedMap(firstNorm) ||
-            (requireWaitingConsent && !firstConsent)) {
-          return (
-            approved: false,
-            hadTransientError: false,
-            consentAccepted: firstConsent,
-            serverData: firstNorm,
-          );
-        }
+      }
+      final firstNorm = <String, dynamic>{
+        ...firstPass.data!,
+        if ((firstPass.data!['id'] ?? '').toString().trim().isEmpty &&
+            firstPass.docId != null)
+          'id': firstPass.docId,
+      };
+      final firstEmail = normalizeEmail(
+        matchEmail ??
+            (firstNorm['email'] ??
+                    firstNorm['real_email'] ??
+                    firstNorm['email_uid'])
+                ?.toString(),
+      );
+      final firstConsent = hasWaitingConsentAccepted(firstNorm);
+      if (isDeletedMap(firstNorm) ||
+          isKinshipOnlyMap(firstNorm) ||
+          !matchesMap(
+            firstNorm,
+            uid: cleanId,
+            email: isRealEmail(firstEmail) ? firstEmail : null,
+          ) ||
+          !isStrictlyDoubleApprovedMap(firstNorm) ||
+          (requireWaitingConsent && !firstConsent)) {
+        return (
+          approved: false,
+          hadTransientError: false,
+          consentAccepted: firstConsent,
+          serverData: firstNorm,
+        );
       }
 
       final secondPass = await fetchServerProfile();

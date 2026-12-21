@@ -273,10 +273,6 @@ class SessionIdentityGuard {
         status == 'deleted') {
       return false;
     }
-    if ((prefs.getBool('registration_submitted') ?? false) ||
-        (prefs.getBool('is_pending') ?? false)) {
-      return false;
-    }
     if (!matchesCachedOwner(prefs, uid: uid, email: email)) {
       return false;
     }

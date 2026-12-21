@@ -52,7 +52,11 @@ class _DashboardShellState extends State<DashboardShell>
       email: fbUser?.email,
       fallbackUid: MockData().currentUser?.id ?? fbUser?.uid,
     );
-    _gateVerified = KurichiyarMatrimonyApp.isTesting;
+    _gateVerified = KurichiyarMatrimonyApp.isTesting ||
+        MainScreenAccessGuard.hasRecentSessionVerification(
+          initialUid,
+          altUid: fbUser?.uid,
+        );
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       if (!KurichiyarMatrimonyApp.isTesting) {

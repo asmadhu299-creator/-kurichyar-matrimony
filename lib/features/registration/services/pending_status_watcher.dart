@@ -21,6 +21,7 @@ class PendingStatusWatcher {
   bool _isChecking = false;
   bool _isPaused = false;
   bool _lastNetworkDegraded = false;
+  bool _approvedEmitted = false;
   int _consecutiveFailures = 0;
   int _startGeneration = 0;
   String? _activeKey;
@@ -46,7 +47,7 @@ class PendingStatusWatcher {
     _pollTimer = null;
   }
 
-  /// Re-attaches Firestore listeners and performs one immediate server check on resume.
+  /// Re-attaches Firestore listeners only if missing, and performs one silent check on resume.
   Future<void> refreshOnResume() async {
     _isPaused = false;
     if (_isDisposed ||
@@ -57,9 +58,30 @@ class PendingStatusWatcher {
         _onDeleted == null) {
       return;
     }
-    _consecutiveFailures = 0;
     _pollTimer?.cancel();
     _pollTimer = null;
+
+    // Preserve active listeners when possible so resume checks update quietly
+    // in the background without tearing down the stream or causing UI flicker.
+    if (_subs.isNotEmpty) {
+      final done = await checkServerNow(
+        uid: _lastUidArg,
+        onData: _onData!,
+        onApproved: _onApproved!,
+        onDeleted: _onDeleted!,
+      );
+      if (!done && _isActive && !_isDisposed && !_isPaused) {
+        _scheduleNextPoll(
+          uid: _lastUidArg,
+          onData: _onData!,
+          onApproved: _onApproved!,
+          onDeleted: _onDeleted!,
+        );
+      }
+      return;
+    }
+
+    _consecutiveFailures = 0;
     await start(
       uid: _lastUidArg,
       onData: _onData!,
@@ -344,7 +366,10 @@ class PendingStatusWatcher {
       if (CanonicalIdentity.isStrictlyDoubleApprovedMap(data) &&
           CanonicalIdentity.hasWaitingConsentAccepted(data)) {
         if (col == 'kurichiyar_profiles') {
-          onApproved();
+          if (!_approvedEmitted) {
+            _approvedEmitted = true;
+            onApproved();
+          }
         } else {
           // Never let stale `users` / `profiles` bypass a pending `kurichiyar_profiles` record.
           unawaited(
@@ -356,6 +381,8 @@ class PendingStatusWatcher {
             ),
           );
         }
+      } else if (col == 'kurichiyar_profiles') {
+        _approvedEmitted = false;
       }
     }
 
@@ -534,6 +561,7 @@ class PendingStatusWatcher {
     _isDisposed = true;
     _isActive = false;
     _isPaused = false;
+    _approvedEmitted = false;
     _activeKey = null;
     _lastEmittedDigest = null;
     _knownEmail = null;

@@ -16,6 +16,7 @@ import '../../features/clan_feed/tharavadu_list.dart';
 import 'photo_helper.dart';
 import 'email_helper.dart';
 import '../services/locked_profile_persistence_service.dart';
+import '../services/main_screen_access_guard.dart';
 import '../services/profile_email_lookup_helper.dart';
 import '../services/session_identity_guard.dart';
 import '../backend/canonical_identity.dart';
@@ -1242,6 +1243,7 @@ class MockData extends ChangeNotifier {
     _interactedProfileIds.clear();
     _isProfilesSynced = false;
     notifyListeners();
+    MainScreenAccessGuard.clearSessionVerified();
     await SessionIdentityGuard.clearSessionPreferences();
     await LocalCacheService.instance.clearAllProfileCaches();
     if (signOutFirebase) {

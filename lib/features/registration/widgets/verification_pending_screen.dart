@@ -737,7 +737,11 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        if ((isStreamWaiting && _isLoading) ||
+                        if ((isStreamWaiting &&
+                                _isLoading &&
+                                _latestDocData.isEmpty &&
+                                (_currentUserId == null ||
+                                    _currentUserId!.isEmpty)) ||
                             _isCheckingStatus)
                           const Padding(
                             padding: EdgeInsets.only(bottom: 8.0),
@@ -900,14 +904,10 @@ class _VerificationPendingScreenState extends State<VerificationPendingScreen>
             child: const Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(
-                  width: 12,
-                  height: 12,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor:
-                        AlwaysStoppedAnimation<Color>(Color(0xFFD97706)),
-                  ),
+                Icon(
+                  Icons.schedule_rounded,
+                  size: 14,
+                  color: Color(0xFFD97706),
                 ),
                 SizedBox(width: 8),
                 Flexible(

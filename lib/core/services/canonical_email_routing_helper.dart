@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../backend/canonical_identity.dart';
 import 'email_registration_lookup.dart';
+import 'main_screen_access_guard.dart';
 import 'profile_email_lookup_helper.dart';
 import 'registration_route_helper.dart';
 import 'session_identity_guard.dart';
@@ -66,21 +67,22 @@ class CanonicalEmailRoutingHelper {
                 fallbackUid: user?.uid,
                 rawData: result.data,
               );
-          final doubleApproved = result.data != null &&
-              CanonicalIdentity.hasWaitingConsentAccepted(result.data!) &&
-              await CanonicalIdentity.isDoubleApproved(
-                db: FirebaseFirestore.instance,
-                emailUid: resolvedUid,
-                primaryData: result.data!,
-                requireWaitingConsent: true,
-              );
-          if (doubleApproved) {
+          final check = result.data == null
+              ? null
+              : await CanonicalIdentity.verifyDoubleApproval(
+                  db: FirebaseFirestore.instance,
+                  emailUid: resolvedUid,
+                  primaryData: result.data!,
+                  requireWaitingConsent: true,
+                );
+          if (check?.approved == true) {
             await RegistrationRouteHelper.persistWebSession(
               uid: resolvedUid,
               email: cleanEmail,
               authUid: user?.uid,
               status: 'approved',
               isSubmitted: false,
+              consentAccepted: true,
             );
             await SessionIdentityGuard.recordApprovedOwner(
               prefs,
@@ -88,10 +90,39 @@ class CanonicalEmailRoutingHelper {
               email: cleanEmail,
               consentAccepted: true,
             );
+            MainScreenAccessGuard.markSessionVerified(
+              resolvedUid,
+              authUid: user?.uid,
+            );
             if (context.mounted) {
               Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
             }
             return CanonicalRouteDestination.approvedHome;
+          }
+
+          if (check?.hadTransientError == true) {
+            final validLocal = SessionIdentityGuard.isLocalApprovalValidForUser(
+              prefs,
+              uid: resolvedUid,
+              email: cleanEmail,
+              requireWaitingConsent: true,
+            );
+            if (validLocal) {
+              MainScreenAccessGuard.markSessionVerified(
+                resolvedUid,
+                authUid: user?.uid,
+              );
+              if (context.mounted) {
+                Navigator.pushNamedAndRemoveUntil(
+                    context, '/home', (_) => false);
+              }
+              return CanonicalRouteDestination.approvedHome;
+            }
+            if (context.mounted) {
+              Navigator.pushNamedAndRemoveUntil(
+                  context, '/waiting', (_) => false);
+            }
+            return CanonicalRouteDestination.pendingWaiting;
           }
 
           await RegistrationRouteHelper.persistWebSession(
@@ -137,6 +168,25 @@ class CanonicalEmailRoutingHelper {
       }
     } catch (e) {
       debugPrint('[CANONICAL_ROUTING] Error in resolveMatrimonial: $e');
+      final fallbackOwner = CanonicalIdentity.resolveEmailUid(
+        email: cleanEmail,
+        fallbackUid: user?.uid,
+      );
+      if (SessionIdentityGuard.isLocalApprovalValidForUser(
+        prefs,
+        uid: fallbackOwner,
+        email: cleanEmail,
+        requireWaitingConsent: true,
+      )) {
+        MainScreenAccessGuard.markSessionVerified(
+          fallbackOwner,
+          authUid: user?.uid,
+        );
+        if (context.mounted) {
+          Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
+        }
+        return CanonicalRouteDestination.approvedHome;
+      }
     }
 
     // First-time email / no profile found -> Route directly to Register Screen

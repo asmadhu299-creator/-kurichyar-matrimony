@@ -19,11 +19,13 @@ import 'widgets/waiting_youtube_video_card.dart';
 class WaitingScreen extends StatefulWidget {
   final FirebaseFirestore? firestoreOverride;
   final User? userOverride;
+  final VoidCallback? onApprovalVerified;
 
   const WaitingScreen({
     super.key,
     this.firestoreOverride,
     this.userOverride,
+    this.onApprovalVerified,
   });
 
   @override
@@ -295,7 +297,7 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
           _currentUserId = cachedId;
         }
         await _ensureWatcherStarted(cachedId);
-      } else if (_hasCachedSession) {
+      } else if (_hasCachedSession || _profileData.isNotEmpty) {
         if (mounted && _errorMessage != null) {
           setState(() => _errorMessage = null);
         }
@@ -614,6 +616,7 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
     _hasNavigated = true;
     if (verifiedData != null) {
       _profileData.addAll(verifiedData);
+      _profileData['_col'] = 'kurichiyar_profiles';
     }
     _cancelSubscriptions();
     _authSubscription?.cancel();
@@ -659,7 +662,11 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
     }
 
     if (!mounted) return;
-    Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
+    if (widget.onApprovalVerified != null) {
+      widget.onApprovalVerified!();
+    } else {
+      Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
+    }
   }
 
   Future<void> _manualRefreshStatus() async {
@@ -877,6 +884,7 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
                   if (Firebase.apps.isNotEmpty) {
                     await FirebaseAuth.instance.signOut();
                   }
+                  MainScreenAccessGuard.clearSessionVerified();
                   await RegistrationRouteHelper.clearStaleSession();
                   if (context.mounted) {
                     Navigator.of(context)
@@ -997,14 +1005,13 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 SizedBox(
-                                  width: 12,
-                                  height: 12,
+                                  width: 14,
+                                  height: 14,
                                   child: isRejected
                                       ? const Icon(Icons.close,
                                           size: 14, color: Colors.red)
-                                      : const CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.orange),
+                                      : const Icon(Icons.schedule_rounded,
+                                          size: 14, color: Colors.orange),
                                 ),
                                 const SizedBox(width: 8),
                                 Flexible(

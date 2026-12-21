@@ -253,8 +253,9 @@ class DashboardApprovalWatcher {
                 );
               }
             },
-            onError: (_) {
-              if (context.mounted) {
+            onError: (error) {
+              if (!NetworkErrorClassifier.isTransientNetworkError(error) &&
+                  context.mounted) {
                 unawaited(_evict(context));
               }
             },
@@ -282,8 +283,9 @@ class DashboardApprovalWatcher {
               );
             }
           },
-          onError: (_) {
-            if (context.mounted) {
+          onError: (error) {
+            if (!NetworkErrorClassifier.isTransientNetworkError(error) &&
+                context.mounted) {
               unawaited(_evict(context));
             }
           },

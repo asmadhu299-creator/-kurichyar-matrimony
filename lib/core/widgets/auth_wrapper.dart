@@ -48,10 +48,60 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
   SharedPreferences? _prefs;
   String? _lastUserId;
   String? _lastResolvedStatus;
+  String? _verifiedApprovalOwnerUid;
+  bool _approvalTransitionLocked = false;
+  bool _waitingUiMounted = false;
+  String? _waitingUiUserId;
   DateTime? _lastResumeAt;
   Future<Map<String, dynamic>>? _authDataFuture;
+  Map<String, dynamic>? _resolvedAuthData;
+  String? _resolvedAuthUid;
   late final Stream<User?> _authStateStream;
   Timer? _bootWatchdogTimer;
+
+  void _onWaitingApprovalVerified() {
+    if (!mounted || _approvalTransitionLocked) return;
+    _approvalTransitionLocked = true;
+    final user = Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
+    final email = ProfileEmailLookupHelper.normalizeEmail(user?.email);
+    _verifiedApprovalOwnerUid = CanonicalIdentity.resolveEmailUid(
+      email: email,
+      fallbackUid: user?.uid ?? _lastUserId,
+    );
+    setState(() {
+      _lastResolvedStatus = 'approved';
+    });
+  }
+
+  bool _hasVerifiedApprovalLatch({String? uid, String? email}) {
+    final latchedOwner = (_verifiedApprovalOwnerUid ?? '').trim();
+    if (latchedOwner.isEmpty) return false;
+    final canonicalOwner = CanonicalIdentity.resolveEmailUid(
+      email: ProfileEmailLookupHelper.normalizeEmail(email),
+      fallbackUid: uid,
+    );
+    return canonicalOwner.isNotEmpty && canonicalOwner == latchedOwner;
+  }
+
+  Widget _waitingScreen() {
+    _waitingUiMounted = true;
+    _waitingUiUserId = _lastUserId;
+    return WaitingScreen(
+      key: const ValueKey('auth_waiting_screen'),
+      onApprovalVerified: _onWaitingApprovalVerified,
+    );
+  }
+
+  void _clearWaitingUiLatch() {
+    _waitingUiMounted = false;
+    _waitingUiUserId = null;
+  }
+
+  bool _isWaitingUiMountedFor(User? user) =>
+      _waitingUiMounted &&
+      user != null &&
+      !user.isAnonymous &&
+      _waitingUiUserId == user.uid;
 
   @override
   void initState() {
@@ -74,12 +124,21 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
     _restartBootWatchdog();
   }
 
-  void _restartBootWatchdog() {
+  void _restartBootWatchdog({bool resetTimeout = true}) {
     _bootWatchdogTimer?.cancel();
-    _bootTimedOut = false;
-    _authDataResolved = false;
+    if (_waitingUiMounted && _waitingUiUserId == _lastUserId) {
+      return;
+    }
+    if (resetTimeout) {
+      _bootTimedOut = false;
+    }
+    _authDataResolved =
+        _resolvedAuthData != null && _resolvedAuthUid == _lastUserId;
     _bootWatchdogTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted && !_bootTimedOut && !_authDataResolved) {
+      if (mounted &&
+          !_bootTimedOut &&
+          !_authDataResolved &&
+          !(_waitingUiMounted && _waitingUiUserId == _lastUserId)) {
         setState(() => _bootTimedOut = true);
       }
     });
@@ -117,14 +176,21 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
           Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
       final activeUid = currentUser?.uid;
       if (activeUid != _lastUserId) {
+        _verifiedApprovalOwnerUid = null;
+        _approvalTransitionLocked = false;
         MainScreenAccessGuard.clearSessionVerified();
         if (activeUid == null || _lastUserId != null) {
           MockData().clearCurrentUserMemory();
         }
         _lastUserId = activeUid;
+        _resolvedAuthData = null;
+        _resolvedAuthUid = null;
+        _approvalTransitionLocked = false;
+        _verifiedApprovalOwnerUid = null;
+        _clearWaitingUiLatch();
         if (mounted) {
           setState(() {
-            _restartBootWatchdog();
+            _restartBootWatchdog(resetTimeout: true);
             _authDataFuture = _fetchAuthData(currentUser);
           });
         }
@@ -132,7 +198,11 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
         // Recover cleanly if initial boot paused mid-flight in the background.
         if (mounted) {
           setState(() {
-            _restartBootWatchdog();
+            _restartBootWatchdog(
+              resetTimeout: !_bootTimedOut &&
+                  _resolvedAuthData == null &&
+                  !_isWaitingUiMountedFor(currentUser),
+            );
             _authDataFuture = _fetchAuthData(currentUser);
           });
         }
@@ -242,23 +312,6 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
       );
     }
 
-    final isSubmitted = prefs.getBool('registration_submitted') ?? false;
-    final isPending = approvalStatus == 'pending' ||
-        approvalStatus == 'adminreview' ||
-        approvalStatus == 'agentreview' ||
-        approvalStatus == 'under_verification' ||
-        approvalStatus == 'submitted' ||
-        isSubmitted ||
-        (prefs.getBool('is_pending') ?? false);
-    if (isPending) {
-      return UserRegistrationResult(
-        isRegistered: true,
-        category: RegisteredCategory.matrimonial,
-        status: 'pending',
-        effectiveUid: cachedUid,
-      );
-    }
-
     final resolvedFallbackEmail = user?.email ??
         (canUsePrefs
             ? (prefs.getString('auth_user_email') ??
@@ -270,9 +323,9 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
     );
     final isApprovedLocally =
         MainScreenAccessGuard.hasRecentSessionVerification(
-              resolvedFallbackOwnerUid,
-              altUid: user?.uid,
-            ) &&
+          resolvedFallbackOwnerUid,
+          altUid: user?.uid,
+        ) &&
             SessionIdentityGuard.isLocalApprovalValidForUser(
               prefs,
               uid: resolvedFallbackOwnerUid.isNotEmpty
@@ -286,6 +339,23 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
         isRegistered: true,
         category: RegisteredCategory.matrimonial,
         status: 'approved',
+        effectiveUid: cachedUid,
+      );
+    }
+
+    final isSubmitted = prefs.getBool('registration_submitted') ?? false;
+    final isPending = approvalStatus == 'pending' ||
+        approvalStatus == 'adminreview' ||
+        approvalStatus == 'agentreview' ||
+        approvalStatus == 'under_verification' ||
+        approvalStatus == 'submitted' ||
+        isSubmitted ||
+        (prefs.getBool('is_pending') ?? false);
+    if (isPending) {
+      return UserRegistrationResult(
+        isRegistered: true,
+        category: RegisteredCategory.matrimonial,
+        status: 'pending',
         effectiveUid: cachedUid,
       );
     }
@@ -354,6 +424,8 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
       },
     ).then((result) {
       _lastResolvedStatus = result['verificationStatus'] as String?;
+      _resolvedAuthData = result;
+      _resolvedAuthUid = user?.uid;
       return result;
     }).whenComplete(() {
       _authDataResolved = true;
@@ -555,9 +627,24 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
                     'id': profDoc.id,
                 };
                 if (CanonicalIdentity.isApprovedMap(rawDoc)) {
-                  profile?.remove('isApproved');
-                  profile?.remove('admin_approved');
-                  profile?.remove('approved');
+                  for (final staleKey in const [
+                    'isApproved',
+                    'admin_approved',
+                    'approved',
+                    'is_rejected',
+                    'is_blocked',
+                    'isBlocked',
+                    'is_banned',
+                    'isBanned',
+                    'screenMode',
+                    'screen_mode',
+                    'current_screen',
+                    'app_screen_override',
+                    'mode',
+                    'user_mode',
+                  ]) {
+                    profile?.remove(staleKey);
+                  }
                 }
                 profile = {...?profile, ...rawDoc};
                 break;
@@ -592,7 +679,14 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
                   uid: effectiveUid,
                   email: resolvedEmail,
                 )) {
-              profile = snap.docs.first.data();
+              final d = snap.docs.first;
+              final dData = d.data();
+              profile = <String, dynamic>{
+                '_col': 'kurichiyar_profiles',
+                '_id': d.id,
+                ...dData,
+                if ((dData['id'] ?? '').toString().trim().isEmpty) 'id': d.id,
+              };
             }
           } catch (_) {}
         }
@@ -675,7 +769,11 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
             effectiveUid,
             authUid: activeUser?.uid,
           );
-        } else {
+        } else if (!doubleCheckHadTransientError &&
+            !_hasVerifiedApprovalLatch(
+              uid: effectiveUid,
+              email: identityEmail,
+            )) {
           MainScreenAccessGuard.clearSessionVerified();
           await SessionIdentityGuard.clearLocalApprovalOnly(prefs);
         }
@@ -746,12 +844,19 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
     if (RegistrationSessionGuard.shouldSuppressAutoRedirect) {
       return RegistrationWizard();
     }
+    final keepWaitingMounted = _isWaitingUiMountedFor(user);
     if (_prefs == null) {
+      if (keepWaitingMounted) {
+        return _waitingScreen();
+      }
       if (_bootTimedOut) {
-        if (user != null && !user.isAnonymous) {
-          return const WaitingScreen(key: ValueKey('auth_waiting_screen'));
+        if (user == null || user.isAnonymous) {
+          return const GuestScreen();
         }
-        return const GuestScreen();
+        return const MatrimonyLoadingScreen(
+          statusText: 'അംഗീകാരം പരിശോധിക്കുന്നു...',
+          hasScaffold: true,
+        );
       }
       return const MatrimonyLoadingScreen(
         statusText: 'വിവരങ്ങൾ പരിശോധിക്കുന്നു...',
@@ -784,12 +889,18 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
     }
 
     if (!canUsePrefs) {
+      if (keepWaitingMounted) {
+        return _waitingScreen();
+      }
       if (_bootTimedOut) {
-        if ((user != null && !user.isAnonymous) ||
-            hasCachedPendingOrRegistered) {
-          return const WaitingScreen(key: ValueKey('auth_waiting_screen'));
+        if ((user == null || user.isAnonymous) &&
+            !hasCachedPendingOrRegistered) {
+          return const GuestScreen();
         }
-        return const GuestScreen();
+        return const MatrimonyLoadingScreen(
+          statusText: 'അംഗീകാരം പരിശോധിക്കുന്നു...',
+          hasScaffold: true,
+        );
       }
       return const MatrimonyLoadingScreen(
         statusText: 'വിവരങ്ങൾ പരിശോധിക്കുന്നു...',
@@ -803,6 +914,38 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
       return const AccountRejectedScreen();
     }
 
+    final instantEmail = user?.email ??
+        _prefs?.getString('auth_user_email') ??
+        _prefs?.getString('pending_user_email');
+    final resolvedInstantUid = CanonicalIdentity.resolveEmailUid(
+      email: instantEmail,
+      fallbackUid: user?.uid ?? cachedUid,
+    );
+    final isApprovedLocally = SessionIdentityGuard.isLocalApprovalValidForUser(
+      _prefs!,
+      uid: resolvedInstantUid.isNotEmpty
+          ? resolvedInstantUid
+          : (user?.uid ?? cachedUid),
+      email: instantEmail,
+      requireWaitingConsent: true,
+    );
+    if (isApprovedLocally) {
+      if (MainScreenAccessGuard.hasRecentSessionVerification(
+        resolvedInstantUid.isNotEmpty ? resolvedInstantUid : user?.uid,
+        altUid: user?.uid,
+      )) {
+        _clearWaitingUiLatch();
+        return widget.child ?? const DashboardShell();
+      }
+      if (keepWaitingMounted) {
+        return _waitingScreen();
+      }
+      return const MatrimonyLoadingScreen(
+        statusText: 'അംഗീകാരം പരിശോധിക്കുന്നു...',
+        hasScaffold: true,
+      );
+    }
+
     final isSubmitted = _prefs?.getBool('registration_submitted') ?? false;
     final isPending = approvalStatus == 'pending' ||
         approvalStatus == 'adminreview' ||
@@ -813,38 +956,17 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
         (_prefs?.getBool('is_pending') ?? false);
 
     if (isPending) {
-      return const WaitingScreen(key: ValueKey('auth_waiting_screen'));
-    }
-
-    final instantEmail = user?.email ??
-        _prefs?.getString('auth_user_email') ??
-        _prefs?.getString('pending_user_email');
-    final resolvedInstantUid = CanonicalIdentity.resolveEmailUid(
-      email: instantEmail,
-      fallbackUid: user?.uid ?? cachedUid,
-    );
-    final isApprovedLocally = _prefs != null &&
-        SessionIdentityGuard.isLocalApprovalValidForUser(
-          _prefs!,
-          uid: resolvedInstantUid.isNotEmpty
-              ? resolvedInstantUid
-              : (user?.uid ?? cachedUid),
-          email: instantEmail,
-          requireWaitingConsent: true,
-        );
-
-    if (isApprovedLocally && _bootTimedOut) {
-      return const WaitingScreen(key: ValueKey('auth_waiting_screen'));
+      return _waitingScreen();
     }
 
     final isRegistered = _prefs?.getBool('is_registered') ?? false;
     if (isRegistered) {
-      return const WaitingScreen(key: ValueKey('auth_waiting_screen'));
+      return _waitingScreen();
     }
 
     if ((user != null && !user.isAnonymous) || hasCachedPendingOrRegistered) {
-      return _bootTimedOut
-          ? const WaitingScreen(key: ValueKey('auth_waiting_screen'))
+      return (_bootTimedOut || keepWaitingMounted)
+          ? _waitingScreen()
           : const MatrimonyLoadingScreen(
               statusText: 'വിവരങ്ങൾ പരിശോധിക്കുന്നു...',
               hasScaffold: true,
@@ -887,24 +1009,37 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
         }
 
         if (_authDataFuture == null || _lastUserId != user?.uid) {
+          if (_lastUserId != user?.uid) {
+            _resolvedAuthData = null;
+            _resolvedAuthUid = null;
+            _verifiedApprovalOwnerUid = null;
+            _approvalTransitionLocked = false;
+            _clearWaitingUiLatch();
+          }
           _lastUserId = user?.uid;
-          _restartBootWatchdog();
+          _restartBootWatchdog(
+            resetTimeout: _resolvedAuthData == null &&
+                !_bootTimedOut &&
+                !_isWaitingUiMountedFor(user),
+          );
           _authDataFuture = _fetchAuthData(user);
         }
 
         return FutureBuilder<Map<String, dynamic>>(
           future: _authDataFuture,
           builder: (context, dataSnapshot) {
-            if (dataSnapshot.connectionState == ConnectionState.waiting ||
-                !dataSnapshot.hasData) {
+            final hasStableData =
+                _resolvedAuthData != null && _resolvedAuthUid == user?.uid;
+            final Map<String, dynamic>? effectiveData =
+                (dataSnapshot.hasData && !dataSnapshot.hasError)
+                    ? dataSnapshot.data
+                    : (hasStableData ? _resolvedAuthData : null);
+
+            if (effectiveData == null) {
               return _buildInstantCachedScreen(user);
             }
 
-            if (dataSnapshot.hasError || dataSnapshot.data == null) {
-              return _buildInstantCachedScreen(user);
-            }
-
-            final data = dataSnapshot.data!;
+            final data = effectiveData;
             final isMaintenance = data['isMaintenance'] as bool;
             final hasAgreedTerms = data['hasAgreedTerms'] as bool;
             final hasPin = data['hasPin'] as bool;
@@ -930,6 +1065,12 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
                   if (mounted) {
                     setState(() {
                       _termsAgreedOverride = true;
+                      if (_resolvedAuthData != null) {
+                        _resolvedAuthData = {
+                          ..._resolvedAuthData!,
+                          'hasAgreedTerms': true,
+                        };
+                      }
                       _authDataFuture = null; // Re-fetch clean auth data
                     });
                   }
@@ -971,8 +1112,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
                   ProfileEmailLookupHelper.isApprovedMap(agentProfile) &&
                   doubleOk;
               if (!agentApproved) {
-                return const WaitingScreen(
-                    key: ValueKey('auth_waiting_screen'));
+                return _waitingScreen();
               }
               if (widget.child != null) return widget.child!;
               return const DashboardShell();
@@ -1060,15 +1200,40 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
             final bool serverSaysPendingOrRejected = isPendingStatus ||
                 verificationStatus == 'rejected' ||
                 rawApproval == 'REJECTED';
-            final bool userIsApproved = !serverSaysPendingOrRejected &&
-                profile != null &&
-                CanonicalIdentity.isMainScreenEligibleMap(
-                  profile,
-                  uid: data['effectiveUid']?.toString() ?? user?.uid,
-                  email: effectiveIdentityEmail,
-                  requireWaitingConsent: true,
-                ) &&
-                doubleApprovedAndConsented;
+            final String effectiveOwnerUid =
+                data['effectiveUid']?.toString() ?? user?.uid ?? '';
+            final bool explicitRejectedOrDeleted =
+                verificationStatus == 'rejected' ||
+                    rawApproval == 'REJECTED' ||
+                    (profile != null && profile['is_banned'] == true);
+            final bool hasRecentLatchedApproval =
+                _hasVerifiedApprovalLatch(
+                      uid: effectiveOwnerUid,
+                      email: effectiveIdentityEmail,
+                    ) &&
+                    MainScreenAccessGuard.hasRecentSessionVerification(
+                      effectiveOwnerUid,
+                      altUid: user?.uid,
+                    );
+            final bool latchedRecentApproval =
+                (doubleCheckHadTransientError || hasRecentLatchedApproval) &&
+                    (isApprovedLocally || hasRecentLatchedApproval) &&
+                    !explicitRejectedOrDeleted &&
+                    MainScreenAccessGuard.hasRecentSessionVerification(
+                      effectiveOwnerUid,
+                      altUid: user?.uid,
+                    );
+            final bool userIsApproved =
+                (!serverSaysPendingOrRejected &&
+                        profile != null &&
+                        CanonicalIdentity.isMainScreenEligibleMap(
+                          profile,
+                          uid: effectiveOwnerUid,
+                          email: effectiveIdentityEmail,
+                          requireWaitingConsent: true,
+                        ) &&
+                        doubleApprovedAndConsented) ||
+                    latchedRecentApproval;
 
             if (userIsApproved) {
               final resolvedEmail = ProfileEmailLookupHelper.normalizeEmail(
@@ -1095,25 +1260,35 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
                   consentAccepted: true,
                 );
               });
-              try {
-                final userProfile = UserProfile.fromMap(profile);
-                if (SessionIdentityGuard.profileMatchesIdentity(
-                  userProfile,
-                  uid: resolvedOwnerUid.isNotEmpty
-                      ? resolvedOwnerUid
-                      : user?.uid,
-                  email: resolvedEmail.isNotEmpty ? resolvedEmail : user?.email,
-                )) {
-                  MockData().registerUser(userProfile);
-                }
-              } catch (_) {}
+              if (profile != null) {
+                try {
+                  final userProfile = UserProfile.fromMap(profile);
+                  if (SessionIdentityGuard.profileMatchesIdentity(
+                    userProfile,
+                    uid: resolvedOwnerUid.isNotEmpty
+                        ? resolvedOwnerUid
+                        : user?.uid,
+                    email:
+                        resolvedEmail.isNotEmpty ? resolvedEmail : user?.email,
+                  )) {
+                    MockData().registerUser(userProfile);
+                  }
+                } catch (_) {}
+              }
+              _clearWaitingUiLatch();
               if (widget.child != null) return widget.child!;
               return const DashboardShell();
             }
 
             if (!doubleCheckHadTransientError &&
                 (serverSaysPendingOrRejected || !userIsApproved) &&
-                isApprovedLocally) {
+                isApprovedLocally &&
+                !_hasVerifiedApprovalLatch(
+                  uid: effectiveOwnerUid,
+                  email: effectiveIdentityEmail,
+                )) {
+              _approvalTransitionLocked = false;
+              _verifiedApprovalOwnerUid = null;
               MainScreenAccessGuard.clearSessionVerified();
               SharedPreferences.getInstance().then((prefs) async {
                 await SessionIdentityGuard.clearLocalApprovalOnly(
@@ -1128,12 +1303,24 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
 
             // 6. Explicit Verification Status Routing
             if (verificationStatus == 'rejected' || rawApproval == 'REJECTED') {
+              _clearWaitingUiLatch();
               return const AccountRejectedScreen();
             }
 
             // Banned check
             if (profile != null && profile['is_banned'] == true) {
+              _clearWaitingUiLatch();
               return const BannedScreen();
+            }
+
+            // WaitingScreen already completed the canonical double approval and
+            // consent gate. Keep that result stable across partial refreshes.
+            if (_hasVerifiedApprovalLatch(
+              uid: data['effectiveUid']?.toString() ?? user?.uid,
+              email: effectiveIdentityEmail,
+            )) {
+              _clearWaitingUiLatch();
+              return widget.child ?? const DashboardShell();
             }
 
             // 7. Strict Unapproved / Pending / Non-consented Guard -> Always land on WaitingScreen
@@ -1143,7 +1330,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
             if (profile != null ||
                 regResult?.isRegistered == true ||
                 isPendingStatus) {
-              return const WaitingScreen(key: ValueKey('auth_waiting_screen'));
+              return _waitingScreen();
             }
             return RegistrationWizard();
           },

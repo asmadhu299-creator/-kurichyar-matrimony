@@ -378,7 +378,8 @@ class _AdminPendingApprovalsScreenState
                     final job = profile.occupation ?? '';
                     final photoUrl = profile.photoUrl;
                     final idDocUrl = (data['id_document_url'] ?? data['idDocumentUrl'] ?? '').toString();
-                    final bool hasWaitingConsent = data['waiting_consent_accepted'] == true;
+                    final bool hasWaitingConsent =
+                        CanonicalIdentity.hasWaitingConsentAccepted(data);
                     final isProcessing = _processingIds.contains(docId);
 
                     return Card(

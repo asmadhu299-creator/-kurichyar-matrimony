@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import '../backend/canonical_identity.dart';
 
@@ -60,6 +61,9 @@ class InAppPlanSyncService {
 
   /// Evaluates active entitlements by normalized email and UID.
   Future<UserPlanEntitlements> resolveEntitlements() async {
+    if (Firebase.apps.isEmpty) {
+      return const UserPlanEntitlements();
+    }
     final authUser = FirebaseAuth.instance.currentUser;
     final cleanEmail = CanonicalIdentity.normalizeEmail(authUser?.email);
     if (!CanonicalIdentity.isRealEmail(cleanEmail)) {
