@@ -6,7 +6,7 @@ import '../../features/auth_splash/guest_page.dart';
 import '../../features/dashboard/dashboard_shell.dart';
 import '../../features/registration/registration_type_selection_screen.dart';
 import '../../features/registration/widgets/account_rejected_screen.dart';
-import '../../features/registration/waiting_screen.dart';
+import '../widgets/auth_wrapper.dart';
 import 'network_error_classifier.dart';
 import 'main_screen_access_guard.dart';
 import 'registration_route_helper.dart';
@@ -37,7 +37,7 @@ class CacheFirstRouteResolver {
         email: user.email,
       )) {
         await RegistrationRouteHelper.clearStaleSession();
-        return const WaitingScreen();
+        return const AuthWrapper(child: DashboardShell());
       }
 
       final approvalStatus =
@@ -56,7 +56,7 @@ class CacheFirstRouteResolver {
           approvalStatus == 'submitted' ||
           isSubmitted ||
           isPendingFlag) {
-        return const WaitingScreen();
+        return const AuthWrapper(child: DashboardShell());
       }
 
       final isApproved = SessionIdentityGuard.isLocalApprovalValidForUser(
@@ -75,12 +75,12 @@ class CacheFirstRouteResolver {
         if (decision.status == MainScreenAccessStatus.rejected) {
           return const AccountRejectedScreen();
         }
-        return const WaitingScreen();
+        return const AuthWrapper(child: DashboardShell());
       }
 
       final isRegistered = prefs.getBool('is_registered') ?? false;
       if (isRegistered) {
-        return const WaitingScreen();
+        return const AuthWrapper(child: DashboardShell());
       }
 
       return registrationPage ??
@@ -91,7 +91,7 @@ class CacheFirstRouteResolver {
             isMandatory: true,
           );
     } catch (_) {
-      return const WaitingScreen();
+      return const AuthWrapper(child: DashboardShell());
     }
   }
 }

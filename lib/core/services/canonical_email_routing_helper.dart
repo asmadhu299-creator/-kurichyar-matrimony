@@ -101,23 +101,6 @@ class CanonicalEmailRoutingHelper {
           }
 
           if (check?.hadTransientError == true) {
-            final validLocal = SessionIdentityGuard.isLocalApprovalValidForUser(
-              prefs,
-              uid: resolvedUid,
-              email: cleanEmail,
-              requireWaitingConsent: true,
-            );
-            if (validLocal) {
-              MainScreenAccessGuard.markSessionVerified(
-                resolvedUid,
-                authUid: user?.uid,
-              );
-              if (context.mounted) {
-                Navigator.pushNamedAndRemoveUntil(
-                    context, '/home', (_) => false);
-              }
-              return CanonicalRouteDestination.approvedHome;
-            }
             if (context.mounted) {
               Navigator.pushNamedAndRemoveUntil(
                   context, '/waiting', (_) => false);
@@ -178,14 +161,10 @@ class CanonicalEmailRoutingHelper {
         email: cleanEmail,
         requireWaitingConsent: true,
       )) {
-        MainScreenAccessGuard.markSessionVerified(
-          fallbackOwner,
-          authUid: user?.uid,
-        );
         if (context.mounted) {
-          Navigator.pushNamedAndRemoveUntil(context, '/home', (_) => false);
+          Navigator.pushNamedAndRemoveUntil(context, '/waiting', (_) => false);
         }
-        return CanonicalRouteDestination.approvedHome;
+        return CanonicalRouteDestination.pendingWaiting;
       }
     }
 

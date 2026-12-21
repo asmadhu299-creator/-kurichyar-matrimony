@@ -11,7 +11,8 @@ import '../../core/services/registration_route_helper.dart';
 import '../../core/services/session_identity_guard.dart';
 import '../../core/widgets/ad_banner_widget.dart';
 import '../../core/widgets/support_dialog.dart';
-import 'services/pending_status_watcher.dart';
+import '../dashboard/dashboard_shell.dart';
+import 'services/waiting_approval_controller.dart';
 import 'widgets/post_registration_platform_prompt_card.dart';
 import 'widgets/waiting_consent_notice_card.dart';
 import 'widgets/waiting_youtube_video_card.dart';
@@ -19,7 +20,8 @@ import 'widgets/waiting_youtube_video_card.dart';
 class WaitingScreen extends StatefulWidget {
   final FirebaseFirestore? firestoreOverride;
   final User? userOverride;
-  final VoidCallback? onApprovalVerified;
+  final void Function(String emailUid, Map<String, dynamic> verifiedProfile)?
+      onApprovalVerified;
 
   const WaitingScreen({
     super.key,
@@ -35,8 +37,6 @@ class WaitingScreen extends StatefulWidget {
 class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserver {
   bool _hasNavigated = false;
   bool _isManualRefreshing = false;
-  bool _isVerifyingGate = false;
-  bool _recheckQueued = false;
   bool _prefsLoaded = false;
   bool _isBootstrapping = true;
   bool _wasBackgrounded = false;
@@ -50,12 +50,11 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
   String? _lastAuthEventUid;
   String? _lastScheduledStreamDigest;
   DateTime? _lastResumeRefreshAt;
-  Timer? _retryGateTimer;
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _memoizedDocStream;
   final Map<String, dynamic> _profileData = {};
 
   StreamSubscription<User?>? _authSubscription;
-  final PendingStatusWatcher _statusWatcher = PendingStatusWatcher();
+  late final WaitingApprovalController _approvalController;
 
   FirebaseFirestore? get _db =>
       widget.firestoreOverride ??
@@ -94,60 +93,12 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
         CanonicalIdentity.hasWaitingConsentAccepted(data);
   }
 
-  /// First-pass approval check delegated directly to the single CanonicalIdentity gate.
-  bool _passesFirstApprovalCheck(Map<String, dynamic> data) {
-    final fbUser = _fbUser;
-    final ownerUid = _resolveCanonicalOwner(fbUser);
-    return CanonicalIdentity.isMainScreenEligibleMap(
-      data,
-      uid: ownerUid.isNotEmpty ? ownerUid : (_currentUserId ?? fbUser?.uid),
-      email: fbUser?.email ??
-          (CanonicalIdentity.isRealEmail(ownerUid) ? ownerUid : null),
-      requireWaitingConsent: false,
-    );
-  }
-
-  /// Performs a DOUBLE approval check across two separate reads/passes
-  /// AND requires the waiting consent card to be ticked.
-  Future<({bool allowed, bool hadTransientError, Map<String, dynamic>? verifiedData})>
-      _verifyMainScreenGate(Map<String, dynamic> data) async {
-    if (!_isConsentTicked(data)) {
-      return (allowed: false, hadTransientError: false, verifiedData: null);
-    }
-    if (!_passesFirstApprovalCheck(data)) {
-      return (allowed: false, hadTransientError: false, verifiedData: null);
-    }
-    final db = _db;
-    if (db == null) {
-      return (allowed: false, hadTransientError: true, verifiedData: null);
-    }
-    final fbUser = _fbUser;
-    final prefs = await SharedPreferences.getInstance();
-    final emailUid = _resolveCanonicalOwner(fbUser, prefs);
-    final lookupUid = emailUid.isNotEmpty
-        ? emailUid
-        : ((_currentUserId ?? fbUser?.uid) ?? '').trim();
-    if (lookupUid.isEmpty) {
-      return (allowed: false, hadTransientError: false, verifiedData: null);
-    }
-
-    final check = await CanonicalIdentity.verifyDoubleApproval(
-      db: db,
-      emailUid: lookupUid,
-      primaryData: data,
-      requireWaitingConsent: true,
-    );
-    final consentOk = _isConsentTicked(_profileData.isNotEmpty ? _profileData : data);
-    return (
-      allowed: check.approved && consentOk,
-      hadTransientError: check.hadTransientError,
-      verifiedData: check.serverData ?? data,
-    );
-  }
-
   @override
   void initState() {
     super.initState();
+    _approvalController = WaitingApprovalController(
+      firestore: widget.firestoreOverride,
+    );
     WidgetsBinding.instance.addObserver(this);
     final fbAuth = Firebase.apps.isNotEmpty ? FirebaseAuth.instance : null;
     final initialUser = widget.userOverride ?? fbAuth?.currentUser;
@@ -234,7 +185,7 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
       _wasBackgrounded = true;
-      _statusWatcher.pause();
+      _approvalController.pause();
       return;
     }
     if (state == AppLifecycleState.resumed &&
@@ -256,8 +207,8 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
     if (_hasNavigated || !mounted) return;
     try {
       final uid = (_currentUserId ?? '').trim();
-      if (uid.isNotEmpty && _statusWatcher.isActive) {
-        await _statusWatcher.refreshOnResume();
+      if (uid.isNotEmpty && _approvalController.isActive) {
+        await _approvalController.resume();
       } else {
         await _bootstrapSession();
       }
@@ -323,9 +274,7 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
   }
 
   void _cancelSubscriptions() {
-    _retryGateTimer?.cancel();
-    _retryGateTimer = null;
-    _statusWatcher.dispose();
+    unawaited(_approvalController.dispose());
   }
 
   Future<void> _ensureWatcherStarted(
@@ -333,17 +282,20 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
     bool forceRestart = false,
   }) async {
     if (_hasNavigated || uid.isEmpty) return;
-    if (!forceRestart && _statusWatcher.isActive && _listeningUid == uid) {
+    if (!forceRestart && _approvalController.isActive && _listeningUid == uid) {
       return;
     }
     _listeningUid = uid;
-    await _statusWatcher.start(
-      uid: uid,
-      onData: _processIncomingData,
-      onApproved: () => _checkAndHandleApproval(_profileData),
+    final user = _fbUser;
+    final prefs = await SharedPreferences.getInstance();
+    final owner = _resolveCanonicalOwner(user, prefs);
+    await _approvalController.start(
+      emailUid: owner.isNotEmpty ? owner : uid,
+      email: user?.email ?? prefs.getString('pending_user_email'),
+      authUid: user?.uid,
+      onProfile: _processIncomingData,
+      onApproved: _triggerSafeHomeNavigation,
       onDeleted: _triggerDeletedNavigation,
-      firestoreOverride: widget.firestoreOverride,
-      userOverride: widget.userOverride,
       forceRestart: forceRestart,
       onNetworkIssue: (degraded) {
         if (mounted && _isNetworkDegraded != degraded) {
@@ -399,7 +351,7 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
     await RegistrationRouteHelper.clearStaleSession();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        Navigator.of(context).pushNamedAndRemoveUntil('/guest', (route) => false);
+        Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
       }
     });
   }
@@ -534,139 +486,34 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
       _triggerDeletedNavigation();
       return;
     }
-    _checkAndHandleApproval(_profileData);
   }
 
-  /// അഡ്മിൻ അപ്രൂവൽ സ്റ്റാറ്റസ് കൃത്യമായി പരിശോധിക്കുന്നു (Double-verified)
-  bool _isApproved(Map<String, dynamic> data) {
-    if (CanonicalIdentity.isKinshipOnlyMap(data)) return false;
-    final fbUser = _fbUser;
-    if (!SessionIdentityGuard.profileMapMatchesIdentity(
-      data,
-      uid: _currentUserId ?? fbUser?.uid,
-      email: fbUser?.email,
-    )) {
-      return false;
-    }
-    return _passesFirstApprovalCheck(data);
-  }
+  Future<void> _checkAndHandleApproval(Map<String, dynamic> data) =>
+      _approvalController.checkCandidate(data);
 
-  void _scheduleRetryGateCheck() {
+  Future<void> _triggerSafeHomeNavigation(
+    String canonicalEmailUid,
+    Map<String, dynamic> verifiedProfile,
+  ) async {
     if (_hasNavigated || !mounted) return;
-    _retryGateTimer?.cancel();
-    _retryGateTimer = Timer(const Duration(seconds: 2), () {
-      _retryGateTimer = null;
-      if (mounted && !_hasNavigated) {
-        _checkAndHandleApproval(_profileData);
-      }
-    });
-  }
-
-  Future<void> _checkAndHandleApproval(Map<String, dynamic> data) async {
-    if (_hasNavigated || !mounted) return;
-    if (_isVerifyingGate) {
-      _recheckQueued = true;
-      return;
-    }
-    final candidate = data.isNotEmpty ? data : _profileData;
-    if (!_isApproved(candidate) || !_isConsentTicked(candidate)) return;
-
-    _isVerifyingGate = true;
-    bool retryTransient = false;
-    try {
-      final gateResult = await _verifyMainScreenGate(candidate);
-      if (gateResult.allowed && mounted && !_hasNavigated) {
-        await _triggerSafeHomeNavigation(
-          verifiedData: gateResult.verifiedData,
-        );
-      } else if (gateResult.hadTransientError && mounted && !_hasNavigated) {
-        retryTransient = true;
-        if (!_isNetworkDegraded) {
-          setState(() => _isNetworkDegraded = true);
-        }
-      }
-    } finally {
-      _isVerifyingGate = false;
-      if (mounted && !_hasNavigated) {
-        if (_recheckQueued) {
-          _recheckQueued = false;
-          scheduleMicrotask(() {
-            if (mounted && !_hasNavigated) {
-              _checkAndHandleApproval(_profileData);
-            }
-          });
-        } else if (retryTransient) {
-          _scheduleRetryGateCheck();
-        }
-      } else {
-        _recheckQueued = false;
-      }
-    }
-  }
-
-  Future<void> _triggerSafeHomeNavigation({
-    Map<String, dynamic>? verifiedData,
-  }) async {
-    if (_hasNavigated || !mounted) return;
-    final payload = verifiedData ?? _profileData;
-    if (!_isConsentTicked(payload) || !_passesFirstApprovalCheck(payload)) {
-      return;
-    }
-
     _hasNavigated = true;
-    if (verifiedData != null) {
-      _profileData.addAll(verifiedData);
-      _profileData['_col'] = 'kurichiyar_profiles';
-    }
     _cancelSubscriptions();
     _authSubscription?.cancel();
     _authSubscription = null;
-
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final fbUser = _fbUser;
-      final resolvedEmail = CanonicalIdentity.normalizeEmail(
-        fbUser?.email ??
-            _profileData['email']?.toString() ??
-            prefs.getString('pending_user_email') ??
-            prefs.getString('auth_user_email'),
-      );
-      final resolvedUid = CanonicalIdentity.resolveEmailUid(
-        email: resolvedEmail,
-        fallbackUid: _currentUserId ?? fbUser?.uid,
-        rawData: _profileData,
-      );
-      final targetUid =
-          resolvedUid.isNotEmpty ? resolvedUid : (_currentUserId ?? fbUser?.uid ?? '');
-      await SessionIdentityGuard.recordApprovedOwner(
-        prefs,
-        uid: resolvedUid.isNotEmpty ? resolvedUid : null,
-        email: resolvedEmail.isNotEmpty ? resolvedEmail : null,
-        consentAccepted: true,
-      );
-      await prefs.setBool('is_verified', true);
-      await RegistrationRouteHelper.persistWebSession(
-        uid: targetUid,
-        email: resolvedEmail.isNotEmpty ? resolvedEmail : null,
-        authUid: fbUser?.uid,
-        status: 'approved',
-        isSubmitted: false,
-        consentAccepted: true,
-      );
-      MainScreenAccessGuard.markSessionVerified(
-        targetUid,
-        authUid: fbUser?.uid,
-      );
-    } catch (e) {
-      debugPrint('WaitingScreen SharedPreferences update notice: $e');
-    }
-
     if (!mounted) return;
     if (widget.onApprovalVerified != null) {
-      widget.onApprovalVerified!();
-    } else {
-      Navigator.of(context).pushNamedAndRemoveUntil('/home', (route) => false);
+      widget.onApprovalVerified!(canonicalEmailUid, verifiedProfile);
+      return;
     }
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => DashboardShell(
+          verifiedEmailUid: canonicalEmailUid,
+          initialProfile: verifiedProfile,
+        ),
+      ),
+      (route) => false,
+    );
   }
 
   Future<void> _manualRefreshStatus() async {
@@ -701,30 +548,17 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
     }
 
     try {
-      await _statusWatcher.checkServerNow(
-        uid: effectiveUid.isNotEmpty ? effectiveUid : user?.uid,
-        onData: _processIncomingData,
-        onApproved: () => _checkAndHandleApproval(_profileData),
-        onDeleted: _triggerDeletedNavigation,
-      );
+      await _approvalController.refresh();
       if (!mounted) return;
       if (!_hasNavigated) {
         final merged = <String, dynamic>{..._profileData};
-        final gateResult = await _verifyMainScreenGate(merged);
-        if (!mounted) return;
-        if (gateResult.allowed && !_hasNavigated) {
-          await _triggerSafeHomeNavigation(
-            verifiedData: gateResult.verifiedData,
-          );
-          return;
-        }
-        final isOffline = _statusWatcher.isLastCheckOffline;
+        final isOffline = _approvalController.isOffline;
         setState(() => _isNetworkDegraded = isOffline);
         final message = isOffline
             ? 'ഇന്റർനെറ്റ് / സെർവർ ബന്ധം താൽക്കാലികമായി ലഭ്യമല്ല. കണക്ഷൻ വരുമ്പോൾ പരിശോധന തുടരും.'
             : (!_isConsentTicked(merged)
                 ? 'സമ്മത കാർഡ് ടിക്ക് ചെയ്യുകയും അഡ്മിൻ അപ്രൂവൽ ലഭിക്കുകയും ചെയ്താലേ മെയിൻ സ്ക്രീനിലേക്ക് കയറാൻ കഴിയൂ.'
-                : 'പരിശോധന തുടരുകയാണ്. അഡ്മിൻ അപ്രൂവൽ ആയിട്ടില്ല.');
+              : 'പരിശോധന തുടരുകയാണ്. അഡ്മിൻ അപ്രൂവൽ ആയിട്ടില്ല.');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(message),
@@ -884,6 +718,7 @@ class _WaitingScreenState extends State<WaitingScreen> with WidgetsBindingObserv
                   if (Firebase.apps.isNotEmpty) {
                     await FirebaseAuth.instance.signOut();
                   }
+                  MainScreenAccessGuard.clearApprovedEmailUids();
                   MainScreenAccessGuard.clearSessionVerified();
                   await RegistrationRouteHelper.clearStaleSession();
                   if (context.mounted) {

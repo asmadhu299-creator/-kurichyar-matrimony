@@ -23,7 +23,6 @@ import '../features/registration/profile_completion_screen.dart';
 import '../features/registration/qr_register_screen.dart';
 import '../features/registration/registration_type_selection_screen.dart';
 import '../features/registration/registration_wizard.dart';
-import '../features/registration/waiting_screen.dart';
 import '../features/settings/guest_settings_screen.dart';
 import '../features/settings/settings_page.dart';
 import '../features/subscriptions/subscription_page.dart';
@@ -35,18 +34,21 @@ Map<String, WidgetBuilder> buildKurichiyarRoutes() {
     '/auth_gate': (_) => const AuthGate(),
     '/auth_flow': (_) => const AuthFlowWrapper(),
     '/profile_completion': (c) => ProfileCompletionScreen(
-          initialData: ModalRoute.of(c)!.settings.arguments as Map<String, dynamic>? ?? {},
+          initialData:
+              ModalRoute.of(c)!.settings.arguments as Map<String, dynamic>? ??
+                  {},
         ),
     '/splash': (_) => const SplashScreen(),
     '/welcome': (_) => const WelcomeScreen(),
     '/guest': (_) => const GuestScreen(),
     '/login': (_) => const LoginPage(),
     '/login_or_register': (_) => const LoginPage(),
-    '/registration_type_selection': (_) => const RegistrationTypeSelectionScreen(),
+    '/registration_type_selection': (_) =>
+        const RegistrationTypeSelectionScreen(),
     '/register': (_) => const RegistrationWizard(),
     '/agent_register': (_) => const AgentRegistrationScreen(),
     '/family_registration': (_) => const FamilyTreeComingSoonScreen(),
-    '/waiting': (_) => const WaitingScreen(),
+    '/waiting': (_) => const AuthWrapper(child: DashboardShell()),
     '/dashboard': (_) => const AuthWrapper(child: DashboardShell()),
     '/agent_waiting': (_) => const AgentWaitingScreen(),
     '/agent_qr_scanner': (_) => const AgentQrScannerScreen(),
@@ -58,10 +60,10 @@ Map<String, WidgetBuilder> buildKurichiyarRoutes() {
     '/realtime_family_tree': (_) => const FamilyTreeComingSoonScreen(),
     '/user_family_tree_registration': (_) => const FamilyTreeComingSoonScreen(),
     '/matches': (_) => const MatchesScreen(),
-    '/verification_pending': (_) => const WaitingScreen(),
-    '/pending': (_) => const WaitingScreen(),
-    '/pending_screen': (_) => const WaitingScreen(),
-    '/pending_approval': (_) => const WaitingScreen(),
+    '/verification_pending': (_) => const AuthWrapper(child: DashboardShell()),
+    '/pending': (_) => const AuthWrapper(child: DashboardShell()),
+    '/pending_screen': (_) => const AuthWrapper(child: DashboardShell()),
+    '/pending_approval': (_) => const AuthWrapper(child: DashboardShell()),
     '/upload_photo': (_) => const ForcePhotoUploadScreen(),
     '/correction': (c) => CorrectionScreen(
           profile: ModalRoute.of(c)!.settings.arguments as UserProfile,

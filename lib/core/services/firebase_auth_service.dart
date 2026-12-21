@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../features/auth/forgot_password_screen.dart';
+import 'main_screen_access_guard.dart';
 
 /// Firebase Phone Authentication Service for Kurichiyar Matrimony
 /// Supports SMS OTP verification, test phone numbers, auto-formatting (+91),
@@ -865,6 +866,7 @@ class FirebaseAuthService {
   /// Signs out of Firebase Auth
   Future<void> signOut() async {
     await _auth.signOut();
+    MainScreenAccessGuard.clearApprovedEmailUids();
   }
 
   /// Current logged-in Firebase user

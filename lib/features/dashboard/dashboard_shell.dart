@@ -5,10 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/backend/canonical_identity.dart';
+import '../../core/models/models.dart';
+import '../../core/models/user_profile.dart';
 import '../../core/services/call_service.dart';
 import '../../core/services/locked_profile_persistence_service.dart';
 import '../../core/services/main_screen_access_guard.dart';
 import '../../core/services/network_error_classifier.dart';
+import '../../core/services/session_identity_guard.dart';
 import '../../core/utils/mock_data.dart';
 import '../../main.dart' show KurichiyarMatrimonyApp;
 import '../../core/widgets/ad_banner_widget.dart';
@@ -26,7 +29,15 @@ import 'widgets/dashboard_bottom_nav.dart';
 import 'widgets/dashboard_drawer.dart';
 
 class DashboardShell extends StatefulWidget {
-  const DashboardShell({super.key});
+  final String? verifiedEmailUid;
+  final Map<String, dynamic>? initialProfile;
+
+  const DashboardShell({
+    super.key,
+    this.verifiedEmailUid,
+    this.initialProfile,
+  });
+
   @override
   State<DashboardShell> createState() => _DashboardShellState();
 }
@@ -41,6 +52,7 @@ class _DashboardShellState extends State<DashboardShell>
   bool _isRecoveringProfile = false;
   bool _gateVerified = false;
   bool _isEvicting = false;
+  UserProfile? _verifiedInitialProfile;
 
   @override
   void initState() {
@@ -48,18 +60,41 @@ class _DashboardShellState extends State<DashboardShell>
     WidgetsBinding.instance.addObserver(this);
     final fbUser =
         Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
-    final initialUid = CanonicalIdentity.resolveEmailUid(
+    final canonicalOwner = CanonicalIdentity.resolveEmailUid(
       email: fbUser?.email,
-      fallbackUid: MockData().currentUser?.id ?? fbUser?.uid,
+      fallbackUid: widget.verifiedEmailUid ??
+          MockData().currentUser?.id ??
+          fbUser?.uid,
     );
+    final initialUid = canonicalOwner.isNotEmpty
+        ? canonicalOwner
+        : ((widget.verifiedEmailUid ?? '').isNotEmpty
+            ? widget.verifiedEmailUid!
+            : (fbUser?.uid ?? ''));
+    final hasVerifiedApproval =
+        MainScreenAccessGuard.hasApprovedEmailUid(widget.verifiedEmailUid) ||
+            MainScreenAccessGuard.hasRecentSessionVerification(initialUid);
+
+    if (widget.initialProfile != null &&
+        hasVerifiedApproval) {
+      try {
+        final profile = UserProfile.fromMap(widget.initialProfile!);
+        if (SessionIdentityGuard.profileMatchesIdentity(
+          profile,
+          uid: widget.verifiedEmailUid,
+          email: fbUser?.email,
+        )) {
+          _verifiedInitialProfile = profile;
+          MockData().registerUser(profile);
+        }
+      } catch (_) {}
+    }
+
     _gateVerified = KurichiyarMatrimonyApp.isTesting ||
-        MainScreenAccessGuard.hasRecentSessionVerification(
-          initialUid,
-          altUid: fbUser?.uid,
-        );
+        hasVerifiedApproval;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      if (!KurichiyarMatrimonyApp.isTesting) {
+      if (!KurichiyarMatrimonyApp.isTesting && !hasVerifiedApproval) {
         final decision = await MainScreenAccessGuard.verifyAccess();
         if (!mounted) return;
         if (!decision.isAllowed) {
@@ -121,20 +156,30 @@ class _DashboardShellState extends State<DashboardShell>
     if (MockData().currentUser != null || _isRecoveringProfile) return;
     _isRecoveringProfile = true;
     try {
+      final fbUser =
+          Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
+      final targetUid = (widget.verifiedEmailUid ?? '').isNotEmpty
+          ? widget.verifiedEmailUid!
+          : CanonicalIdentity.resolveEmailUid(
+              email: fbUser?.email,
+              fallbackUid: fbUser?.uid,
+            );
+
       await MockData().refreshCurrentUserProfile().timeout(
             const Duration(seconds: 3),
             onTimeout: () {},
           );
       if (MockData().currentUser == null) {
         final prefs = await SharedPreferences.getInstance();
-        final fbUser =
-            Firebase.apps.isNotEmpty ? FirebaseAuth.instance.currentUser : null;
-        final ownerUid = NetworkErrorClassifier.resolveCachedOwnerUid(
-          prefs,
-          fbUser: fbUser,
-        );
+        final ownerUid = targetUid.isNotEmpty
+            ? targetUid
+            : NetworkErrorClassifier.resolveCachedOwnerUid(
+                prefs,
+                fbUser: fbUser,
+              );
         if (ownerUid.isNotEmpty) {
-          final locked = await LockedProfilePersistenceService.getLockedProfile(
+          final locked =
+              await LockedProfilePersistenceService.getLockedProfile(
             ownerUid,
           );
           if (locked != null) {
@@ -203,7 +248,7 @@ class _DashboardShellState extends State<DashboardShell>
     return ListenableBuilder(
       listenable: MockData(),
       builder: (_, __) {
-        final u = MockData().currentUser;
+        final u = MockData().currentUser ?? _verifiedInitialProfile;
         if (u == null) {
           return const Scaffold(
               body: Center(child: CircularProgressIndicator()));

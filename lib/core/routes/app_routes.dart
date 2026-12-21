@@ -19,7 +19,6 @@ import '../../features/registration/profile_completion_screen.dart';
 import '../../features/registration/qr_register_screen.dart';
 import '../../features/registration/registration_type_selection_screen.dart';
 import '../../features/registration/registration_wizard.dart';
-import '../../features/registration/waiting_screen.dart';
 import '../../features/settings/guest_settings_screen.dart';
 import '../../features/settings/settings_page.dart';
 import '../../features/subscriptions/subscription_page.dart';
@@ -49,7 +48,7 @@ Map<String, WidgetBuilder> buildAppRoutes() => {
           const RegistrationTypeSelectionScreen(),
       '/register': (_) => const RegistrationWizard(),
       '/agent_register': (_) => const GuestScreen(),
-      '/waiting': (_) => const WaitingScreen(),
+      '/waiting': (_) => const AuthWrapper(child: DashboardShell()),
       '/dashboard': (_) => const AuthWrapper(child: DashboardShell()),
       '/qr_register': (_) => const QrRegisterScreen(),
       '/download': (_) => const PublicDownloadPage(),
@@ -69,10 +68,11 @@ Map<String, WidgetBuilder> buildAppRoutes() => {
             child: UserFamilyTreeRegistrationScreen(userId: uid));
       },
       '/matches': (_) => const MatchesScreen(),
-      '/verification_pending': (_) => const WaitingScreen(),
-      '/pending': (_) => const WaitingScreen(),
-      '/pending_screen': (_) => const WaitingScreen(),
-      '/pending_approval': (_) => const WaitingScreen(),
+      '/verification_pending': (_) =>
+          const AuthWrapper(child: DashboardShell()),
+      '/pending': (_) => const AuthWrapper(child: DashboardShell()),
+      '/pending_screen': (_) => const AuthWrapper(child: DashboardShell()),
+      '/pending_approval': (_) => const AuthWrapper(child: DashboardShell()),
       '/upload_photo': (_) => const ForcePhotoUploadScreen(),
       '/correction': (c) => CorrectionScreen(
           profile: ModalRoute.of(c)!.settings.arguments as UserProfile),

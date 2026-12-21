@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'consent_service.dart';
 import 'firebase_auth_service.dart';
+import 'main_screen_access_guard.dart';
 
 class AuthService {
   static final AuthService instance = AuthService._internal();
@@ -249,6 +250,7 @@ class AuthService {
   Future<void> signOut() async {
     await _googleSignIn.signOut();
     await _auth.signOut();
+    MainScreenAccessGuard.clearApprovedEmailUids();
   }
 
   Future<void> _injectConsentMetadata(String uid) async {

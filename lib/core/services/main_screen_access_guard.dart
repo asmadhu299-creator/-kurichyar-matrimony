@@ -48,11 +48,50 @@ class MainScreenGateDecision {
 class MainScreenAccessGuard {
   MainScreenAccessGuard._();
 
+  /// Process-wide one-shot approval latch, keyed by the normalized email UID.
+  static final Set<String> approvedEmailUids = <String>{};
+  static final Map<String, Map<String, dynamic>> approvedEmailProfiles = {};
+
   static final Set<int> _redirectingNavigators = <int>{};
 
   static String? _verifiedSessionUid;
   static String? _verifiedAuthUid;
   static DateTime? _verifiedSessionAt;
+
+  static String normalizeApprovedEmailUid(String? value) {
+    final normalized = CanonicalIdentity.normalizeEmail(value);
+    return CanonicalIdentity.isRealEmail(normalized) ? normalized : '';
+  }
+
+  static void markApprovedEmailUid(
+    String? value, {
+    Map<String, dynamic>? profile,
+  }) {
+    final normalized = normalizeApprovedEmailUid(value);
+    if (normalized.isEmpty) return;
+    approvedEmailUids.add(normalized);
+    if (profile != null) {
+      approvedEmailProfiles[normalized] = Map<String, dynamic>.unmodifiable(
+        profile,
+      );
+    }
+  }
+
+  static bool hasApprovedEmailUid(String? value) {
+    final normalized = normalizeApprovedEmailUid(value);
+    return normalized.isNotEmpty && approvedEmailUids.contains(normalized);
+  }
+
+  static Map<String, dynamic>? approvedProfileFor(String? value) {
+    final normalized = normalizeApprovedEmailUid(value);
+    return normalized.isEmpty ? null : approvedEmailProfiles[normalized];
+  }
+
+  /// Call only from an explicit sign-out action.
+  static void clearApprovedEmailUids() {
+    approvedEmailUids.clear();
+    approvedEmailProfiles.clear();
+  }
 
   static void markSessionVerified(String uid, {String? authUid}) {
     final clean = uid.trim();
