@@ -33,9 +33,9 @@ class FeatureToggleService extends ChangeNotifier {
     'familyTree',
   ];
 
-  // Master toggles: Set to true in a future update to re-enable features
-  static const bool kMasterFamilyTreeEnabled = false;
-  static const bool kMasterAgentRegEnabled = false;
+  // Master toggles: Enabled to dynamically honor Firestore admin feature toggles in real time
+  static const bool kMasterFamilyTreeEnabled = true;
+  static const bool kMasterAgentRegEnabled = true;
 
   // In-memory state (defaults to false while feature is undergoing maintenance)
   bool _isAgentRegEnabled = false;

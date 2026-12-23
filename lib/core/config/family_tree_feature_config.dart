@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import '../services/feature_toggle_service.dart';
 
-/// Configuration flag for the temporarily paused Family Tree feature.
+/// Configuration flag for the Family Tree feature.
 class FamilyTreeFeatureConfig {
-  static const bool isEnabled = false;
+  static bool get isEnabled => FeatureToggleService.instance.isFamilyTreeEnabled;
 
   static bool checkEnabled(BuildContext context) {
     if (!isEnabled) {

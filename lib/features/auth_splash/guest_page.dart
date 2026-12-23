@@ -1,7 +1,5 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../public/web_landing_page.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/services/feature_toggle_service.dart';
 import '../../core/widgets/notification_bell_icon.dart';
@@ -45,7 +43,6 @@ class _GuestScreenState extends State<GuestScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (kIsWeb) return const WebLandingPage();
     if (_isMaintenance) return GuestMaintenanceView(onRefresh: _refreshState);
     final titles = [
       AppStrings.of(context, 'publicHub'),
