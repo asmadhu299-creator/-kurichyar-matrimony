@@ -42,7 +42,9 @@ class _CoinFlipLogoWidgetState extends State<CoinFlipLogoWidget>
       duration: const Duration(seconds: 4),
     );
     _animation = Tween<double>(begin: 0, end: 2 * pi).animate(_controller);
-    _controller.repeat();
+    // Keep the AppBar identity mark stable. The old repeating flip exposed
+    // the back-face placeholder every half rotation and looked like reloads.
+    _controller.value = 0;
 
     if (!_hasLoadedFromNetwork) {
       _subscribeToChanges();

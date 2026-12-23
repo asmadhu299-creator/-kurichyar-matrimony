@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/utils/mock_data.dart';
+import 'widgets/language_selector_tile.dart';
 import 'package:kurichiyar_matrimony/core/utils/legal_strings.dart';
 import 'package:kurichiyar_matrimony/features/support/user_support_chat_screen.dart';
-import 'package:kurichiyar_matrimony/l10n/app_localizations.dart';
 import '../../core/services/biometric_auth_service.dart';
 import '../../core/services/support_unread_service.dart';
 import '../../core/widgets/global_feature_showcase.dart';
@@ -51,8 +52,8 @@ class _SettingsPageState extends State<SettingsPage> {
         if (!canCheck && !isSupported) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('ഈ ഫോണിൽ ഫിംഗർപ്രിന്റ് അല്ലെങ്കിൽ സ്ക്രീൻ ലോക്ക് ലഭ്യമല്ല.'),
+              SnackBar(
+                content: Text(AppStrings.of(context, 'biometricUnavailable')),
                 backgroundColor: Colors.orange,
                 behavior: SnackBarBehavior.floating,
               ),
@@ -62,7 +63,7 @@ class _SettingsPageState extends State<SettingsPage> {
         }
 
         final success = await BiometricAuthService.instance.authenticate(
-          localizedReason: 'ആപ്പ് ലോക്ക് സജീവമാക്കാൻ ദയവായി നിങ്ങളുടെ ഫോൺ ലോക്ക് അല്ലെങ്കിൽ വിരലടയാളം സ്ഥിരീകരിക്കുക',
+          localizedReason: AppStrings.of(context, 'appLockEnableReason'),
         );
         if (success) {
           await BiometricAuthService.instance.setAppLockEnabled(true);
@@ -70,7 +71,7 @@ class _SettingsPageState extends State<SettingsPage> {
             setState(() => _isAppLockEnabled = true);
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: const Text('ആപ്പ് ലോക്ക് വിജയകരമായി സജീവമാക്കി! (App Lock Enabled)'),
+                content: Text(AppStrings.of(context, 'appLockEnabled')),
                 backgroundColor: Colors.green.shade700,
                 behavior: SnackBarBehavior.floating,
                 duration: const Duration(seconds: 3),
@@ -82,7 +83,7 @@ class _SettingsPageState extends State<SettingsPage> {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: const Text('സ്ഥിരീകരണം പൂർത്തിയായില്ല (Verification not completed).'),
+                content: Text(AppStrings.of(context, 'verificationNotCompleted')),
                 backgroundColor: Colors.red.shade700,
                 behavior: SnackBarBehavior.floating,
                 duration: const Duration(seconds: 2),
@@ -92,18 +93,18 @@ class _SettingsPageState extends State<SettingsPage> {
         }
       } else {
         final success = await BiometricAuthService.instance.authenticate(
-          localizedReason: 'ആപ്പ് ലോക്ക് ഒഴിവാക്കാൻ ദയവായി സ്ഥിരീകരിക്കുക',
+          localizedReason: AppStrings.of(context, 'appLockDisableReason'),
         );
         if (success) {
           await BiometricAuthService.instance.setAppLockEnabled(false);
           if (mounted) {
             setState(() => _isAppLockEnabled = false);
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('ആപ്പ് ലോക്ക് ഒഴിവാക്കി (App Lock Disabled).'),
+              SnackBar(
+                content: Text(AppStrings.of(context, 'appLockDisabled')),
                 backgroundColor: Colors.black87,
                 behavior: SnackBarBehavior.floating,
-                duration: Duration(seconds: 2),
+                duration: const Duration(seconds: 2),
               ),
             );
           }
@@ -112,7 +113,7 @@ class _SettingsPageState extends State<SettingsPage> {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: const Text('സ്ഥിരീകരണം പൂർത്തിയായില്ല (Verification cancelled).'),
+                content: Text(AppStrings.of(context, 'verificationCancelled')),
                 backgroundColor: Colors.red.shade700,
                 behavior: SnackBarBehavior.floating,
                 duration: const Duration(seconds: 2),
@@ -150,11 +151,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
 
     return Scaffold(
       appBar: widget.showAppBar
-          ? AppBar(title: Text(l10n?.settings ?? 'Settings'))
+          ? AppBar(title: Text(AppStrings.of(context, 'settings')))
           : null,
       body: ListenableBuilder(
         listenable: MockData(),
@@ -163,44 +163,7 @@ class _SettingsPageState extends State<SettingsPage> {
           return ListView(
             padding: const EdgeInsets.symmetric(vertical: 8),
             children: [
-              ListTile(
-                leading: _buildLeadingIcon(Icons.language),
-                title: Text(
-                  l10n?.selectLanguage ?? 'App Language',
-                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-                subtitle: Text(
-                  mockData.appLocale.languageCode == 'ml'
-                      ? 'മലയാളം'
-                      : mockData.appLocale.languageCode == 'hi'
-                          ? 'हिन्दी'
-                          : 'English',
-                  style: const TextStyle(fontSize: 12),
-                ),
-                trailing: DropdownButton<Locale>(
-                  value: mockData.appLocale,
-                  underline: const SizedBox(),
-                  onChanged: (Locale? locale) {
-                    if (locale != null) {
-                      mockData.setLocale(locale);
-                    }
-                  },
-                  items: const [
-                    DropdownMenuItem(
-                      value: Locale('en'),
-                      child: Text('English'),
-                    ),
-                    DropdownMenuItem(
-                      value: Locale('ml'),
-                      child: Text('മലയാളം'),
-                    ),
-                    DropdownMenuItem(
-                      value: Locale('hi'),
-                      child: Text('हिन्दी'),
-                    ),
-                  ],
-                ),
-              ),
+              LanguageSelectorTile(leading: _buildLeadingIcon(Icons.language)),
               const Divider(height: 1, indent: 64),
               ListTile(
                 leading: _buildLeadingIcon(
@@ -209,12 +172,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   bgColor: mockData.notificationsEnabled ? Colors.red.shade50 : null,
                 ),
                 title: Text(
-                  l10n?.pushNotifications ?? 'Push Notifications',
+                  AppStrings.of(context, 'pushNotifications'),
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
-                subtitle: const Text(
-                  'Receive alerts for matches, messages, and updates.',
-                  style: TextStyle(fontSize: 12),
+                subtitle: Text(
+                  AppStrings.of(context, 'pushNotificationsDesc'),
+                  style: const TextStyle(fontSize: 12),
                 ),
                 trailing: Switch(
                   value: mockData.notificationsEnabled,
@@ -232,12 +195,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   bgColor: mockData.hideProfile ? Colors.red.shade50 : null,
                 ),
                 title: Text(
-                  l10n?.accountPrivacy ?? 'Account Privacy',
+                  AppStrings.of(context, 'accountPrivacyTitle'),
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
-                subtitle: const Text(
-                  'Hide my profile from public searches and recommendations.',
-                  style: TextStyle(fontSize: 12),
+                subtitle: Text(
+                  AppStrings.of(context, 'accountPrivacyDesc'),
+                  style: const TextStyle(fontSize: 12),
                 ),
                 trailing: Switch(
                   value: mockData.hideProfile,
@@ -254,16 +217,16 @@ class _SettingsPageState extends State<SettingsPage> {
                   color: _isAppLockEnabled ? const Color(0xFF8C6D32) : Colors.grey.shade600,
                   bgColor: _isAppLockEnabled ? const Color(0xFFFFF9E6) : null,
                 ),
-                title: const Text(
-                  'ആപ്പ് ലോക്ക് / ഫിംഗർപ്രിന്റ് (App Lock)',
-                  style: TextStyle(
+                title: Text(
+                  AppStrings.of(context, 'appLockTitle'),
+                  style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
                   ),
                 ),
-                subtitle: const Text(
-                  'ഫോൺ ഫിംഗർപ്രിന്റ് അല്ലെങ്കിൽ സ്ക്രീൻ ലോക്ക് ഉപയോഗിച്ച് ആപ്പ് സുരക്ഷിതമാക്കുക',
-                  style: TextStyle(fontSize: 12),
+                subtitle: Text(
+                  AppStrings.of(context, 'appLockSub'),
+                  style: const TextStyle(fontSize: 12),
                 ),
                 trailing: _isAppLockProcessing
                     ? const SizedBox(
@@ -300,7 +263,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   },
                 ),
                 title: Text(
-                  l10n?.helpAndSupport ?? 'Help & Support',
+                  AppStrings.of(context, 'helpAndSupportTitle'),
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 subtitle: ListenableBuilder(
@@ -308,7 +271,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   builder: (context, _) {
                     final contact = SupportContactService.instance.current;
                     return Text(
-                      'സൂപ്പർ അഡ്മിൻ റിനീഷ് (Rineesh): ${contact.phone} • ${contact.email}',
+                      AppStrings.of(context, 'superAdminContact', args: {'phone': contact.phone, 'email': contact.email}),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12),
@@ -330,8 +293,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     );
                   } else {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Please log in to use support chat.'),
+                      SnackBar(
+                        content: Text(AppStrings.of(context, 'loginForSupportChat')),
                       ),
                     );
                   }
@@ -344,14 +307,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   color: Colors.amber.shade900,
                   bgColor: Colors.amber.shade50,
                 ),
-                title: const Text(
-                  "ആപ്പ് അപ്ഡേറ്റ് പരിശോധിക്കുക",
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                title: Text(
+                  AppStrings.of(context, 'appUpdateCheckTitle'),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                   overflow: TextOverflow.ellipsis,
                 ),
-                subtitle: const Text(
-                  "ഏറ്റവും പുതിയ വെർഷൻ പരിശോധിക്കുക",
-                  style: TextStyle(fontSize: 12),
+                subtitle: Text(
+                  AppStrings.of(context, 'appUpdateCheckSub'),
+                  style: const TextStyle(fontSize: 12),
                   overflow: TextOverflow.ellipsis,
                 ),
                 trailing: ValueListenableBuilder<bool>(
@@ -380,7 +343,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ListTile(
                 leading: _buildLeadingIcon(Icons.gavel_outlined),
                 title: Text(
-                  l10n?.termsOfService ?? 'Terms & Conditions',
+                  AppStrings.of(context, 'termsTitle'),
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 trailing: const Icon(Icons.chevron_right, color: Colors.grey),
@@ -389,9 +352,9 @@ class _SettingsPageState extends State<SettingsPage> {
               const Divider(height: 1, indent: 64),
               ListTile(
                 leading: _buildLeadingIcon(Icons.privacy_tip_outlined),
-                title: const Text(
-                  'Privacy Policy (സ്വകാര്യതാ നയം)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                title: Text(
+                  AppStrings.of(context, 'privacyPolicy'),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 trailing: const Icon(Icons.chevron_right, color: Colors.grey),
                 onTap: () => openPrivacyPage(context),
@@ -399,9 +362,9 @@ class _SettingsPageState extends State<SettingsPage> {
               const Divider(height: 1, indent: 64),
               ListTile(
                 leading: _buildLeadingIcon(Icons.currency_rupee_outlined),
-                title: const Text(
-                  'Refund Policy (റിഫണ്ട് നയം)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                title: Text(
+                  AppStrings.of(context, 'refundPolicy'),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 trailing: const Icon(Icons.chevron_right, color: Colors.grey),
                 onTap: () => openRefundPage(context),
@@ -414,9 +377,9 @@ class _SettingsPageState extends State<SettingsPage> {
               const Divider(),
               ListTile(
                 leading: _buildLeadingIcon(Icons.logout, color: Colors.red, bgColor: Colors.red.shade50),
-                title: const Text(
-                  'Logout',
-                  style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 14),
+                title: Text(
+                  AppStrings.of(context, 'logout'),
+                  style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 onTap: () async {
                   await mockData.logout();
@@ -432,17 +395,13 @@ class _SettingsPageState extends State<SettingsPage> {
               const Divider(height: 1, indent: 64),
               ListTile(
                 leading: _buildLeadingIcon(Icons.favorite, color: Colors.pink, bgColor: Colors.pink.shade50),
-                title: const Text(
-                  'വിവാഹം ഉറപ്പിച്ചു / അക്കൗണ്ട് ഇല്ലാതാക്കുക',
-                  style: TextStyle(
+                title: Text(
+                  AppStrings.of(context, 'marriageFixedDelete'),
+                  style: const TextStyle(
                     color: Colors.pink,
                     fontWeight: FontWeight.bold,
                     fontSize: 14,
                   ),
-                ),
-                subtitle: const Text(
-                  'Marriage Fixed / Delete Account (Instant deactivation)',
-                  style: TextStyle(fontSize: 12),
                 ),
                 trailing: const Icon(Icons.chevron_right, color: Colors.pink),
                 onTap: () => _marriageFixedDeleteAccount(context),
@@ -734,21 +693,17 @@ class _SettingsPageState extends State<SettingsPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('വിവാഹം ഉറപ്പിച്ചു / അക്കൗണ്ട് ഇല്ലാതാക്കുക'),
-        content: const Text(
-          'നിങ്ങളുടെ വിവാഹം ഉറപ്പിച്ചതിൽ ഞങ്ങൾ സന്തോഷിക്കുന്നു! '
-          'അക്കൗണ്ട് ഇല്ലാതാക്കിക്കഴിഞ്ഞാൽ നിങ്ങളുടെ പ്രൊഫൈൽ മറ്റുള്ളവർക്ക് ദൃശ്യമാകില്ല, ഒപ്പം എല്ലാ നോട്ടിഫിക്കേഷനുകളും നിർത്തലാക്കും. '
-          'ഈ പ്രക്രിയ ഉടൻ തന്നെ നടപ്പിലാക്കാൻ ആഗ്രഹിക്കുന്നുണ്ടോ?',
-        ),
+        title: Text(AppStrings.of(ctx, 'marriageFixedDelete')),
+        content: Text(AppStrings.of(ctx, 'marriageFixedDesc')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('അല്ല (Cancel)'),
+            child: Text(AppStrings.of(ctx, 'cancel')),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.pink),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('അതെ, ഇല്ലാതാക്കുക (Confirm)'),
+            child: Text(AppStrings.of(ctx, 'deleteConfirmBtn')),
           ),
         ],
       ),
@@ -772,8 +727,8 @@ class _SettingsPageState extends State<SettingsPage> {
         );
 
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text('അക്കൗണ്ട് വിജയകരമായി ഇല്ലാതാക്കി. ആശംസകൾ!'),
+          SnackBar(
+            content: Text(AppStrings.of(context, 'accountDeletedCongrats')),
             backgroundColor: Colors.pink,
           ),
         );

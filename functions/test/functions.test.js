@@ -97,4 +97,24 @@ describe('Cloud Functions Security & Business Logic Unit Tests', () => {
     assert.equal(catalog.PREMIUM_GOLD, 99.0);
     assert.equal(catalog.PREMIUM_DIAMOND, 199.0);
   });
+
+  test('Deterministic Tharavadu Kinship evaluation identifies single and pair queries', () => {
+    const { evaluateTharavaduKinship } = require('../ask_kurichiyar_ai');
+
+    // Single clan query
+    const singleRes = evaluateTharavaduKinship('പൂച്ചേരി ചായമിൽ ഏത് കൂട്ടമാണ്?');
+    assert.equal(singleRes.type, 'single');
+    assert.equal(singleRes.group, 'പന്തി');
+    assert.equal(singleRes.oppositeCount, 30);
+
+    // Pair query (Puchiyeri/Panthi x Thottayi/Bandhu -> Compatible)
+    const pairRes = evaluateTharavaduKinship('പൂച്ചേരി ചായമിലും തോട്ടായിയും തമ്മിൽ ചേരുമോ?');
+    assert.equal(pairRes.type, 'pair');
+    assert.equal(pairRes.verdict, 'അനുയോജ്യം');
+
+    // Pair query (Panthi x Panthi -> Forbidden)
+    const forbiddenRes = evaluateTharavaduKinship('പൂച്ചേരി ചായമിലും കുണ്ടറയും തമ്മിൽ ചേരുമോ?');
+    assert.equal(forbiddenRes.type, 'pair');
+    assert.equal(forbiddenRes.verdict, 'വിലക്കപ്പെട്ടത് / ഒരേ കൂട്ടം');
+  });
 });

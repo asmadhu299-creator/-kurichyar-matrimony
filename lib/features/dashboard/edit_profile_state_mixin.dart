@@ -14,6 +14,7 @@ import 'wedding_success_page.dart';
 import 'edit_profile_sheet.dart';
 import '../../core/utils/age_preference_helper.dart';
 import '../../core/utils/email_helper.dart';
+import 'services/drawer_profile_cache.dart';
 
 mixin EditProfileStateMixin<T extends StatefulWidget>
     on State<EditProfileSheet> {
@@ -560,6 +561,13 @@ mixin EditProfileStateMixin<T extends StatefulWidget>
         currentPhotoUrl = publicUrl;
         photoUrlController.text = publicUrl;
       });
+      unawaited(
+        DrawerProfileCache.instance.updateImmediate(
+          canonicalEmailUid: DrawerProfileSnapshot.resolveOwnerUid(widget.user),
+          photoUrl: publicUrl,
+          context: mounted ? context : null,
+        ),
+      );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -994,7 +1002,28 @@ mixin EditProfileStateMixin<T extends StatefulWidget>
       }
 
       if (updatedDoc.data() != null) {
-        MockData().updateCurrentUser(UserProfile.fromMap(updatedDoc.data()!));
+        final mergedDoc = <String, dynamic>{
+          ...updatedDoc.data()!,
+          'id': updatedDoc.data()!['id'] ?? widget.user.id,
+          'email': updatedDoc.data()!['email'] ?? widget.user.email,
+        };
+        final updatedProfile = UserProfile.fromMap(mergedDoc);
+        MockData().updateCurrentUser(updatedProfile);
+        unawaited(
+          DrawerProfileCache.instance.updateFromProfile(
+            updatedProfile,
+            context: mounted ? context : null,
+          ),
+        );
+      } else {
+        unawaited(
+          DrawerProfileCache.instance.updateImmediate(
+            canonicalEmailUid: DrawerProfileSnapshot.resolveOwnerUid(widget.user),
+            displayName: nameController.text.trim(),
+            photoUrl: photoUrlToSave,
+            context: mounted ? context : null,
+          ),
+        );
       }
 
       if (mounted) {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/widgets/photo_options_sheet.dart';
 import '../controllers/family_tree_controller.dart';
 import '../family_tree_constants.dart';
@@ -98,12 +99,12 @@ void showEditMemberBottomSheet(
   ]);
 
   final List<String> maritalStatusOptions = [
-    'അവിവാഹിതൻ / അവിവാഹിത (Single)',
-    'വിവാഹിതൻ / വിവാഹിത (Married)',
-    'വേർപിരിഞ്ഞവർ (Divorced)',
-    'വിധവ / വിധുരൻ (Widowed)',
+    AppStrings.of(context, 'ftSingle'),
+    AppStrings.of(context, 'ftMarried'),
+    AppStrings.of(context, 'ftDivorced'),
+    AppStrings.of(context, 'ftWidowed'),
   ];
-  String selectedMaritalStatus = (targetData['marital_status'] ?? targetData['status'] ?? 'വിവാഹിതൻ / വിവാഹിത (Married)').toString();
+  String selectedMaritalStatus = (targetData['marital_status'] ?? targetData['status'] ?? AppStrings.of(context, 'ftMarried')).toString();
   if (!maritalStatusOptions.contains(selectedMaritalStatus)) {
     if (selectedMaritalStatus.toLowerCase().contains('single') || selectedMaritalStatus.contains('അവിവാഹിത')) {
       selectedMaritalStatus = maritalStatusOptions[0];
@@ -279,17 +280,17 @@ void showEditMemberBottomSheet(
     final uYear = userBirthYear;
     if (tYear != null && uYear != null) {
       if (tYear < uYear) {
-        return 'ജനന വർഷം അനുസരിച്ച് ($tYear vs $uYear) നിങ്ങളേക്കാൾ മുതിർന്നയാളാണ് (Elder).';
+        return AppStrings.of(context, 'ftAgeOlder', args: {'t': '$tYear', 'u': '$uYear'});
       } else if (tYear > uYear) {
-        return 'ജനന വർഷം അനുസരിച്ച് ($tYear vs $uYear) നിങ്ങളേക്കാൾ ഇളയയാളാണ് (Younger).';
+        return AppStrings.of(context, 'ftAgeYounger', args: {'t': '$tYear', 'u': '$uYear'});
       } else {
-        return 'ജനന വർഷം ഒന്നുതന്നെയാണ് ($tYear).';
+        return AppStrings.of(context, 'ftAgeSame', args: {'t': '$tYear'});
       }
     }
     if (rank == 'elder') {
-      return 'തിരഞ്ഞെടുത്ത പദവി പ്രകാരം നിങ്ങളേക്കാൾ മുതിർന്നയാളാണ് (Elder).';
+      return AppStrings.of(context, 'ftRankOlder');
     } else if (rank == 'younger') {
-      return 'തിരഞ്ഞെടുത്ത പദവി പ്രകാരം നിങ്ങളേക്കാൾ ഇളയയാളാണ് (Younger).';
+      return AppStrings.of(context, 'ftRankYounger');
     }
     return '';
   }
@@ -303,6 +304,9 @@ void showEditMemberBottomSheet(
       builder: (ctx, setSheetState) {
         final computedTitle = computeKinship(relativeRankVal);
         final ageNote = getAgeComparisonNote(relativeRankVal);
+        final strAdminApprovalNeeded = AppStrings.of(ctx, 'ftAdminApprovalNeeded');
+        final strSharedAncestorSync = AppStrings.of(ctx, 'ftSharedAncestorSync');
+        final strDeceased = AppStrings.of(ctx, 'ftDeceased');
 
         return Padding(
           padding: EdgeInsets.only(
@@ -461,16 +465,16 @@ void showEditMemberBottomSheet(
                         );
                       },
                       icon: const Icon(Icons.photo_camera, size: 14, color: Color(0xFF8C6D32)),
-                      label: const Text(
-                        'ഫോട്ടോ മാറ്റുക (Change Photo)',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF8C6D32)),
+                      label: Text(
+                        AppStrings.of(ctx, 'ftChangePhoto'),
+                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF8C6D32)),
                       ),
                     ),
                   ),
                   const SizedBox(height: 10),
                 ],
 
-                const Text('പേര് (Full Name):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                Text('${AppStrings.of(ctx, 'ftFullName')}:', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 6),
                 TextField(
                   controller: nameCtrl,
@@ -508,9 +512,9 @@ void showEditMemberBottomSheet(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'തറവാട് (Tharavadu / Clan)',
-                                    style: TextStyle(
+                                  Text(
+                                    AppStrings.of(ctx, 'ftTharavaduClan'),
+                                    style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
                                       color: Colors.grey,
@@ -520,7 +524,7 @@ void showEditMemberBottomSheet(
                                   Text(
                                     tharavaduCtrl.text.trim().isNotEmpty
                                         ? tharavaduCtrl.text.trim()
-                                        : 'നിശ്ചയിച്ചിട്ടില്ല (Not Assigned)',
+                                        : AppStrings.of(ctx, 'ftNotAssigned'),
                                     style: const TextStyle(
                                       fontSize: 14,
                                       fontWeight: FontWeight.bold,
@@ -544,15 +548,15 @@ void showEditMemberBottomSheet(
                         Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Row(
+                            Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(Icons.info_outline_rounded, size: 14, color: Colors.orange),
-                                SizedBox(width: 6),
+                                const Icon(Icons.info_outline_rounded, size: 14, color: Colors.orange),
+                                const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
-                                    'ഇതിൽ മാറ്റം വരുത്തണമെങ്കിൽ അഡ്മിൻ അപ്രൂവൽ (Admin Approval) ആവശ്യമാണ്.',
-                                    style: TextStyle(
+                                    strAdminApprovalNeeded,
+                                    style: const TextStyle(
                                       fontSize: 11,
                                       color: Colors.black54,
                                       fontStyle: FontStyle.italic,
@@ -607,7 +611,8 @@ void showEditMemberBottomSheet(
                   Builder(
                     builder: (genderCardCtx) {
                       void triggerGenderChangeDialog() {
-                        final proposed = isMale ? 'സ്ത്രീ (Female)' : 'പുരുഷൻ (Male)';
+                        final proposed = isMale ? AppStrings.of(ctx, 'genderFemale') : AppStrings.of(ctx, 'genderMale');
+                        final current = isMale ? AppStrings.of(ctx, 'genderMale') : AppStrings.of(ctx, 'genderFemale');
                         final targetContext = context.mounted ? context : genderCardCtx;
                         showDialog(
                           context: targetContext,
@@ -625,18 +630,18 @@ void showEditMemberBottomSheet(
                                 ),
                               ],
                             ),
-                            content: Text('നിലവിലെ ലിംഗം: ${isMale ? "പുരുഷൻ (Male)" : "സ്ത്രീ (Female)"}\n\nപുതിയ ലിംഗം: $proposed\n\nഈ മാറ്റത്തിനായി അഡ്മിന് അപേക്ഷ സമർപ്പിക്കണമോ?'),
+                            content: Text(AppStrings.of(dlgCtx, 'ftGenderChangeMsg', args: {'cur': current, 'next': proposed})),
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.pop(dlgCtx),
-                                child: const Text('റദ്ദാക്കുക'),
+                                child: Text(AppStrings.of(dlgCtx, 'cancel')),
                               ),
                               ElevatedButton(
                                 onPressed: () {
                                   Navigator.pop(dlgCtx);
                                   requestAdminApprovalForField(
                                     context: targetContext,
-                                    fieldName: 'ലിംഗം (Gender)',
+                                    fieldName: AppStrings.of(targetContext, 'ftGender'),
                                     newValue: proposed,
                                     oldValue: isMale ? 'Male' : 'Female',
                                     memberId: userId,
@@ -681,9 +686,9 @@ void showEditMemberBottomSheet(
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          const Text(
-                                            'ലിംഗം (Gender)',
-                                            style: TextStyle(
+                                          Text(
+                                            AppStrings.of(ctx, 'ftGender'),
+                                            style: const TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.bold,
                                               color: Colors.grey,
@@ -691,7 +696,7 @@ void showEditMemberBottomSheet(
                                           ),
                                           const SizedBox(height: 2),
                                           Text(
-                                            isMale ? 'പുരുഷൻ (Male)' : 'സ്ത്രീ (Female)',
+                                            isMale ? AppStrings.of(ctx, 'genderMale') : AppStrings.of(ctx, 'genderFemale'),
                                             style: const TextStyle(
                                               fontSize: 14,
                                               fontWeight: FontWeight.bold,
@@ -715,15 +720,15 @@ void showEditMemberBottomSheet(
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    const Row(
+                                    Row(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Icon(Icons.info_outline_rounded, size: 14, color: Colors.orange),
-                                        SizedBox(width: 6),
+                                        const Icon(Icons.info_outline_rounded, size: 14, color: Colors.orange),
+                                        const SizedBox(width: 6),
                                         Expanded(
                                           child: Text(
-                                            'ഇതിൽ മാറ്റം വരുത്തണമെങ്കിൽ അഡ്മിൻ അപ്രൂവൽ (Admin Approval) ആവശ്യമാണ്.',
-                                            style: TextStyle(
+                                            AppStrings.of(ctx, 'ftAdminApprovalNeeded'),
+                                            style: const TextStyle(
                                               fontSize: 11,
                                               color: Colors.black54,
                                               fontStyle: FontStyle.italic,
@@ -767,7 +772,7 @@ void showEditMemberBottomSheet(
 
                 // 🌿 ഉദ്ദേശ ജനന വർഷം (Approximate Birth Year)
                 if (isCustodian) ...[
-                  const Text('ഉദ്ദേശ ജനന വർഷം (Approximate Birth Year):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  Text('${AppStrings.of(ctx, 'ftApproxBirthYear')}:', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 6),
                   TextField(
                     controller: birthYearCtrl,
@@ -807,7 +812,7 @@ void showEditMemberBottomSheet(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  isMale ? 'പരേതനായ പിതാവ് (Deceased Father)' : 'പരേതയായ മാതാവ് (Deceased Mother)',
+                                  isMale ? AppStrings.of(ctx, 'ftDeceasedFather') : AppStrings.of(ctx, 'ftDeceasedMother'),
                                   style: const TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.bold,
@@ -827,9 +832,9 @@ void showEditMemberBottomSheet(
                     ),
                   ] else ...[
                     // 🏛️ പൂർവ്വിക ബന്ധുത്വ പദവി ഡ്രോപ്പ്ഡൗൺ (Ancestral Kinship Title Dropdown Options)
-                    const Text(
-                      'പൂർവ്വിക ബന്ധുത്വ പദവി (Ancestral Kinship Title):',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F1E36)),
+                    Text(
+                      '${AppStrings.of(ctx, 'ftAncestralTitleLabel')}:',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F1E36)),
                     ),
                     const SizedBox(height: 6),
                     Container(
@@ -848,12 +853,12 @@ void showEditMemberBottomSheet(
                           icon: const Icon(Icons.arrow_drop_down, color: Color(0xFF0F1E36)),
                           items: ancestralOptions.map((opt) {
                             String desc = '';
-                            if (opt == 'അച്ചാച്ചൻ') desc = 'മുത്തശ്ശൻ (Grandfather level)';
-                            if (opt == 'തടിയച്ചൻ') desc = 'അച്ചാച്ചന്റെ മൂത്തയാൾ (Older brother level)';
-                            if (opt == 'പൂപ്പൻ') desc = 'മുതുമുത്തശ്ശൻ / കാരണവർ (Eldest patriarch)';
-                            if (opt == 'അച്ചമ്മ') desc = 'മുത്തശ്ശി (Grandmother level)';
-                            if (opt == 'തടിയമ്മ') desc = 'അച്ചമ്മയുടെ മൂത്തയാൾ (Older sister level)';
-                            if (opt == 'ചാച്ചി') desc = 'മുതുമുത്തശ്ശി / കാരണവത്തി (Eldest matriarch)';
+                            if (opt == 'അച്ചാച്ചൻ') desc = AppStrings.of(ctx, 'ftGrandfatherDesc');
+                            if (opt == 'തടിയച്ചൻ') desc = AppStrings.of(ctx, 'ftGreatUncleDesc');
+                            if (opt == 'പൂപ്പൻ') desc = AppStrings.of(ctx, 'ftEldestPatriarchDesc');
+                            if (opt == 'അച്ചമ്മ') desc = AppStrings.of(ctx, 'ftGrandmotherDesc');
+                            if (opt == 'തടിയമ്മ') desc = AppStrings.of(ctx, 'ftGreatAuntDesc');
+                            if (opt == 'ചാച്ചി') desc = AppStrings.of(ctx, 'ftEldestMatriarchDesc');
 
                             return DropdownMenuItem<String>(
                               value: opt,
@@ -897,13 +902,13 @@ void showEditMemberBottomSheet(
                     const SizedBox(height: 12),
 
                     // 🌿 മൂത്തയാൾ / ഇളയയാൾ ക്രമം (Older / Younger Relative Selector)
-                    const Text('സഹോദര ക്രമം / പദവി (Older / Younger Selector):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    Text('${AppStrings.of(ctx, 'ftRankSelectorLabel')}:', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
                     Wrap(
                       spacing: 8,
                       children: [
                         ChoiceChip(
-                          label: const Text('മൂത്തയാൾ (Elder)', style: TextStyle(fontSize: 11)),
+                          label: Text(AppStrings.of(ctx, 'ftElder'), style: const TextStyle(fontSize: 11)),
                           selected: relativeRankVal == 'elder' && selectedAncestralTitle != 'പൂപ്പൻ' && selectedAncestralTitle != 'ചാച്ചി',
                           selectedColor: const Color(0xFFF7D070),
                           onSelected: (val) {
@@ -916,7 +921,7 @@ void showEditMemberBottomSheet(
                           },
                         ),
                         ChoiceChip(
-                          label: const Text('ഇളയയാൾ (Younger)', style: TextStyle(fontSize: 11)),
+                          label: Text(AppStrings.of(ctx, 'ftYounger'), style: const TextStyle(fontSize: 11)),
                           selected: relativeRankVal == 'younger',
                           selectedColor: const Color(0xFFF7D070),
                           onSelected: (val) {
@@ -929,7 +934,7 @@ void showEditMemberBottomSheet(
                           },
                         ),
                         ChoiceChip(
-                          label: const Text('മുതുമുത്തശ്ശൻ/മുത്തശ്ശി (Eldest)', style: TextStyle(fontSize: 11)),
+                          label: Text(AppStrings.of(ctx, 'ftEldest'), style: const TextStyle(fontSize: 11)),
                           selected: selectedAncestralTitle == 'പൂപ്പൻ' || selectedAncestralTitle == 'ചാച്ചി',
                           selectedColor: const Color(0xFFF7D070),
                           onSelected: (val) {
@@ -986,15 +991,15 @@ void showEditMemberBottomSheet(
                       children: [
                         const Icon(Icons.sync, color: Color(0xFF1B5E20), size: 20),
                         const SizedBox(width: 8),
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'സഹോദരങ്ങളിലേക്ക് സിങ്ക് ചെയ്യുക (Shared Ancestor Sync)',
-                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF1B5E20)),
+                                strSharedAncestorSync,
+                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Color(0xFF1B5E20)),
                               ),
-                              Text(
+                              const Text(
                                 'മറ്റ് മക്കൾ വീണ്ടും രേഖപ്പെടുത്താതെ തന്നെ അവരുടെ മരത്തിലും ലഭ്യമാകും',
                                 style: TextStyle(fontSize: 9.5, color: Color(0xFF2E7D32)),
                               ),
@@ -1013,12 +1018,12 @@ void showEditMemberBottomSheet(
                   ),
                 ] else ...[
                   // 🌿 ജനനത്തീയതി (Date of Birth / DOB)
-                  const Text('ജനനത്തീയതി (Date of Birth / DOB):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  Text('${AppStrings.of(ctx, 'ftDobLabel')}:', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 6),
                   TextField(
                     controller: dobCtrl,
                     decoration: InputDecoration(
-                      hintText: 'DD/MM/YYYY (ഉദാ: 15/05/1995)',
+                      hintText: AppStrings.of(ctx, 'ftDobHint'),
                       filled: true,
                       fillColor: Colors.white,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1050,9 +1055,9 @@ void showEditMemberBottomSheet(
                   // 🌿 പ്രായ പരിശോധനയും കുറിച്ച്യർ അഭിസംബോധന പദവിയും (Age Verification & Kinship Title)
                   // മാതാപിതാക്കൾക്ക് (Father / Mother) സഹോദര ക്രമം (മൂത്തയാൾ / ഇളയയാൾ) കാണിക്കേണ്ടതില്ല.
                   if (!isSelf && !isParent) ...[
-                    const Text(
-                      'സഹോദര ക്രമം / പ്രായ പദവി (Elder / Younger Rank):',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F1E36)),
+                    Text(
+                      '${AppStrings.of(ctx, 'ftRankSelectorLabel')}:',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F1E36)),
                     ),
                     const SizedBox(height: 6),
                     Wrap(
@@ -1060,7 +1065,7 @@ void showEditMemberBottomSheet(
                       runSpacing: 6,
                       children: [
                         ChoiceChip(
-                          label: const Text('മൂത്തയാൾ (Elder)', style: TextStyle(fontSize: 11)),
+                          label: Text(AppStrings.of(ctx, 'ftElder'), style: const TextStyle(fontSize: 11)),
                           selected: relativeRankVal == 'elder',
                           selectedColor: const Color(0xFFF7D070),
                           onSelected: (val) {
@@ -1070,7 +1075,7 @@ void showEditMemberBottomSheet(
                           },
                         ),
                         ChoiceChip(
-                          label: const Text('ഇളയയാൾ (Younger)', style: TextStyle(fontSize: 11)),
+                          label: Text(AppStrings.of(ctx, 'ftYounger'), style: const TextStyle(fontSize: 11)),
                           selected: relativeRankVal == 'younger',
                           selectedColor: const Color(0xFFF7D070),
                           onSelected: (val) {
@@ -1080,7 +1085,7 @@ void showEditMemberBottomSheet(
                           },
                         ),
                         ChoiceChip(
-                          label: const Text('പ്രായം വഴി സ്വയം നിർണ്ണയിക്കുക (Auto)', style: TextStyle(fontSize: 11)),
+                          label: Text(AppStrings.of(ctx, 'ftAutoByAge'), style: const TextStyle(fontSize: 11)),
                           selected: relativeRankVal != 'elder' && relativeRankVal != 'younger',
                           selectedColor: const Color(0xFFE0E0E0),
                           onSelected: (val) {
@@ -1171,7 +1176,7 @@ void showEditMemberBottomSheet(
                   ],
 
                   // 🌿 വൈവാഹിക പദവി (Marital Status)
-                  const Text('വൈവാഹിക പദവി (Marital Status):', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                  Text('${AppStrings.of(ctx, 'ftMaritalStatusLabel')}:', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -1218,12 +1223,12 @@ void showEditMemberBottomSheet(
                       child: Row(
                         children: [
                           const Text('🕊️ ', style: TextStyle(fontSize: 16)),
-                          const Expanded(
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text('പരേതനായ / പരേതയായ (Deceased)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                                Text('തറവാട് മാറ്റമില്ലാതെ വംശാവലിയിൽ സൂക്ഷിക്കപ്പെടും', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                                Text(strDeceased, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                                const Text('തറവാട് മാറ്റമില്ലാതെ വംശാവലിയിൽ സൂക്ഷിക്കപ്പെടും', style: TextStyle(fontSize: 10, color: Colors.grey)),
                               ],
                             ),
                           ),

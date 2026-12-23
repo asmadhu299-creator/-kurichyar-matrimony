@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/utils/mock_data.dart';
+import '../../core/services/self_profile_matcher.dart';
 import '../clan_feed/tharavadu_list.dart';
 import '../matching/match_success_sheet.dart';
 
@@ -15,16 +17,21 @@ class LoveTab extends StatelessWidget {
         final me = mockData.currentUser;
 
         if (me == null) {
-          return const Center(
+          return Center(
             child: Text(
-              'ദയവായി ആദ്യം രജിസ്റ്റർ ചെയ്യുക.',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              AppStrings.of(context, 'registerFirst'),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
           );
         }
 
         final favorites = mockData.profiles
-            .where((p) => me.favoriteProfileIds.contains(p.id))
+            .where((p) =>
+                me.favoriteProfileIds.contains(p.id) &&
+                !SelfProfileMatcher.isOwnProfile(
+                  candidate: p,
+                  signedInProfile: me,
+                ))
             .toList();
 
         return Column(
@@ -38,7 +45,7 @@ class LoveTab extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'ഷോർട്ട്‌ലിസ്റ്റ് ചെയ്ത പ്രൊഫൈലുകൾ (${favorites.length})',
+                      AppStrings.of(context, 'shortlistedProfiles', args: {'count': '${favorites.length}'}),
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 18,
@@ -62,17 +69,17 @@ class LoveTab extends StatelessWidget {
                             color: Colors.grey.shade400,
                           ),
                           const SizedBox(height: 16),
-                          const Text(
-                            'ഷോർട്ട്‌ലിസ്റ്റ് ശൂന്യമാണ്.',
-                            style: TextStyle(
+                          Text(
+                            AppStrings.of(context, 'shortlistEmpty'),
+                            style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                           const SizedBox(height: 8),
-                          const Text(
-                            'പ്രൊഫൈലുകളിൽ ഹൃദയ ഐക്കൺ ടാപ്പ് ചെയ്ത് ഇവിടെ സേവ് ചെയ്യുക.',
-                            style: TextStyle(color: Colors.grey),
+                          Text(
+                            AppStrings.of(context, 'shortlistEmptyHint'),
+                            style: const TextStyle(color: Colors.grey),
                             textAlign: TextAlign.center,
                           ),
                         ],
@@ -117,7 +124,7 @@ class LoveTab extends StatelessWidget {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            '${profile.name}, ${profile.age} വയസ്സ്',
+                                            '${profile.name}, ${AppStrings.of(context, 'ageYears', args: {'age': '${profile.age}'})}',
                                             style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 15,
@@ -125,7 +132,7 @@ class LoveTab extends StatelessWidget {
                                           ),
                                           const SizedBox(height: 3),
                                           Text(
-                                            'পিതാവ്: ${fatherClan?.type ?? "PANDI"} (${fatherClan?.name ?? profile.fatherTharavadu ?? "—"})\nമാതാവ്: ${motherClan?.type ?? "BANDHU"} (${motherClan?.name ?? profile.motherTharavadu ?? "—"})',
+                                            '${AppStrings.of(context, 'father')}: ${fatherClan?.type == 'BANDHU' ? AppStrings.of(context, 'moietyBandhu') : AppStrings.of(context, 'moietyPandi')} (${fatherClan?.name ?? profile.fatherTharavadu ?? "—"})\n${AppStrings.of(context, 'mother')}: ${motherClan?.type == 'PANDI' ? AppStrings.of(context, 'moietyPandi') : AppStrings.of(context, 'moietyBandhu')} (${motherClan?.name ?? profile.motherTharavadu ?? "—"})',
                                             style: const TextStyle(
                                               fontSize: 11,
                                               color: Colors.grey,
@@ -133,7 +140,7 @@ class LoveTab extends StatelessWidget {
                                           ),
                                           if (profile.region.isNotEmpty)
                                             Text(
-                                              'പ്രദേശം: ${profile.region}',
+                                              '${AppStrings.of(context, 'region')}: ${profile.region}',
                                               style: const TextStyle(
                                                 fontSize: 11,
                                                 color: Colors.grey,
@@ -151,8 +158,7 @@ class LoveTab extends StatelessWidget {
                                       onPressed: () {
                                         mockData.toggleFavorite(profile.id);
                                       },
-                                      tooltip:
-                                          'ഷോർട്ട്‌ലിസ്റ്റിൽ നിന്ന് നീക്കം ചെയ്യുക',
+                                      tooltip: AppStrings.of(context, 'removeShortlist'),
                                     ),
                                   ],
                                 ),
@@ -167,9 +173,9 @@ class LoveTab extends StatelessWidget {
                                       Icons.celebration,
                                       size: 18,
                                     ),
-                                    label: const Text(
-                                      'പൊരുത്തം ആഘോഷിക്കുക!',
-                                      style: TextStyle(
+                                    label: Text(
+                                      AppStrings.of(context, 'celebrateMatch'),
+                                      style: const TextStyle(
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),

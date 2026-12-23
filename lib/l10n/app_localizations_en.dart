@@ -159,7 +159,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get termsAndConditionsMl =>
-      'ഈ ആപ്ലിക്കേഷന്റെ നിബന്ധനകളും വ്യവസ്ഥകളും ഞാൻ അംഗീകരിക്കുന്നു';
+      'I agree to the Terms & Conditions of this application.';
 
   @override
   String get termsAndConditionsEn =>

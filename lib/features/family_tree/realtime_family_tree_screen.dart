@@ -220,7 +220,6 @@ class _RealtimeFamilyTreeScreenState extends State<RealtimeFamilyTreeScreen> {
           p.getString('user_phone') ??
           p.getString('ft_phone') ??
           p.getString('registered_phone');
-      final uid = _effectiveUserId.isNotEmpty ? _effectiveUserId : (id?.trim() ?? '');
       final emailUid = CanonicalIdentity.resolveEmailUid(
         email: FirebaseAuth.instance.currentUser?.email,
       );

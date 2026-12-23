@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../../core/localization/app_lang.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/utils/mock_data.dart';
-import '../services/registration_localizer.dart';
 
-/// Modal bottom sheet allowing users to switch language between Malayalam and English only.
+/// Modal bottom sheet allowing users to switch strictly between en, ml, and hi.
 class RegistrationLanguageDialog {
   static void show(BuildContext context) {
     showModalBottomSheet(
@@ -11,7 +12,7 @@ class RegistrationLanguageDialog {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        final currentLang = RegistrationLocalizer.lang(context);
+        final current = resolveAppLang(context);
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
@@ -20,34 +21,32 @@ class RegistrationLanguageDialog {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  RegistrationLocalizer.languageSelection(context),
+                  AppStrings.of(ctx, 'selectLanguage'),
                   textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 16),
-                ListTile(
-                  leading: const Text('💡', style: TextStyle(fontSize: 20)),
-                  title: const Text('മലയാളം (Malayalam)', style: TextStyle(fontWeight: FontWeight.bold)),
-                  trailing: currentLang == 'ml' ? const Icon(Icons.check_circle, color: Color(0xFF000080)) : null,
-                  onTap: () {
-                    MockData().setLocale(const Locale('ml'));
-                    Navigator.pop(ctx);
-                  },
-                ),
+                _tile(ctx, 'ml', AppStrings.byLang(AppLang.ml, 'langMalayalam'), current == AppLang.ml),
                 const Divider(),
-                ListTile(
-                  leading: const Text('🌐', style: TextStyle(fontSize: 20)),
-                  title: const Text('English', style: TextStyle(fontWeight: FontWeight.bold)),
-                  trailing: currentLang == 'en' ? const Icon(Icons.check_circle, color: Color(0xFF000080)) : null,
-                  onTap: () {
-                    MockData().setLocale(const Locale('en'));
-                    Navigator.pop(ctx);
-                  },
-                ),
+                _tile(ctx, 'en', AppStrings.byLang(AppLang.en, 'langEnglish'), current == AppLang.en),
+                const Divider(),
+                _tile(ctx, 'hi', AppStrings.byLang(AppLang.hi, 'langHindi'), current == AppLang.hi),
               ],
             ),
           ),
         );
+      },
+    );
+  }
+
+  static Widget _tile(BuildContext ctx, String code, String label, bool selected) {
+    return ListTile(
+      leading: const Icon(Icons.language, color: Color(0xFF000080)),
+      title: Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
+      trailing: selected ? const Icon(Icons.check_circle, color: Color(0xFF000080)) : null,
+      onTap: () {
+        MockData().setLocale(Locale(code));
+        Navigator.pop(ctx);
       },
     );
   }

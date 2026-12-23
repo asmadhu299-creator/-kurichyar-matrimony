@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/services/admin_moiety_prompt_service.dart';
 import '../../../core/services/clan_matching_engine.dart';
 import 'moiety_photo_card.dart';
@@ -349,7 +350,7 @@ class _TraditionalMatchCelebrationCardState
     return Material(
       color: Colors.transparent,
       child: Tooltip(
-        message: isPlaying ? 'ശബ്ദം നിർത്തുക (Mute)' : 'ശബ്ദം കേൾക്കുക (Play)',
+        message: AppStrings.of(context, isPlaying ? 'muteVoice' : 'playVoice'),
         child: InkWell(
           onTap: widget.onToggleSpeaker,
           customBorder: const CircleBorder(),
@@ -443,9 +444,7 @@ class _TraditionalMatchCelebrationCardState
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      isMatch
-                          ? 'സന്ദേശം (Admin Voice Prompt)'
-                          : 'ഉപദേശം (Admin Guidance)',
+                      AppStrings.of(context, isMatch ? 'voicePromptLabel' : 'guidanceLabel'),
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.bold,

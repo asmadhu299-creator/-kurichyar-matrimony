@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/utils/photo_helper.dart';
 import '../profile_detail/profile_detail_page.dart';
@@ -27,16 +28,20 @@ class CheckerActionButtons extends StatelessWidget {
           children: [
             const Icon(Icons.star_rounded, color: Colors.amber, size: 22),
             const SizedBox(width: 6),
-            const Text(
-              'ഇന്നത്തെ താരം (Daily Spotlight)',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 15,
-                color: Colors.white,
-                letterSpacing: 0.3,
+            Expanded(
+              child: Text(
+                AppStrings.of(context, 'dailySpotlight'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                  color: Colors.white,
+                  letterSpacing: 0.3,
+                ),
               ),
             ),
-            const Spacer(),
+            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
@@ -45,9 +50,9 @@ class CheckerActionButtons extends StatelessWidget {
                 ),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Text(
-                'FEATURED',
-                style: TextStyle(
+              child: Text(
+                AppStrings.of(context, 'featured'),
+                style: const TextStyle(
                   color: Colors.white,
                   fontSize: 9,
                   fontWeight: FontWeight.bold,

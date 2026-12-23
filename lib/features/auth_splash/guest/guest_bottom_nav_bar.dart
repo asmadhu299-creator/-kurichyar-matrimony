@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/localization/app_strings.dart';
 
 class GuestBottomNavBar extends StatelessWidget {
   final int currentIndex;
@@ -32,26 +33,26 @@ class GuestBottomNavBar extends StatelessWidget {
         fontSize: 10,
         letterSpacing: -0.2,
       ),
-      items: const [
+      items: [
         BottomNavigationBarItem(
-          icon: Icon(Icons.hub_outlined),
-          activeIcon: Icon(Icons.hub),
-          label: 'Public Hub',
+          icon: const Icon(Icons.hub_outlined),
+          activeIcon: const Icon(Icons.hub),
+          label: AppStrings.of(context, 'publicHub'),
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.favorite_border),
-          activeIcon: Icon(Icons.favorite),
-          label: 'Checker',
+          icon: const Icon(Icons.favorite_border),
+          activeIcon: const Icon(Icons.favorite),
+          label: AppStrings.of(context, 'moietyChecker'),
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.account_tree_outlined),
-          activeIcon: Icon(Icons.account_tree),
-          label: 'കുടുംബമാല',
+          icon: const Icon(Icons.account_tree_outlined),
+          activeIcon: const Icon(Icons.account_tree),
+          label: AppStrings.of(context, 'familyTree'),
         ),
         BottomNavigationBarItem(
-          icon: Icon(Icons.campaign_outlined),
-          activeIcon: Icon(Icons.campaign),
-          label: 'Direct Ads',
+          icon: const Icon(Icons.campaign_outlined),
+          activeIcon: const Icon(Icons.campaign),
+          label: AppStrings.of(context, 'directAds'),
         ),
       ],
     );

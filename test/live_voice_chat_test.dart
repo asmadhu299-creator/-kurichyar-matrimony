@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kurichiyar_matrimony/core/services/malayalam_speech_service.dart';
 import 'package:kurichiyar_matrimony/core/services/malayalam_tts_service.dart';
 import 'package:kurichiyar_matrimony/core/services/rule_based_chatbot_service.dart';
 import 'package:kurichiyar_matrimony/core/utils/gemini_helper.dart';
@@ -76,16 +78,22 @@ void main() {
       expect(enFallback.contains('clarify what you\'re looking for'), isTrue);
     });
 
-    test('GeminiHelper system prompts strictly enforce Active Noise Suppression and conversational fallback', () {
-      final mlPrompt = GeminiHelper.malayalamSystemPrompt;
-      final enPrompt = GeminiHelper.englishSystemPrompt;
+    test('Voice config enforces Active Noise Suppression and backend AI prompt enforces Malayalam fallback', () {
+      final config = MalayalamSpeechService.instance
+          .getHighSensitivityRecordConfig(isWeb: false);
+      expect(config.noiseSuppress, isTrue);
+      expect(config.echoCancel, isTrue);
+      expect(config.autoGain, isTrue);
 
-      expect(mlPrompt.contains('Conversational Fallback & Clarification (No Dead-Ends)'), isTrue);
-      expect(mlPrompt.contains('NEVER give a dead-end response'), isTrue);
-      expect(mlPrompt.contains('തറവാട് / പന്തി പൊരുത്തവും മാച്ചിംഗ് പ്രൊഫൈലുകളും'), isTrue);
+      expect(GeminiHelper.getSupportChatResponse, isA<Function>());
+      expect(GeminiHelper.transcribeMalayalamAudio, isA<Function>());
 
-      expect(enPrompt.contains('Conversational Fallback & Clarification (No Dead-Ends)'), isTrue);
-      expect(enPrompt.contains('Never say "I don\'t know" or return a dead-end message'), isTrue);
+      final backendPromptFile = File('functions/ask_kurichiyar_ai.js');
+      expect(backendPromptFile.existsSync(), isTrue);
+      final source = backendPromptFile.readAsStringSync();
+      expect(source.contains('Use natural Malayalam'), isTrue);
+      expect(source.contains('Privacy rules:'), isTrue);
+      expect(source.contains('ക്ഷമിക്കണം, ഇപ്പോൾ മറുപടി നൽകാനായില്ല'), isTrue);
     });
   });
 }

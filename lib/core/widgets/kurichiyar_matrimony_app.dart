@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../features/clan_feed/tharavadu_list.dart';
 import '../../features/auth_splash/guest_page.dart';
 import '../bootstrap/app_theme_config.dart';
+import '../localization/app_strings.dart';
 import '../localization/localization_service.dart';
 import '../providers/app_config_provider.dart';
 import '../routes/app_route_generator.dart';
@@ -98,7 +99,7 @@ class _KurichiyarMatrimonyAppState extends State<KurichiyarMatrimonyApp> {
         animation: _tierThemeController,
         builder: (_, __) => MaterialApp(
         navigatorKey: appNavigatorKey,
-        title: 'Kurichiyar Matrimony',
+        onGenerateTitle: (ctx) => AppStrings.of(ctx, 'appTitle'),
         debugShowCheckedModeBanner: false,
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,

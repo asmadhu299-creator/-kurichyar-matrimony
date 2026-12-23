@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -61,7 +62,7 @@ class _MoietyCheckerPaymentHistorySheetState
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Google Connect വിജയകരം! $email അക്കൗണ്ടിലെ 1 വർഷത്തെ പാസ്സ് പുനഃസ്ഥാപിച്ചു.',
+                        AppStrings.of(context, 'googleConnectedRestored', args: {'email': email}),
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ),
@@ -86,7 +87,7 @@ class _MoietyCheckerPaymentHistorySheetState
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Google Connect വിജയകരം ($email). എന്നാൽ സജീവ പാസ്സുകൾ ഒന്നും കണ്ടെത്താനായില്ല.',
+                        AppStrings.of(context, 'googleConnectedNoPass', args: {'email': email}),
                         style: const TextStyle(fontWeight: FontWeight.w500),
                       ),
                     ),
@@ -100,12 +101,12 @@ class _MoietyCheckerPaymentHistorySheetState
         }
       } else {
         if (mounted) {
-          AppToast.showError(context, 'Google Sign-In റദ്ദാക്കി അല്ലെങ്കിൽ പരാജയപ്പെട്ടു.');
+          AppToast.showError(context, AppStrings.of(context, 'googleSignInFailed'));
         }
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
-        AppToast.showError(context, 'Google Sign-In പിശക്: $e');
+        AppToast.showError(context, AppStrings.of(context, 'googleSignInError'));
       }
     } finally {
       if (mounted) {
@@ -147,17 +148,17 @@ class _MoietyCheckerPaymentHistorySheetState
                 child: const Icon(Icons.lock_clock, color: Color(0xFFD97706), size: 24),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'ഇന്നത്തെ 5 പരിശോധനകൾ പൂർത്തിയായി (5/5)',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF5C3E00)),
+                      AppStrings.of(context, 'dailyChecksLimit'),
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF5C3E00)),
                     ),
                     Text(
-                      '365 ദിവസത്തേക്ക് പരിധിയില്ലാതെ പരിശോധിക്കാം',
-                      style: TextStyle(fontSize: 12, color: Colors.grey),
+                      AppStrings.of(context, 'unlimitedChecksHint'),
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                   ],
                 ),
@@ -172,7 +173,7 @@ class _MoietyCheckerPaymentHistorySheetState
                 ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.g_mobiledata_rounded, size: 24, color: Color(0xFF000080)),
             label: Text(
-              _isConnectingGoogle ? 'കണക്റ്റ് ചെയ്യുന്നു...' : 'Google Connect / പാസ്സ് റീസ്റ്റോർ ചെയ്യുക',
+              AppStrings.of(context, _isConnectingGoogle ? 'connecting' : 'googleConnectRestore'),
               style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF000080)),
             ),
             style: OutlinedButton.styleFrom(
@@ -182,7 +183,7 @@ class _MoietyCheckerPaymentHistorySheetState
             ),
           ),
           const SizedBox(height: 16),
-          const Text('പേയ്‌മെന്റ് വിവരങ്ങൾ (Payment History)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.black87)),
+          Text(AppStrings.of(context, 'paymentHistory'), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.black87)),
           const SizedBox(height: 8),
           // Payment History List Stream
           Container(

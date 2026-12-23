@@ -1,9 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../core/localization/app_strings.dart';
 import '../registration/public_hub_cashfree_paywall_sheet.dart';
 import '../../core/services/profile_approval_filter_helper.dart';
+import '../../core/services/self_profile_matcher.dart';
+import '../../core/utils/mock_data.dart';
 import '../../core/services/registration_route_helper.dart';
 import '../../core/services/feature_toggle_service.dart';
 import '../family_tree/family_registration_screen.dart';
@@ -91,6 +92,13 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
   }
 
   bool _isApprovedProfile(Map<String, dynamic> p) {
+    if (SelfProfileMatcher.isOwnProfile(
+      documentId: p['id']?.toString(),
+      profileData: p,
+      signedInProfile: MockData().currentUser,
+    )) {
+      return false;
+    }
     if (!ProfileApprovalFilterHelper.isApprovedPublicProfile(p)) return false;
 
     final String mTharavadu = (p['mother_tharavadu'] ?? p['motherTharavadu'] ?? p['mothers_tarawad'] ?? p['mother_clan'] ?? p['taravad'] ?? p['tharavadu'] ?? '').toString().trim();
@@ -509,14 +517,14 @@ class _PublicHubScreenState extends State<PublicHubScreen> {
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(color: const Color(0xFF000080).withValues(alpha: 0.2)),
                                 ),
-                                child: const Row(
+                                child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(Icons.info_outline_rounded, size: 12, color: Color(0xFF000080)),
-                                    SizedBox(width: 4),
+                                    const Icon(Icons.info_outline_rounded, size: 12, color: Color(0xFF000080)),
+                                    const SizedBox(width: 4),
                                     Text(
-                                      'ഇൻഫോ (Info)',
-                                      style: TextStyle(
+                                      AppStrings.of(context, 'infoLabel'),
+                                      style: const TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
                                         color: Color(0xFF000080),

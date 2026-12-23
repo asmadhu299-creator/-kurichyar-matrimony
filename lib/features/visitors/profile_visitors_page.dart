@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
@@ -311,7 +312,7 @@ class _ProfileVisitorsPageState extends State<ProfileVisitorsPage> {
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     subtitle: Text(
-                      '${p.age} Yrs • ${p.job.isNotEmpty ? p.job : "No Job"}',
+                      '${AppStrings.of(context, 'ageYears', args: {'age': '${p.age}'})} • ${p.job.isNotEmpty ? p.job : AppStrings.of(context, 'noJob')}',
                     ),
                     trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                     onTap: () {

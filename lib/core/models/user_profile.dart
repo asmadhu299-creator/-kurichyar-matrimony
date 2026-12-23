@@ -52,6 +52,8 @@ class UserProfile with UserProfileCompatibilityMixin {
   final DateTime? subscriptionEndDate;
   final int profileViewsUsed;
   final int viewQuota;
+  final List<String> curatedMatchUids;
+  final List<String> photoAllowedUids;
 
   @override
   final UserEducationCareer educationCareer;
@@ -96,6 +98,8 @@ class UserProfile with UserProfileCompatibilityMixin {
     this.subscriptionEndDate,
     this.profileViewsUsed = 0,
     this.viewQuota = 50,
+    this.curatedMatchUids = const [],
+    this.photoAllowedUids = const [],
     this.educationCareer = const UserEducationCareer(),
     UserFamilyDetails familyDetails = const UserFamilyDetails(),
     UserLineageDetails lineageDetails = const UserLineageDetails(),

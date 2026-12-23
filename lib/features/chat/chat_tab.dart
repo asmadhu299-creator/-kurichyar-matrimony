@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/models/models.dart';
@@ -119,23 +120,23 @@ class _ChatTabState extends State<ChatTab> {
           builder: (ctx) => AlertDialog(
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.lock_rounded, color: Color(0xFF000080)),
-                SizedBox(width: 8),
-                Expanded(child: Text('ചാറ്റ് ലോക്ക് ചെയ്തിരിക്കുന്നു')),
+                const Icon(Icons.lock_rounded, color: Color(0xFF000080)),
+                const SizedBox(width: 8),
+                Expanded(child: Text(AppStrings.of(ctx, 'chatLocked'))),
               ],
             ),
             content: Text(
-              '${candidate.name}-മായി ചാറ്റ് ചെയ്യുന്നതിനായി നിങ്ങൾ ഇരുവരും പരസ്പരം താല്പര്യം സ്വീകരിക്കേണ്ടതുണ്ട് (Mutual Acceptance Required).\n\nതാല്പര്യം പരസ്പരം അംഗീകരിച്ച ശേഷം മാത്രമേ ചാറ്റ് വിൻഡോ അൺലോക്ക് ആകുകയുള്ളൂ.',
+              AppStrings.of(ctx, 'chatMutualRequired', args: {'name': candidate.name}),
               style: const TextStyle(height: 1.4),
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text(
-                  'ശരി (OK)',
-                  style: TextStyle(
+                child: Text(
+                  AppStrings.of(ctx, 'ok'),
+                  style: const TextStyle(
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF000080),
                   ),
@@ -165,7 +166,7 @@ class _ChatTabState extends State<ChatTab> {
   Widget _buildUpgradeOverlay(BuildContext context, ThemeData theme) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Premium Secure Inbox"),
+        title: Text(AppStrings.of(context, 'premiumInboxTitle')),
         backgroundColor: const Color(0xFF000080),
         foregroundColor: Colors.white,
       ),
@@ -189,9 +190,9 @@ class _ChatTabState extends State<ChatTab> {
                 ),
               ),
               const SizedBox(height: 20),
-              const Text(
-                "പ്രീമിയം ഇൻബോക്സ് ലോക്ക് ചെയ്തിരിക്കുന്നു",
-                style: TextStyle(
+              Text(
+                AppStrings.of(context, 'premiumInboxLocked'),
+                style: const TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.bold,
                   color: Color(0xFF000080),
@@ -200,7 +201,7 @@ class _ChatTabState extends State<ChatTab> {
               ),
               const SizedBox(height: 10),
               Text(
-                "മറ്റ് അംഗങ്ങളുമായി സുരക്ഷിതമായി സന്ദേശങ്ങൾ അയക്കാനും ചാറ്റ് ചെയ്യാനും പ്രീമിയം അംഗത്വം ആവശ്യമാണ്.",
+                AppStrings.of(context, 'premiumInboxDesc'),
                 style: TextStyle(
                   fontSize: 14,
                   color: Colors.grey.shade700,
@@ -210,28 +211,28 @@ class _ChatTabState extends State<ChatTab> {
               ),
               const SizedBox(height: 24),
 
-              // ബെനിഫിറ്റുകൾ
+              // Benefits
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: Colors.grey.shade100,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Column(
+                child: Column(
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.check_circle, color: Colors.green, size: 18),
-                        SizedBox(width: 8),
-                        Text("നേരിട്ടുള്ള കുടുംബ സന്ദേശങ്ങൾ"),
+                        const Icon(Icons.check_circle, color: Colors.green, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(AppStrings.of(context, 'directFamilyMessages'))),
                       ],
                     ),
-                    SizedBox(height: 8),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
-                        Icon(Icons.check_circle, color: Colors.green, size: 18),
-                        SizedBox(width: 8),
-                        Text("തത്സമയ മെസ്സേജ് അലേർട്ടുകൾ"),
+                        const Icon(Icons.check_circle, color: Colors.green, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(AppStrings.of(context, 'realtimeMessageAlerts'))),
                       ],
                     ),
                   ],
@@ -255,9 +256,9 @@ class _ChatTabState extends State<ChatTab> {
                     Navigator.pushNamed(context, '/subscription_plans');
                   },
                   icon: const Icon(Icons.star, color: Colors.white),
-                  label: const Text(
-                    "പ്ലാൻ അപ്ഗ്രേഡ് ചെയ്യുക",
-                    style: TextStyle(
+                  label: Text(
+                    AppStrings.of(context, 'upgradePlan'),
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 16,
                       fontWeight: FontWeight.bold,

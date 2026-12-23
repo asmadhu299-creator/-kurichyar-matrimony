@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/models/models.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/utils/mock_data.dart';
 import '../clan_feed/tharavadu_list.dart';
 import '../../core/widgets/interstitial_ad_manager.dart';
@@ -19,6 +20,7 @@ import '../../core/widgets/universal_profile_card.dart';
 import '../../core/widgets/clan_display_widget.dart';
 import '../profile_detail/profile_detail_page.dart';
 import '../../core/services/personalized_feed_service.dart';
+import '../../core/services/self_profile_matcher.dart';
 import '../../core/widgets/sponsored_banner_card.dart';
 import '../../core/services/feature_toggle_service.dart';
 import '../../core/services/first_use_helper_service.dart';
@@ -64,28 +66,48 @@ class HomeTab extends StatefulWidget {
 }
 
 class _HomeTabState extends State<HomeTab> {
+  static final Set<String> _resolvedFeedOwners = <String>{};
   final Set<String> _expandedProfiles = {}; // Profiles fully viewed and expanded
   final Set<String> _boostedProfileIds = {}; // Mutual Interest Profiles
   ShakeDetector? _shakeDetector;
+  late bool _initialFeedLoadComplete;
 
   @override
   void initState() {
     super.initState();
-    _loadExclusions();
+    _initialFeedLoadComplete = _resolvedFeedOwners.contains(widget.currentUser.id);
     _fetchMutualViews();
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted &&
-          !MockData().isProfilesSynced &&
-          MockData().profiles.isEmpty) {
-        unawaited(MockData().syncProfilesFromDatabase(limit: 15));
-      }
+      if (!mounted || _initialFeedLoadComplete) return;
+      unawaited(_finishInitialFeedLoad());
     });
     
     _shakeDetector = ShakeDetector.autoStart(
       onPhoneShake: (_) => _handleShakeToChange(),
       shakeThresholdGravity: 2.7,
     );
+  }
+
+  Future<void> _finishInitialFeedLoad() async {
+    await _loadExclusions();
+    if (!MockData().isProfilesSynced && MockData().profiles.isEmpty) {
+      await MockData().syncProfilesFromDatabase(limit: 15);
+    }
+    if (mounted && !_initialFeedLoadComplete) {
+      _resolvedFeedOwners.add(widget.currentUser.id);
+      setState(() => _initialFeedLoadComplete = true);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentUser.id != widget.currentUser.id) {
+      _initialFeedLoadComplete =
+          _resolvedFeedOwners.contains(widget.currentUser.id);
+      if (!_initialFeedLoadComplete) unawaited(_finishInitialFeedLoad());
+    }
   }
 
   void _handleShakeToChange() {
@@ -242,6 +264,12 @@ class _HomeTabState extends State<HomeTab> {
     }
 
     final filtered = data.profiles.where((profile) {
+      if (SelfProfileMatcher.isOwnProfile(
+        candidate: profile,
+        signedInProfile: me,
+      )) {
+        return false;
+      }
       if (!profile.hasMandatoryDetails) return false;
       if (data.interactedProfileIds.contains(profile.id)) return false;
 
@@ -541,7 +569,9 @@ class _HomeTabState extends State<HomeTab> {
         final mockData = MockData();
         final me = mockData.currentUser ?? widget.currentUser;
         
-        final isLoading = _loadingExclusions || (!mockData.isProfilesSynced && mockData.profiles.isEmpty);
+        final isLoading = !_initialFeedLoadComplete &&
+            (_loadingExclusions ||
+                (!mockData.isProfilesSynced && mockData.profiles.isEmpty));
         final matches = isLoading ? <UserProfile>[] : _getMatchingPool(mockData);
 
         return Column(
@@ -630,11 +660,7 @@ class _HomeTabState extends State<HomeTab> {
 
             // ── Matches list ─────────────────────────────────────────────
             Expanded(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 400),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                child: isLoading
+              child: isLoading
                     ? const SkeletonList(key: ValueKey('loading_skeleton_list'))
                     : matches.isEmpty && mockData.announcements.isEmpty && mockData.history.isEmpty
                         ? Center(
@@ -681,18 +707,18 @@ class _HomeTabState extends State<HomeTab> {
                             return Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const OneTimeMalayalamHelperCard(
+                                OneTimeMalayalamHelperCard(
                                   featureKey: FirstUseHelperService.homeIntro,
-                                  title: 'സ്വാഗതം! കുറിച്ച്യർ മാട്രിമോണി വഴികാട്ടി',
-                                  description: 'കുറിച്ച്യർ ഗോത്ര മാട്രിമോണിയിലേക്ക് സ്വാഗതം! പ്രധാന വിവരങ്ങൾ:',
+                                  title: AppStrings.of(context, 'homeIntroTitle'),
+                                  description: AppStrings.of(context, 'homeIntroDesc'),
                                   bulletPoints: [
-                                    '🏹 പന്തി ↔ ബന്ധു പൊരുത്തം: അമ്മ തറവാട് അടിസ്ഥാനമാക്കി വിപരീത കൂട്ടക്കാർ തമ്മിലുള്ള വിവാഹം മാത്രം.',
-                                    '🌳 കുടുംബ മരം (Family Tree): തറവാട് ബന്ധങ്ങൾ വ്യക്തമായി രേഖപ്പെടുത്താം.',
-                                    '📞 സുരക്ഷിത ആലോചനകൾ: അഡ്മിൻ സ്ഥിരീകരിച്ച സുരക്ഷിത പ്രൊഫൈലുകൾ മാത്രം.',
+                                    AppStrings.of(context, 'homeIntroBullet1'),
+                                    AppStrings.of(context, 'homeIntroBullet2'),
+                                    AppStrings.of(context, 'homeIntroBullet3'),
                                   ],
                                   icon: Icons.favorite_border,
-                                  accentColor: Color(0xFF000080),
-                                  margin: EdgeInsets.only(bottom: 12),
+                                  accentColor: const Color(0xFF000080),
+                                  margin: const EdgeInsets.only(bottom: 12),
                                 ),
                                 AnnouncementsSection(announcements: mockData.announcements),
                               ],
@@ -840,7 +866,7 @@ class _HomeTabState extends State<HomeTab> {
                               const Divider(height: 20),
                               _detailRow(Icons.work, _kJob, profile.job),
                               _detailRow(Icons.email, _kEmail, profile.email),
-                              _detailRow(Icons.phone, _kPhone, '(Premium ആക്ടിവ് ആകുമ്പോൾ ലഭ്യം)'),
+                              _detailRow(Icons.phone, _kPhone, AppStrings.of(context, 'availableWithPremium')),
                             ],
                           ],
                           actionFooter: Row(
@@ -870,9 +896,9 @@ class _HomeTabState extends State<HomeTab> {
                                             const SizedBox(height: 12),
                                             TextField(
                                               controller: commentController,
-                                              decoration: const InputDecoration(
-                                                hintText: 'അവർക്ക് എന്തെങ്കിലും പറയാൻ താല്പര്യമുണ്ടോ? (Optional)',
-                                                border: OutlineInputBorder(),
+                                              decoration: InputDecoration(
+                                                hintText: AppStrings.of(ctx, 'optionalNoteHint'),
+                                                border: const OutlineInputBorder(),
                                               ),
                                               maxLines: 2,
                                             ),
@@ -1020,7 +1046,6 @@ class _HomeTabState extends State<HomeTab> {
                         );
                       },
                     ),
-                ),
             ),
           ],
         );

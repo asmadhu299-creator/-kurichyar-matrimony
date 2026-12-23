@@ -5,7 +5,7 @@ import '../../features/family_tree/family_tree_guard.dart';
 import '../../features/family_tree/realtime_family_tree_screen.dart';
 import '../../features/registration/registration_type_selection_screen.dart';
 import '../../features/registration/widgets/account_rejected_screen.dart';
-import 'auth_wrapper.dart';
+import '../../features/registration/waiting_screen.dart';
 import '../backend/canonical_identity.dart';
 import '../services/registration_route_helper.dart';
 import 'banned_screen.dart';
@@ -64,10 +64,10 @@ class AuthFlowHelper {
       return const FamilyTreeGuard(child: RealtimeFamilyTreeScreen());
     }
     if (!regResult.isApproved) {
-      return const AuthWrapper(child: DashboardShell());
+      return const WaitingScreen();
     }
     if (!regResult.serverVerifiedApproval) {
-      return const AuthWrapper(child: DashboardShell());
+      return const WaitingScreen();
     }
     if (regResult.category != RegisteredCategory.familyTree &&
         (regResult.data == null ||
@@ -77,7 +77,7 @@ class AuthFlowHelper {
               email: firebaseUser.email,
               requireWaitingConsent: true,
             ))) {
-      return const AuthWrapper(child: DashboardShell());
+      return const WaitingScreen();
     }
     return homePage ?? const DashboardShell();
   }

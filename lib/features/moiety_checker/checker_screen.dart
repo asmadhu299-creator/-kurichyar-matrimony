@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/services/rewarded_ad_service.dart';
@@ -23,21 +24,9 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
   int _bonusPoints = 0;
 
   final List<Map<String, String>> _recentChecks = [
-    {
-      'pair': 'നെല്ലരി തറവാട് (പന്തി) ↔ തോട്ടോളി തറവാട് (ബന്ധു)',
-      'result': 'അനുയോജ്യം (Compatible)',
-      'status': 'pass',
-    },
-    {
-      'pair': 'ചാത്തോത്ത് തറവാട് (പന്തി) ↔ മരടിയൻ തറവാട് (പന്തി)',
-      'result': 'അനുയോജ്യമല്ല (Same Moiety)',
-      'status': 'fail',
-    },
-    {
-      'pair': 'വടകര തറവാട് (ബന്ധു) ↔ നെല്ലരി തറവാട് (പന്തി)',
-      'result': 'അനുയോജ്യം (Compatible)',
-      'status': 'pass',
-    },
+    {'pairKey': 'recentPair1', 'resultKey': 'compatible', 'status': 'pass'},
+    {'pairKey': 'recentPair2', 'resultKey': 'sameMoiety', 'status': 'fail'},
+    {'pairKey': 'recentPair3', 'resultKey': 'compatible', 'status': 'pass'},
   ];
 
   @override
@@ -85,12 +74,12 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const FittedBox(
+        title: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(
-            'പൊരുത്തം പരിശോധന (Moiety Checker)',
-            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+            AppStrings.of(context, 'checkerTitle'),
+            style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -118,19 +107,18 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const OneTimeMalayalamHelperCard(
+                  OneTimeMalayalamHelperCard(
                     featureKey: FirstUseHelperService.moietyCheckerIntro,
-                    title: 'പന്തി / ബന്ധു പൊരുത്തം വഴികാട്ടി (Lineage Guide)',
-                    description:
-                        'കുറിച്ച്യർ ഗോത്രാചാരപ്രകാരം അമ്മ വഴിയുള്ള തറവാടാണ് വിവാഹ പൊരുത്തം നിശ്ചയിക്കുന്നത് (പന്തി ↔ ബന്ധു).',
+                    title: AppStrings.of(context, 'checkerGuideTitle'),
+                    description: AppStrings.of(context, 'checkerGuideDesc'),
                     bulletPoints: [
-                      'പന്തി ↔ ബന്ധു: വിപരീത കൂട്ടക്കാർ തമ്മിൽ മാത്രമേ വിവാഹം അനുവദനീയമുള്ളൂ.',
-                      'ഒരേ കൂട്ടക്കാർ: ഒരേ അമ്മ തറവാട്ടുകാർ തമ്മിലുള്ള വിവാഹം കർശനമായി നിരോധിച്ചിരിക്കുന്നു.',
-                      'താഴെ രണ്ട് തറവാടുകൾ തിരഞ്ഞെടുത്ത് പൊരുത്തം തത്സമയം പരിശോധിക്കാം.',
+                      AppStrings.of(context, 'checkerGuideB1'),
+                      AppStrings.of(context, 'checkerGuideB2'),
+                      AppStrings.of(context, 'checkerGuideB3'),
                     ],
                     icon: Icons.safety_check_outlined,
-                    accentColor: Color(0xFF000080),
-                    margin: EdgeInsets.only(bottom: 16),
+                    accentColor: const Color(0xFF000080),
+                    margin: const EdgeInsets.only(bottom: 16),
                   ),
                   // A) Daily Family/Tharavadu Proverb Card
                   _buildDailyProverbCard(),
@@ -188,17 +176,17 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
           iconColor: Colors.amber,
           collapsedIconColor: Colors.white70,
           leading: const Icon(Icons.people_alt_outlined, color: Colors.amber),
-          title: const Text(
-            'അംഗങ്ങളുടെ പ്രൊഫൈലുകൾ (Member Profiles)',
-            style: TextStyle(
+          title: Text(
+            AppStrings.of(context, 'memberProfiles'),
+            style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.bold,
               fontSize: 15,
             ),
           ),
-          subtitle: const Text(
-            'പഴയതും പുതിയതുമായ പ്രൊഫൈലുകൾ കാണാൻ വികസിപ്പിക്കുക',
-            style: TextStyle(color: Colors.white70, fontSize: 11),
+          subtitle: Text(
+            AppStrings.of(context, 'expandProfilesHint'),
+            style: const TextStyle(color: Colors.white70, fontSize: 11),
           ),
           children: [
           Padding(
@@ -211,20 +199,16 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
                     child: CircularProgressIndicator(color: Colors.amber),
                   )
                 else ...[
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 6),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.fiber_new,
-                          color: Colors.greenAccent,
-                          size: 22,
-                        ),
-                        SizedBox(width: 6),
+                        const Icon(Icons.fiber_new, color: Colors.greenAccent, size: 22),
+                        const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            'പുതിയ പ്രൊഫൈലുകൾ (New Registered Profiles)',
-                            style: TextStyle(
+                            AppStrings.of(context, 'newRegisteredProfiles'),
+                            style: const TextStyle(
                               color: Colors.greenAccent,
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
@@ -241,16 +225,16 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
                   const Divider(color: Colors.white24, height: 20),
 
                   // Old Member Profiles Section
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 6),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Row(
                       children: [
-                        Icon(Icons.verified, color: Colors.amber, size: 18),
-                        SizedBox(width: 6),
+                        const Icon(Icons.verified, color: Colors.amber, size: 18),
+                        const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            'പഴയ പ്രൊഫൈലുകൾ (Established Member Profiles)',
-                            style: TextStyle(
+                            AppStrings.of(context, 'establishedProfiles'),
+                            style: const TextStyle(
                               color: Colors.amber,
                               fontWeight: FontWeight.bold,
                               fontSize: 13,
@@ -325,7 +309,7 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        isNew ? 'NEW' : 'VERIFIED',
+                        isNew ? AppStrings.of(context, 'badgeNew') : AppStrings.of(context, 'badgeVerified'),
                         style: TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.bold,
@@ -337,7 +321,7 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Gender: ${profile.gender.name.toUpperCase()}',
+                  '${AppStrings.of(context, 'genderLabel')}: ${profile.gender == Gender.female ? AppStrings.of(context, 'genderFemale') : AppStrings.of(context, 'genderMale')}',
                   style: const TextStyle(color: Colors.white70, fontSize: 11),
                 ),
               ],
@@ -383,9 +367,9 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'ഇന്നത്തെ തറവാട് ചൊല്ല് (Daily Family Proverb)',
-                      style: TextStyle(
+                    Text(
+                      AppStrings.of(context, 'dailyProverbTitle'),
+                      style: const TextStyle(
                         color: Colors.amber,
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
@@ -424,16 +408,14 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
         children: [
           _buildBannerSlide(
             icon: Icons.campaign,
-            title: 'സമുദായ വാർത്തകൾ (Community News)',
-            subtitle:
-                'കുറിച്ച്യർ മഹാസഭയുടെ വാർഷിക പൊതുയോഗം ഈ മാസം 25-ന് നടക്കും.',
+            title: AppStrings.of(context, 'communityNewsTitle'),
+            subtitle: AppStrings.of(context, 'communityNewsBody'),
             badgeColor: Colors.amber,
           ),
           _buildBannerSlide(
             icon: Icons.stars,
-            title: 'പ്രത്യേക അറിയിപ്പ് (Announcement)',
-            subtitle:
-                '57 തറവാടുകളിലെയും അംഗങ്ങൾക്കായി ഇല്ലപ്പൊരുത്ത സഹായി പൂർണ്ണ സജ്ജമാണ്.',
+            title: AppStrings.of(context, 'specialAnnouncementTitle'),
+            subtitle: AppStrings.of(context, 'specialAnnouncementBody'),
             badgeColor: Colors.cyanAccent,
           ),
         ],
@@ -507,9 +489,9 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
                   color: Colors.amber,
                   borderRadius: BorderRadius.circular(4),
                 ),
-                child: const Text(
-                  'ADMOB VIDEO',
-                  style: TextStyle(
+                child: Text(
+                  AppStrings.of(context, 'videoAdBadge'),
+                  style: const TextStyle(
                     fontSize: 9,
                     fontWeight: FontWeight.bold,
                     color: Colors.black,
@@ -517,10 +499,10 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'സ്പോൺസേർഡ് വീഡിയോ പരസ്യം (Video Ad)',
-                  style: TextStyle(
+                  AppStrings.of(context, 'sponsoredVideoAd'),
+                  style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
@@ -550,10 +532,8 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
                     ),
                     onPressed: () {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Loading Google AdMob Rewarded Video Ad...',
-                          ),
+                        SnackBar(
+                          content: Text(AppStrings.of(context, 'loadingVideoAd')),
                           backgroundColor: Colors.pinkAccent,
                         ),
                       );
@@ -564,10 +544,8 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
                               _bonusPoints += 50;
                             });
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  '🎉 Congratulations! 50 bonus match points granted successfully!',
-                                ),
+                              SnackBar(
+                                content: Text(AppStrings.of(context, 'rewardPointsGranted')),
                                 backgroundColor: Colors.green,
                               ),
                             );
@@ -576,10 +554,8 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
                         onAdFailed: () {
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'Ad is not available yet. Please try again in a moment.',
-                                ),
+                              SnackBar(
+                                content: Text(AppStrings.of(context, 'adUnavailable')),
                                 backgroundColor: Colors.orange,
                               ),
                             );
@@ -590,7 +566,7 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Watch AdMob Video for Reward Points\nPoints Earned: $_bonusPoints',
+                    AppStrings.of(context, 'watchAdForPoints', args: {'points': '$_bonusPoints'}),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: Colors.white70,
@@ -620,16 +596,18 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
         child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.trending_up, color: Colors.greenAccent, size: 20),
-              SizedBox(width: 8),
-              Text(
-                'Trending / Recent Match Checks',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
+              const Icon(Icons.trending_up, color: Colors.greenAccent, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  AppStrings.of(context, 'trendingChecksTitle'),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
+                  ),
                 ),
               ),
             ],
@@ -654,12 +632,13 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      item['pair']!,
+                      AppStrings.of(context, item['pairKey']!),
                       style: const TextStyle(color: Colors.white, fontSize: 12),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
-                    item['result']!,
+                    AppStrings.of(context, item['resultKey']!),
                     style: TextStyle(
                       fontSize: 10,
                       fontWeight: FontWeight.bold,
@@ -678,22 +657,9 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
 
   Widget _buildFaqAccordion() {
     final faqs = [
-      {
-        'q': 'എന്താണ് പന്തിയും (Pandi) ബന്ധുവും (Bandhu)?',
-        'a':
-            'കുറിച്ച്യർ സമുദായത്തിലെ 57 തറവാടുകൾ പന്തി, ബന്ധു എന്നീ രണ്ട് പ്രധാന ഇല്ലങ്ങളായി തിരിച്ചിരിക്കുന്നു. ഒരു ഇല്ലത്തിലെ അംഗം മറ്റേ ഇല്ലത്തിലെ അംഗത്തെ മാത്രമേ വിവാഹം കഴിക്കാൻ പാടുള്ളൂ (Exogamy Rule).',
-      },
-      {
-        'q':
-            'വരന്റെയും വധുവിന്റെയും അമ്മയുടെയും അച്ഛന്റെയും തറവാടുകൾ പരിശോധിക്കേണ്ടതുണ്ടോ?',
-        'a':
-            'അതെ, പൂർണ്ണ പൊരുത്ത കൃത്യതയ്ക്കായി അമ്മയുടെ തറവാടുകൾ വ്യത്യസ്ത ഇല്ലങ്ങളിൽ നിന്നുള്ളവരായിരിക്കണം. കൂടാതെ അച്ഛന്റെ തറവാടും പാരമ്പര്യമായി പരിശോധിക്കപ്പെടുന്നു.',
-      },
-      {
-        'q': 'ഒരേ ഇല്ലക്കാർ തമ്മിൽ വിവാഹം കഴിച്ചാൽ എന്ത് സംഭവിക്കും?',
-        'a':
-            'പരമ്പരാഗത നിയമപ്രകാരം ഒരേ ഇല്ലക്കാർ (Pandi ↔ Pandi / Bandhu ↔ Bandhu) സഹോദരസ്ഥാനത്തുള്ളവരായതിനാൽ വിവാഹം അനുവദനീയമല്ല.',
-      },
+      {'q': AppStrings.of(context, 'faqQ1'), 'a': AppStrings.of(context, 'faqA1')},
+      {'q': AppStrings.of(context, 'faqQ2'), 'a': AppStrings.of(context, 'faqA2')},
+      {'q': AppStrings.of(context, 'faqQ3'), 'a': AppStrings.of(context, 'faqA3')},
     ];
 
     return Material(
@@ -708,16 +674,18 @@ class _MoietyCheckerScreenState extends State<MoietyCheckerScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
               children: [
-                Icon(Icons.help_outline, color: Colors.amber, size: 20),
-                SizedBox(width: 8),
-                Text(
-                  'Quick Guide & FAQ Box',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
+                const Icon(Icons.help_outline, color: Colors.amber, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    AppStrings.of(context, 'faqBoxTitle'),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
                   ),
                 ),
               ],

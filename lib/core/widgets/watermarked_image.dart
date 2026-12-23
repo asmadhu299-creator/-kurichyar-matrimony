@@ -1,3 +1,4 @@
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -17,6 +18,7 @@ class WatermarkedImage extends StatelessWidget {
   final BoxConstraints? constraints;
   final bool showGridLattice;
   final bool isGuestBlur;
+  final bool isPhotoLocked;
   final Alignment alignment;
   final IconData placeholderIcon;
 
@@ -32,6 +34,7 @@ class WatermarkedImage extends StatelessWidget {
     this.constraints,
     this.showGridLattice = true,
     this.isGuestBlur = false,
+    this.isPhotoLocked = false,
     this.alignment = Alignment.center,
     this.placeholderIcon = Icons.person,
   });
@@ -116,6 +119,13 @@ class WatermarkedImage extends StatelessWidget {
       );
     }
 
+    if (isGuestBlur || isPhotoLocked) {
+      content = ImageFiltered(
+        imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: content,
+      );
+    }
+
     final isBounded = height != null || (constraints != null && constraints!.hasBoundedHeight);
 
     return Container(
@@ -130,6 +140,37 @@ class WatermarkedImage extends StatelessWidget {
               child: showGridLattice ? _buildLattice(label) : _buildSingleOverlay(label),
             ),
           ),
+          if (isPhotoLocked)
+            Center(
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.70),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: Colors.white30),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.lock_outline_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                    SizedBox(width: 6),
+                    Text(
+                      'അനുമതി ആവശ്യമുള്ള ചിത്രം',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );

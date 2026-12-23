@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import '../family_tree/family_tree_auth_service.dart';
 import '../registration/registration_type_selection_screen.dart';
 import 'services/login_auth_actions.dart';
@@ -54,7 +55,7 @@ class _LoginPageState extends State<LoginPage> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('Login'),
+        title: Text(AppStrings.of(context, 'login')),
         backgroundColor: const Color(0xFF000080),
         foregroundColor: Colors.white,
       ),
@@ -68,20 +69,20 @@ class _LoginPageState extends State<LoginPage> {
               children: [
                 const Icon(Icons.mark_email_read_outlined, size: 68, color: Color(0xFF000080)),
                 const SizedBox(height: 12),
-                const Text(
-                  'Welcome Back',
+                Text(
+                  AppStrings.of(context, 'welcomeBack'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Color(0xFF000080)),
+                  style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Color(0xFF000080)),
                 ),
                 const SizedBox(height: 6),
-                const Text(
-                  'Google അല്ലെങ്കിൽ Email OTP വെരിഫിക്കേഷൻ വഴി പ്രവേശിക്കുക',
+                Text(
+                  AppStrings.of(context, 'loginMethodSub'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                  style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                 ),
                 const SizedBox(height: 20),
                 GoogleSignInButton(
-                  label: 'Continue with Google',
+                  label: AppStrings.of(context, 'continueWithGoogle'),
                   onPressed: _isLoading ? null : _handleGoogleSignIn,
                 ),
                 const SizedBox(height: 20),
@@ -90,7 +91,10 @@ class _LoginPageState extends State<LoginPage> {
                     const Expanded(child: Divider(color: Color(0xFFCBD5E1))),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Text('OR', style: TextStyle(color: Colors.grey.shade600, fontWeight: FontWeight.bold)),
+                      child: Text(
+                        AppStrings.of(context, 'orLabel'),
+                        style: TextStyle(color: Colors.grey.shade600, fontWeight: FontWeight.bold),
+                      ),
                     ),
                     const Expanded(child: Divider(color: Color(0xFFCBD5E1))),
                   ],
@@ -105,7 +109,10 @@ class _LoginPageState extends State<LoginPage> {
                   onSendOtp: () async {
                     if (_emailOtpCtrl.text.trim().isEmpty || !_emailOtpCtrl.text.contains('@')) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('സാധുവായ ഇമെയിൽ വിലാസം നൽകുക'), backgroundColor: Colors.red),
+                        SnackBar(
+                          content: Text(AppStrings.of(context, 'enterValidEmail')),
+                          backgroundColor: Colors.red,
+                        ),
                       );
                       return;
                     }
@@ -142,7 +149,7 @@ class _LoginPageState extends State<LoginPage> {
                 OutlinedButton.icon(
                   onPressed: () => RegistrationTypeSelectionScreen.show(context),
                   icon: const Icon(Icons.person_add_alt_1_rounded),
-                  label: const Text('രജിസ്റ്റർ ചെയ്യുക'),
+                  label: Text(AppStrings.of(context, 'register')),
                 ),
               ],
             ),

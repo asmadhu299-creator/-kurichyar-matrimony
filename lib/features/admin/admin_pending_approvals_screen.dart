@@ -4,6 +4,9 @@ import '../../core/models/models.dart';
 import '../../core/services/admin_profile_approval_service.dart';
 import '../../core/widgets/clan_display_widget.dart';
 import '../agent_dashboard/services/admin_queue_service.dart';
+import 'widgets/admin_access_control_bar.dart';
+import 'widgets/admin_live_control_bar.dart';
+import 'widgets/admin_shadow_hide_bar.dart';
 
 class AdminPendingApprovalsScreen extends StatefulWidget {
   final int streamLimit;
@@ -382,6 +385,51 @@ class _AdminPendingApprovalsScreenState
                         CanonicalIdentity.hasWaitingConsentAccepted(data);
                     final isProcessing = _processingIds.contains(docId);
 
+                    List<String> parseList(dynamic raw) {
+                      if (raw is Iterable) {
+                        return raw
+                            .map((e) => e.toString().trim())
+                            .where((e) => e.isNotEmpty)
+                            .toList();
+                      }
+                      if (raw is String && raw.trim().isNotEmpty) {
+                        return raw
+                            .split(',')
+                            .map((e) => e.trim())
+                            .where((e) => e.isNotEmpty)
+                            .toList();
+                      }
+                      return const <String>[];
+                    }
+                    final curatedList = parseList(
+                      data['curated_match_uids'] ?? data['curatedMatchUids'],
+                    );
+                    final photoList = parseList(
+                      data['photo_allowed_uids'] ?? data['photoAllowedUids'],
+                    );
+
+                    final rawLiveScreen =
+                        (data['live_screen'] ?? data['liveScreen'] ?? '')
+                            .toString()
+                            .toLowerCase()
+                            .trim();
+                    final bool isBlockedDoc = data['is_blocked'] == true ||
+                        data['is_blocked']?.toString().toLowerCase() == 'true' ||
+                        data['is_banned'] == true ||
+                        (data['approval_status'] ?? '').toString().toLowerCase() ==
+                            'blocked';
+                    final bool isApprovedDoc =
+                        CanonicalIdentity.isApprovedMap(data);
+
+                    String activeLiveMode = 'pending';
+                    if (rawLiveScreen.isNotEmpty) {
+                      activeLiveMode = rawLiveScreen;
+                    } else if (isBlockedDoc) {
+                      activeLiveMode = 'blocked';
+                    } else if (isApprovedDoc) {
+                      activeLiveMode = 'main';
+                    }
+
                     return Card(
                       elevation: 2,
                       margin: const EdgeInsets.only(bottom: 14),
@@ -397,7 +445,7 @@ class _AdminPendingApprovalsScreenState
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Header Row: Avatar, Name, Status Badge
+                            // Header Row: Avatar, Name, Live Badge
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -481,39 +529,8 @@ class _AdminPendingApprovalsScreenState
                                     ],
                                   ),
                                 ),
-                                // Status Pill
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.amber.shade100,
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: Colors.amber.shade700,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.hourglass_top,
-                                        size: 13,
-                                        color: Colors.amber.shade900,
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        'PENDING',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                          color: Colors.amber.shade900,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                                // Real-Time LIVE Badge
+                                _buildLiveBadge(activeLiveMode),
                               ],
                             ),
 
@@ -676,6 +693,41 @@ class _AdminPendingApprovalsScreenState
                                 ),
                               ),
 
+                            // Real-time Live Screen Control Bar (Main, Pending, Guest, Blocked)
+                            AdminLiveControlBar(
+                              profile: profile,
+                              docId: docId,
+                              activeMode: activeLiveMode,
+                              isProcessing: isProcessing,
+                              onStateChanged: _refreshQueue,
+                            ),
+
+                            const SizedBox(height: 10),
+
+                            // Shadow Hide Bar (Public / Selected Only)
+                            AdminShadowHideBar(
+                              docId: docId,
+                              name: name,
+                              visibilityMode: (data['visibility_mode'] ?? data['visibilityMode'] ?? 'public').toString(),
+                              allowedViewerUids: parseList(data['allowed_viewer_uids'] ?? data['allowedViewerUids']),
+                              isProcessing: isProcessing,
+                              onStateChanged: _refreshQueue,
+                            ),
+
+                            const SizedBox(height: 10),
+
+                            // Curated Matches & Photo Access Control Bar
+                            AdminAccessControlBar(
+                              docId: docId,
+                              name: name,
+                              curatedList: curatedList,
+                              photoList: photoList,
+                              isProcessing: isProcessing,
+                              onStateChanged: _refreshQueue,
+                            ),
+
+                            const SizedBox(height: 12),
+
                             // Action Buttons: Approve & Reject
                             Row(
                               children: [
@@ -771,6 +823,65 @@ class _AdminPendingApprovalsScreenState
                 ),
                 );
               },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLiveBadge(String mode) {
+    Color bg = Colors.amber.shade100;
+    Color border = Colors.amber.shade700;
+    Color text = Colors.amber.shade900;
+    IconData icon = Icons.hourglass_top;
+
+    switch (mode.toLowerCase().trim()) {
+      case 'main':
+        bg = const Color(0xFFDCFCE7);
+        border = const Color(0xFF16A34A);
+        text = const Color(0xFF15803D);
+        icon = Icons.sensors_rounded;
+        break;
+      case 'guest':
+        bg = const Color(0xFFE0F2FE);
+        border = const Color(0xFF0284C7);
+        text = const Color(0xFF0369A1);
+        icon = Icons.person_outline_rounded;
+        break;
+      case 'blocked':
+        bg = const Color(0xFFFEE2E2);
+        border = const Color(0xFFDC2626);
+        text = const Color(0xFFB91C1C);
+        icon = Icons.block_rounded;
+        break;
+      case 'pending':
+      default:
+        bg = Colors.amber.shade100;
+        border = Colors.amber.shade700;
+        text = Colors.amber.shade900;
+        icon = Icons.hourglass_top;
+        break;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: border, width: 1.2),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: text),
+          const SizedBox(width: 4),
+          Text(
+            'LIVE: ${mode.toUpperCase()}',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.bold,
+              color: text,
             ),
           ),
         ],

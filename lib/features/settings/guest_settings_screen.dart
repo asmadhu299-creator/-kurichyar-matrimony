@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
+import 'widgets/language_selector_tile.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -79,9 +81,10 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
   }
 
   Future<void> _toggleAppLock(bool value) async {
-    final reason = value
-        ? 'ആപ്പ് ലോക്ക് സജീവമാക്കാൻ ദയവായി നിങ്ങളുടെ ഫോൺ ലോക്ക് അല്ലെങ്കിൽ വിരലടയാളം സ്ഥിരീകരിക്കുക'
-        : 'ആപ്പ് ലോക്ക് ഒഴിവാക്കാൻ ദയവായി സ്ഥിരീകരിക്കുക';
+    final reason = AppStrings.of(
+      context,
+      value ? 'appLockEnableReason' : 'appLockDisableReason',
+    );
 
     final success = await BiometricAuthService.instance.authenticate(
       localizedReason: reason,
@@ -93,9 +96,7 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              value
-                  ? 'ആപ്പ് ലോക്ക് വിജയകരമായി സജീവമാക്കി! (App Lock Enabled)'
-                  : 'ആപ്പ് ലോക്ക് ഒഴിവാക്കി (App Lock Disabled).',
+              AppStrings.of(context, value ? 'appLockEnabled' : 'appLockDisabled'),
             ),
             backgroundColor: value ? Colors.green.shade700 : Colors.black87,
             behavior: SnackBarBehavior.floating,
@@ -108,7 +109,7 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
         setState(() {}); // Revert toggle visually
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('സ്ഥിരീകരണം പൂർത്തിയായില്ല (Verification not completed).'),
+            content: Text(AppStrings.of(context, 'verificationNotCompleted')),
             backgroundColor: Colors.red.shade700,
             behavior: SnackBarBehavior.floating,
             duration: const Duration(seconds: 2),
@@ -129,9 +130,7 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              value
-                ? 'അറിയിപ്പ് ശബ്ദം ഓണാക്കി (Notification sound ON)'
-                : 'അറിയിപ്പ് ശബ്ദം ഓഫാക്കി (Notification sound OFF)',
+              AppStrings.of(context, value ? 'soundAlertsOn' : 'soundAlertsOff'),
             ),
             duration: const Duration(seconds: 2),
             behavior: SnackBarBehavior.floating,
@@ -169,25 +168,25 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
-                      'സഹായം & അന്വേഷണങ്ങൾ (Support)',
-                      style: TextStyle(
+                    Text(
+                      AppStrings.of(ctx, 'supportDialogTitle'),
+                      style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                         color: Color(0xFF1E3A8A),
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      'മാട്രിമോണി സേവനങ്ങളുമായി ബന്ധപ്പെട്ട സംശയങ്ങൾക്ക് അഡ്മിനെ ബന്ധപ്പെടാം:',
-                      style: TextStyle(fontSize: 13, color: Colors.black87),
+                    Text(
+                      AppStrings.of(ctx, 'supportDialogIntro'),
+                      style: const TextStyle(fontSize: 13, color: Colors.black87),
                     ),
                     const SizedBox(height: 20),
                     ElevatedButton.icon(
                       onPressed: () async {
                         Navigator.pop(ctx);
                         final Uri url = contact.whatsAppUri(
-                          'ഹലോ അഡ്മിൻ, കുറിച്ച്യർ മാട്രിമോണി ആപ്പുമായി ബന്ധപ്പെട്ട് ഒരു സംശയമുണ്ട്.',
+                          AppStrings.of(context, 'whatsappGreeting'),
                         );
                         if (await canLaunchUrl(url)) {
                           await launchUrl(
@@ -197,8 +196,8 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
                         }
                       },
                       icon: const Icon(Icons.chat_outlined, color: Colors.white),
-                      label: const Text(
-                        'WhatsApp വഴി സംസാരിക്കുക',
+                      label: Text(
+                        AppStrings.of(ctx, 'chatOnWhatsApp'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -223,7 +222,7 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
                       icon: const Icon(Icons.phone, color: Color(0xFF1E3A8A)),
                       label: Flexible(
                         child: Text(
-                          'ഫോൺ വിളിക്കുക (${contact.phone})',
+                          AppStrings.of(ctx, 'callPhone', args: {'phone': contact.phone}),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -282,7 +281,7 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'ഇമെയിൽ: ${contact.email} • വെബ്സൈറ്റ്: ${contact.websiteDisplay}',
+                      AppStrings.of(ctx, 'emailWebsiteInfo', args: {'email': contact.email, 'site': contact.websiteDisplay}),
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -304,9 +303,9 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
 
   Future<void> _checkForUpdates(BuildContext context) async {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('അപ്‌ഡേറ്റുകൾ പരിശോധിക്കുന്നു...'),
-        duration: Duration(seconds: 1),
+      SnackBar(
+        content: Text(AppStrings.of(context, 'checkingUpdates')),
+        duration: const Duration(seconds: 1),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -355,27 +354,30 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
                 onPressed: () => Navigator.pop(context),
               )
             : null,
-        title: const Text(
-          'ക്രമീകരണങ്ങൾ',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+        title: Text(
+          AppStrings.of(context, 'settings'),
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
         ),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
+          : ListenableBuilder(
+              listenable: MockData(),
+              builder: (context, _) => SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // 1. Header Card (Guest Mode)
                   _buildGuestHeaderCard(context),
-
-                  const SizedBox(height: 20),
-
-                  // 2. Settings Options List
+                  const SizedBox(height: 16),
                   _buildSettingsSection(
-                    title: 'മുൻഗണനകൾ (Preferences)',
+                    title: AppStrings.of(context, 'languageLabel'),
+                    children: const [LanguageSelectorTile()],
+                  ),
+                  const SizedBox(height: 16),
+                  _buildSettingsSection(
+                    title: AppStrings.of(context, 'preferencesSection'),
                     children: [
                       // Sound Toggle
                       SwitchListTile.adaptive(
@@ -391,16 +393,16 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
                             size: 20,
                           ),
                         ),
-                        title: const Text(
-                          'അറിയിപ്പ് ശബ്ദം (Sound Alerts)',
-                          style: TextStyle(
+                        title: Text(
+                          AppStrings.of(context, 'soundAlertsTitle'),
+                          style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
                           ),
                         ),
-                        subtitle: const Text(
-                          'പുതിയ അറിയിപ്പുകൾക്ക് ശബ്ദം കേൾക്കുക',
-                          style: TextStyle(fontSize: 12, color: Colors.grey),
+                        subtitle: Text(
+                          AppStrings.of(context, 'soundAlertsSub'),
+                          style: const TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                         value: _notificationSoundEnabled,
                         activeTrackColor: const Color(0xFF1E3A8A),
@@ -422,16 +424,16 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
                             size: 20,
                           ),
                         ),
-                        title: const Text(
-                          'ആപ്പ് ലോക്ക് / ഫിംഗർപ്രിന്റ് (App Lock)',
-                          style: TextStyle(
+                        title: Text(
+                          AppStrings.of(context, 'appLockTitle'),
+                          style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
                           ),
                         ),
-                        subtitle: const Text(
-                          'ഫോൺ ലോക്ക് / വിരലടയാളം ഉപയോഗിച്ച് ആപ്പ് സുരക്ഷിതമാക്കുക',
-                          style: TextStyle(fontSize: 12, color: Colors.grey),
+                        subtitle: Text(
+                          AppStrings.of(context, 'appLockSub'),
+                          style: const TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                         value: _isAppLockEnabled,
                         activeTrackColor: const Color(0xFF1E3A8A),
@@ -458,17 +460,17 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
                                 size: 20,
                               ),
                             ),
-                            title: const Text(
-                              'ഞാൻ ലൈക്ക് ചെയ്തവ (My Liked)',
-                              style: TextStyle(
+                            title: Text(
+                              AppStrings.of(context, 'myLikedTitle'),
+                              style: const TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 15,
                               ),
                             ),
                             subtitle: Text(
                               count > 0
-                                  ? '$count പ്രൊഫൈലുകൾ സൂക്ഷിച്ചിട്ടുണ്ട്'
-                              : 'ലൈക്ക് ചെയ്ത പ്രൊഫൈലുകൾ കാണുക',
+                                  ? AppStrings.of(context, 'likedCountSub', args: {'count': '$count'})
+                                  : AppStrings.of(context, 'likedEmptySub'),
                               style: const TextStyle(fontSize: 12, color: Colors.grey),
                             ),
                             trailing: Row(
@@ -511,7 +513,7 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
                   const SizedBox(height: 16),
 
                   _buildSettingsSection(
-                    title: 'ആപ്പ് & സഹായം (App & Support)',
+                    title: AppStrings.of(context, 'appAndSupportSection'),
                     children: [
                       // Check for updates
                       ListTile(
@@ -527,15 +529,15 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
                             size: 20,
                           ),
                         ),
-                        title: const Text(
-                          'ആപ്പ് അപ്ഡേറ്റ് (App Update)',
-                          style: TextStyle(
+                        title: Text(
+                          AppStrings.of(context, 'appUpdateTitle'),
+                          style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
                           ),
                         ),
                         subtitle: Text(
-                          'നിലവിലെ പതിപ്പ്: $_appVersion',
+                          AppStrings.of(context, 'currentVersion', args: {'version': _appVersion}),
                           style: const TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                         trailing: ValueListenableBuilder<bool>(
@@ -596,16 +598,16 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
                             size: 20,
                           ),
                         ),
-                        title: const Text(
-                          'സഹായം & അന്വേഷണങ്ങൾ (Help & Support)',
-                          style: TextStyle(
+                        title: Text(
+                          AppStrings.of(context, 'helpAndSupportTitle'),
+                          style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
                           ),
                         ),
-                        subtitle: const Text(
-                          'WhatsApp അല്ലെങ്കിൽ ഫോൺ വഴി അഡ്മിനുമായി ബന്ധപ്പെടുക',
-                          style: TextStyle(fontSize: 12, color: Colors.grey),
+                        subtitle: Text(
+                          AppStrings.of(context, 'helpAndSupportSub'),
+                          style: const TextStyle(fontSize: 12, color: Colors.grey),
                         ),
                         trailing: const Icon(
                           Icons.arrow_forward_ios_rounded,
@@ -630,9 +632,9 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
                             size: 20,
                           ),
                         ),
-                        title: const Text(
-                          'ആപ്പ് വേർഷൻ (App Version)',
-                          style: TextStyle(
+                        title: Text(
+                          AppStrings.of(context, 'appVersionTitle'),
+                          style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
                           ),
@@ -646,6 +648,7 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
                   ),
                 ],
               ),
+            ),
             ),
     );
   }
@@ -686,22 +689,22 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
                 ),
               ),
               const SizedBox(width: 14),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'ഗസ്റ്റ് ഉപയോക്താവ് (Guest Mode)',
-                      style: TextStyle(
+                      AppStrings.of(context, 'guestUserTitle'),
+                      style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),
                     ),
-                    SizedBox(height: 3),
+                    const SizedBox(height: 3),
                     Text(
-                      'പൂർണ്ണ പ്രൊഫൈൽ കാണാനും ബന്ധപ്പെടാനും രജിസ്റ്റർ ചെയ്യുക.',
-                      style: TextStyle(
+                      AppStrings.of(context, 'guestUserDesc'),
+                      style: const TextStyle(
                         color: Colors.white70,
                         fontSize: 12,
                         height: 1.25,
@@ -718,9 +721,9 @@ class _GuestSettingsScreenState extends State<GuestSettingsScreen> {
             child: ElevatedButton.icon(
               onPressed: () => _navigateToAuth(context),
               icon: const Icon(Icons.app_registration_rounded, size: 18),
-              label: const Text(
-                'രജിസ്റ്റർ ചെയ്യുക / ലോഗിൻ (Register / Login)',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              label: Text(
+                AppStrings.of(context, 'registerOrLogin'),
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.amber,
@@ -785,9 +788,9 @@ class GuestLikedProfilesScreen extends StatelessWidget {
         backgroundColor: const Color(0xFF1E3A8A),
         foregroundColor: Colors.white,
         elevation: 1,
-        title: const Text(
-          'ഞാൻ ലൈക്ക് ചെയ്തവ (Liked Profiles)',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+        title: Text(
+          AppStrings.of(context, 'likedProfilesTitle'),
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
         ),
       ),
       body: ListenableBuilder(
@@ -815,9 +818,9 @@ class GuestLikedProfilesScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    const Text(
-                      'ലൈക്ക് ചെയ്ത പ്രൊഫൈലുകൾ ഒന്നുമില്ല',
-                      style: TextStyle(
+                    Text(
+                      AppStrings.of(context, 'likedProfilesEmpty'),
+                      style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                         color: Color(0xFF1E293B),
@@ -825,9 +828,9 @@ class GuestLikedProfilesScreen extends StatelessWidget {
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      'പബ്ലിക് ഹബ്ബിൽ നിന്നും പ്രൊഫൈലുകളിലെ ❤️ ബട്ടൺ അമർത്തി ഇവിടെ സൂക്ഷിക്കാം.',
-                      style: TextStyle(fontSize: 14, color: Colors.grey),
+                    Text(
+                      AppStrings.of(context, 'likedProfilesHint'),
+                      style: const TextStyle(fontSize: 14, color: Colors.grey),
                       textAlign: TextAlign.center,
                     ),
                   ],
@@ -848,9 +851,9 @@ class GuestLikedProfilesScreen extends StatelessWidget {
                 children: [
                   Icon(Icons.favorite_border, size: 64, color: Colors.grey.shade400),
                   const SizedBox(height: 12),
-                  const Text(
-                    'ഇഷ്ടപ്പെട്ട പ്രൊഫൈലുകൾ ലഭ്യമല്ല',
-                    style: TextStyle(fontSize: 16, color: Colors.grey, fontWeight: FontWeight.bold),
+                  Text(
+                    AppStrings.of(context, 'noLikedProfiles'),
+                    style: const TextStyle(fontSize: 16, color: Colors.grey, fontWeight: FontWeight.bold),
                   ),
                 ],
               ),

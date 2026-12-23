@@ -21,6 +21,7 @@ import '../services/registration_route_helper.dart';
 import '../services/registration_session_guard.dart';
 import '../services/session_identity_guard.dart';
 import '../services/feature_toggle_service.dart';
+import '../services/live_screen_cache.dart';
 import '../../features/dashboard/dashboard_shell.dart';
 import '../../features/security/app_lock_screen.dart';
 import '../../features/auth_splash/guest_page.dart';
@@ -61,6 +62,189 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
   late final Stream<User?> _authStateStream;
   Timer? _bootWatchdogTimer;
 
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>?
+      _profileSubscription;
+  String? _listeningCanonicalUid;
+  String? _profileSnapshotOwnerUid;
+  bool _profileSnapshotReceived = false;
+  String? _liveScreenCacheOwnerUid;
+
+  void _ensureProfileListener(String? canonicalEmailUid) {
+    final cleanOwner = (canonicalEmailUid ?? '').trim();
+    if (cleanOwner.isEmpty || Firebase.apps.isEmpty) return;
+    if (_listeningCanonicalUid == cleanOwner && _profileSubscription != null) {
+      return;
+    }
+    _profileSubscription?.cancel();
+    _listeningCanonicalUid = cleanOwner;
+    _profileSnapshotOwnerUid = cleanOwner;
+    _profileSnapshotReceived = false;
+    _profileSubscription = FirebaseFirestore.instance
+        .collection('kurichiyar_profiles')
+        .doc(cleanOwner)
+        .snapshots()
+        .listen(
+      (snapshot) {
+        _profileSnapshotOwnerUid = cleanOwner;
+        _profileSnapshotReceived = true;
+        if (!snapshot.exists || snapshot.data() == null) return;
+        _handleProfileSnapshot(snapshot.data()!, cleanOwner);
+      },
+      onError: (e) {
+        debugPrint('[AuthWrapper] Realtime snapshot error: $e');
+      },
+    );
+  }
+
+  void _handleProfileSnapshot(
+    Map<String, dynamic> docData,
+    String canonicalEmailUid,
+  ) {
+    if (!mounted) return;
+
+    final String rawLiveScreen =
+        (docData['live_screen'] ?? docData['liveScreen'] ?? '')
+            .toString()
+            .toLowerCase()
+            .trim();
+
+    final bool isBlocked = docData['is_blocked'] == true ||
+        docData['is_blocked']?.toString().toLowerCase() == 'true' ||
+        docData['is_banned'] == true ||
+        docData['is_banned']?.toString().toLowerCase() == 'true' ||
+        (docData['approval_status'] ?? '').toString().toLowerCase() ==
+            'blocked' ||
+        (docData['status'] ?? '').toString().toLowerCase() == 'blocked';
+
+    final bool isApproved = CanonicalIdentity.isApprovedMap(docData);
+
+    final String targetMode = isBlocked || rawLiveScreen == 'blocked'
+        ? 'blocked'
+        : rawLiveScreen == 'guest'
+            ? 'guest'
+            : rawLiveScreen == 'pending'
+                ? 'pending'
+                : isApproved && rawLiveScreen != 'guest'
+                    ? 'main'
+                    : 'pending';
+
+    unawaited(LiveScreenCache.save(
+      canonicalEmailUid,
+      liveScreen: targetMode,
+      isApproved: isApproved,
+      isBlocked: isBlocked || targetMode == 'blocked',
+    ));
+
+    if (_resolvedAuthData != null) {
+      _resolvedAuthData = {
+        ...?_resolvedAuthData,
+        'profile': docData,
+        'effectiveUid': canonicalEmailUid,
+        'liveScreen': targetMode,
+      };
+    }
+
+    switch (targetMode) {
+      case 'blocked':
+      case 'guest':
+        _verifiedApprovalOwnerUid = null;
+        _verifiedApprovalProfile = null;
+        _approvalTransitionLocked = false;
+        MainScreenAccessGuard.clearSessionVerified();
+        MainScreenAccessGuard.clearApprovedEmailUids();
+        if (_resolvedAuthData != null) {
+          _resolvedAuthData = {
+            ...?_resolvedAuthData,
+            'isApprovedLocally': false,
+            'doubleApprovedAndConsented': false,
+            'verificationStatus': targetMode == 'blocked' ? 'blocked' : 'guest',
+          };
+        }
+        if (_lastResolvedStatus != targetMode) {
+          setState(() {
+            _lastResolvedStatus = targetMode;
+          });
+        }
+        break;
+
+      case 'pending':
+        _verifiedApprovalOwnerUid = null;
+        _verifiedApprovalProfile = null;
+        _approvalTransitionLocked = false;
+        MainScreenAccessGuard.clearSessionVerified();
+        if (_resolvedAuthData != null) {
+          _resolvedAuthData = {
+            ...?_resolvedAuthData,
+            'isApprovedLocally': false,
+            'doubleApprovedAndConsented': false,
+            'verificationStatus': 'pending',
+          };
+        }
+        if (_lastResolvedStatus != 'pending') {
+          setState(() {
+            _lastResolvedStatus = 'pending';
+          });
+        }
+        break;
+
+      case 'main':
+        if (isApproved && !isBlocked) {
+          _verifiedApprovalOwnerUid = canonicalEmailUid;
+          _verifiedApprovalProfile =
+              Map<String, dynamic>.unmodifiable(docData);
+          _approvalTransitionLocked = true;
+          MainScreenAccessGuard.markApprovedEmailUid(
+            canonicalEmailUid,
+            profile: docData,
+          );
+          final user = Firebase.apps.isNotEmpty
+              ? FirebaseAuth.instance.currentUser
+              : null;
+          MainScreenAccessGuard.markSessionVerified(
+            canonicalEmailUid,
+            authUid: user?.uid,
+          );
+          if (_resolvedAuthData != null) {
+            _resolvedAuthData = {
+              ...?_resolvedAuthData,
+              'isApprovedLocally': true,
+              'doubleApprovedAndConsented': true,
+              'verificationStatus': 'approved',
+            };
+          }
+          try {
+            final userProfile = UserProfile.fromMap(docData);
+            MockData().registerUser(userProfile);
+          } catch (_) {}
+          if (_lastResolvedStatus != 'approved') {
+            setState(() {
+              _lastResolvedStatus = 'approved';
+            });
+          }
+        } else {
+          _verifiedApprovalOwnerUid = null;
+          _verifiedApprovalProfile = null;
+          _approvalTransitionLocked = false;
+          MainScreenAccessGuard.clearSessionVerified();
+          final fallbackStatus = isBlocked ? 'blocked' : 'pending';
+          if (_resolvedAuthData != null) {
+            _resolvedAuthData = {
+              ...?_resolvedAuthData,
+              'isApprovedLocally': false,
+              'doubleApprovedAndConsented': false,
+              'verificationStatus': fallbackStatus,
+            };
+          }
+          if (_lastResolvedStatus != fallbackStatus) {
+            setState(() {
+              _lastResolvedStatus = fallbackStatus;
+            });
+          }
+        }
+        break;
+    }
+  }
+
   void _onWaitingApprovalVerified(
     String canonicalEmailUid,
     Map<String, dynamic> profile,
@@ -96,6 +280,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
       resolvedUid,
       authUid: user?.uid,
     );
+    _ensureProfileListener(resolvedUid);
 
     setState(() {
       _lastResolvedStatus = 'approved';
@@ -119,6 +304,37 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
       key: const ValueKey('auth_waiting_screen'),
       onApprovalVerified: _onWaitingApprovalVerified,
     );
+  }
+
+  bool _hasProfileSnapshotFor(String owner) =>
+      owner.isNotEmpty &&
+      _profileSnapshotOwnerUid == owner &&
+      _profileSnapshotReceived;
+
+  Widget? _cachedLiveScreen(User? user) {
+    if (user == null || user.isAnonymous) return null;
+    final owner = CanonicalIdentity.resolveEmailUid(
+      email: user.email,
+      fallbackUid: user.uid,
+    );
+    if (owner.isEmpty || _hasProfileSnapshotFor(owner)) return null;
+    final cached = LiveScreenCache.read(_prefs, owner);
+    if (cached == null) return null;
+    final screen = (cached['live_screen'] ?? '').toString().toLowerCase();
+    final approved = cached['is_approved'] == true;
+    final blocked = cached['is_blocked'] == true;
+    if (blocked || screen == 'blocked') return const BannedScreen();
+    if (screen == 'guest') return const GuestScreen();
+    if (screen == 'main' && approved) {
+      return DashboardShell(
+        verifiedEmailUid: owner,
+        initialProfile: _verifiedApprovalOwnerUid == owner
+            ? _verifiedApprovalProfile
+            : MainScreenAccessGuard.approvedProfileFor(owner),
+      );
+    }
+    if (screen == 'pending' || !approved) return _waitingScreen();
+    return null;
   }
 
   void _clearWaitingUiLatch() {
@@ -166,8 +382,24 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
                   prev?.isAnonymous == next?.isAnonymous,
             ).map((user) {
               if (user == null) {
+                unawaited(LiveScreenCache.clear());
                 MainScreenAccessGuard.clearApprovedEmailUids();
               }
+              final owner = user == null || user.isAnonymous
+                  ? ''
+                  : CanonicalIdentity.resolveEmailUid(
+                      email: user.email,
+                      fallbackUid: user.uid,
+                    );
+              final previousOwner = _liveScreenCacheOwnerUid;
+              if (previousOwner != null &&
+                  previousOwner.isNotEmpty &&
+                  previousOwner != owner) {
+                unawaited(LiveScreenCache.clear(
+                  canonicalEmailUid: previousOwner,
+                ));
+              }
+              _liveScreenCacheOwnerUid = owner.isEmpty ? null : owner;
               return user;
             })
         : const Stream<User?>.empty();
@@ -203,6 +435,8 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _profileSubscription?.cancel();
+    _profileSubscription = null;
     _bootWatchdogTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -582,6 +816,9 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
       );
       final effectiveUid =
           resolvedCanonical.isNotEmpty ? resolvedCanonical : authUid;
+      if (effectiveUid != null && effectiveUid.isNotEmpty) {
+        _ensureProfileListener(effectiveUid);
+      }
       final lookupIds = <String>{
         if (effectiveUid != null && effectiveUid.isNotEmpty) effectiveUid,
         if (authUid != null && authUid.isNotEmpty) authUid,
@@ -933,6 +1170,22 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
         user: user,
       );
     }
+    final cachedRoute = _cachedLiveScreen(user);
+    if (cachedRoute != null) return cachedRoute;
+    final activeOwner = CanonicalIdentity.resolveEmailUid(
+      email: user?.email,
+      fallbackUid: user?.uid,
+    );
+    if (!_hasProfileSnapshotFor(activeOwner) && !keepWaitingMounted) {
+      return _traceAuthLoopLoading(
+        const MatrimonyLoadingScreen(
+          statusText: 'വിവരങ്ങൾ പരിശോധിക്കുന്നു...',
+          hasScaffold: true,
+        ),
+        branch: 'instant-cache-first-profile-snapshot',
+        user: user,
+      );
+    }
     final canUsePrefs = _prefs != null &&
         SessionIdentityGuard.matchesCachedOwner(
           _prefs!,
@@ -1092,7 +1345,26 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
                 ? FirebaseAuth.instance.currentUser
                 : null);
 
-        if (_hasVerifiedApprovalLatch(uid: user?.uid, email: user?.email)) {
+        final cachedLiveRoute = _cachedLiveScreen(user);
+        if (cachedLiveRoute != null) return cachedLiveRoute;
+
+        if (_lastResolvedStatus == 'blocked' ||
+            _lastResolvedStatus == 'guest') {
+          _clearWaitingUiLatch();
+          return const GuestScreen();
+        }
+        final activeOwner = CanonicalIdentity.resolveEmailUid(
+          email: user?.email,
+          fallbackUid: user?.uid,
+        );
+        if (_lastResolvedStatus == 'pending' &&
+            _hasProfileSnapshotFor(activeOwner)) {
+          return _waitingScreen();
+        }
+
+        if (_hasVerifiedApprovalLatch(uid: user?.uid, email: user?.email) ||
+            (_approvalTransitionLocked &&
+                (_verifiedApprovalOwnerUid ?? '').isNotEmpty)) {
           debugPrint(
             '[AUTH_LOOP] approval_route source=wrapper_latch '
             'verifiedEmailUid=$_verifiedApprovalOwnerUid',
@@ -1102,7 +1374,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
           return DashboardShell(
             verifiedEmailUid: owner,
             initialProfile: _verifiedApprovalProfile ??
-                MainScreenAccessGuard.approvedProfileFor(owner),
+                _resolvedAuthData?['profile'] as Map<String, dynamic>?,
           );
         }
         final recentOwnerUid = CanonicalIdentity.resolveEmailUid(
@@ -1259,7 +1531,7 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
               }
               return DashboardShell(
                 verifiedEmailUid: data['effectiveUid']?.toString() ??
-                    agentProfile?['email_uid']?.toString(),
+                    agentProfile['email_uid']?.toString(),
                 initialProfile: agentProfile,
               );
             }
@@ -1386,6 +1658,12 @@ class _AuthWrapperState extends State<AuthWrapper> with WidgetsBindingObserver {
                 fallbackUid: data['effectiveUid']?.toString() ?? user?.uid,
                 rawData: profile,
               );
+              unawaited(LiveScreenCache.save(
+                resolvedOwnerUid.isNotEmpty ? resolvedOwnerUid : effectiveOwnerUid,
+                liveScreen: 'main',
+                isApproved: true,
+                isBlocked: false,
+              ));
               MainScreenAccessGuard.markSessionVerified(
                 resolvedOwnerUid.isNotEmpty
                     ? resolvedOwnerUid

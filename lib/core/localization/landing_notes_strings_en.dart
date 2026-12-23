@@ -1,0 +1,22 @@
+/// Pure English strings for photo overlay, Community Notes, and Web Landing.
+const Map<String, String> appLandingNotesStringsEn = {
+  'ageShort': '{age} yrs',
+  'communityNotesTitle': 'Community Notes',
+  'communityNotesFallback': 'Verified profiles, family heritage, and important updates.',
+  'webLandingSubtitle': 'Official community matrimony platform',
+  'webRegisterOnlyCta': 'Register Now',
+  'appLinksTitle': 'Install App',
+  'downloadAndroidApp': 'Download Android App',
+  'openPlayStore': 'Open Play Store',
+  'noInstallLinksYet': 'App download links will appear here soon.',
+  'watchPromoVideo': 'Watch Promo Video',
+  'openMoietyChecker': 'Open Moiety Checker',
+  'linkOpenFailed': 'Could not open link.',
+  'siteSettingsAdminTitle': 'Public Web Landing Settings',
+  'apkUrlLabel': 'APK Download URL',
+  'playStoreUrlLabel': 'Play Store URL',
+  'youtubeUrlLabel': 'YouTube Promo URL',
+  'youtubeTitleLabel': 'Promo Video Title',
+  'registerOnlyToggle': 'Registration-Only Web Mode',
+  'settingsSavedMsg': 'Public web settings saved.',
+};

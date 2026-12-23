@@ -1,3 +1,5 @@
+import '../backend/canonical_identity.dart';
+import 'self_profile_matcher.dart';
 import '../models/user_profile.dart';
 import '../kurichiyar_logic_engine.dart';
 import '../kurichiyar_clan_engine.dart';
@@ -316,6 +318,43 @@ class MatchingService {
     List<Map<String, dynamic>>? tharavadExclusions,
     MatchingPoolCategory? poolCategory,
   }) {
+    if (SelfProfileMatcher.isOwnProfile(
+      candidate: candidate,
+      signedInProfile: me,
+    )) {
+      return false;
+    }
+
+    // 0. Curated Match Filter (Admin Controlled)
+    final curatedList = me.curatedMatchUids.isNotEmpty
+        ? me.curatedMatchUids
+        : parseStringList(
+            me.rawProfileData?['curated_match_uids'] ??
+                me.rawProfileData?['curatedMatchUids'] ??
+                me.rawProfileData?['curated_matches'],
+          );
+
+    if (curatedList.isNotEmpty) {
+      final candEmailUid = CanonicalIdentity.resolveEmailUid(
+        email: candidate.email,
+        fallbackUid: candidate.id,
+        rawData: candidate.rawProfileData,
+      );
+      final candEmail = CanonicalIdentity.normalizeEmail(candidate.email);
+      final candId = candidate.id.trim();
+
+      final matchesCurated = curatedList.any((rawUid) {
+        final norm = CanonicalIdentity.normalizeEmail(rawUid);
+        final target = norm.isNotEmpty ? norm : rawUid.trim().toLowerCase();
+        return (candEmailUid.isNotEmpty &&
+                candEmailUid.toLowerCase() == target) ||
+            (candEmail.isNotEmpty && candEmail.toLowerCase() == target) ||
+            (candId.isNotEmpty && candId.toLowerCase() == target);
+      });
+
+      if (!matchesCurated) return false;
+    }
+
     // 1. Mandatory Profile Check (Tharavadu, Name, Age)
     if (!candidate.hasMandatoryDetails) return false;
 
@@ -494,6 +533,16 @@ class MatchingService {
     }
 
     return true;
+  }
+
+  static List<String> parseStringList(dynamic l) {
+    if (l is List) {
+      return l
+          .map((e) => e.toString().trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+    }
+    return [];
   }
 
   /// Composite lineage group type based on BOTH parents (Father & Mother)

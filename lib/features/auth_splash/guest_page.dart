@@ -1,5 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../public/web_landing_page.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/services/feature_toggle_service.dart';
 import '../../core/widgets/notification_bell_icon.dart';
 import '../../features/family_tree/family_tree_disabled_view.dart';
@@ -42,12 +45,20 @@ class _GuestScreenState extends State<GuestScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (kIsWeb) return const WebLandingPage();
     if (_isMaintenance) return GuestMaintenanceView(onRefresh: _refreshState);
-    const titles = ['Public Hub (പൊതു പേജ്)', 'Moiety Checker (പൊരുത്തം)', 'പരസ്യങ്ങൾ (Direct Ads)'];
+    final titles = [
+      AppStrings.of(context, 'publicHub'),
+      AppStrings.of(context, 'moietyChecker'),
+      AppStrings.of(context, 'directAds'),
+    ];
     final pages = [
       GuestPublicHubFeedTab(
         onNavigateToChecker: () => setState(() => _selectedIndex = 1),
-        onNavigateToFamilyTree: () => FeatureToggleService.showComingSoonDialog(context, featureName: 'കുടുംബമാല (Family Tree)'),
+        onNavigateToFamilyTree: () => FeatureToggleService.showComingSoonDialog(
+          context,
+          featureName: AppStrings.of(context, 'familyTree'),
+        ),
         isPendingApproval: _isPendingApproval,
       ),
       const MoietyCheckerScreen(isGuest: true),
@@ -62,7 +73,9 @@ class _GuestScreenState extends State<GuestScreen> {
         final now = DateTime.now();
         if (_lastBackPress == null || now.difference(_lastBackPress!) > const Duration(seconds: 2)) {
           _lastBackPress = now;
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Press back again to exit')));
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(AppStrings.of(context, 'exitHint'))),
+          );
           return;
         }
         SystemNavigator.pop();

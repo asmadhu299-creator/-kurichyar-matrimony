@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../features/profile_detail/profile_detail_page.dart';
 
@@ -532,7 +533,7 @@ class _TharavadEligibleProfilesScreenState
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          'വയസ്സ്: $age Yrs | പന്തി: $panthi',
+                          '${AppStrings.of(context, 'ageLabel')}: ${AppStrings.of(context, 'ageYears', args: {'age': '$age'})} | ${AppStrings.of(context, 'moietyPandi')}: $panthi',
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 13,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../../../core/localization/app_strings.dart';
 import 'theme/registration_theme.dart';
 import '../../core/utils/email_helper.dart';
 import 'widgets/registration_type_selection_body.dart';
@@ -77,9 +78,9 @@ class RegistrationTypeSelectionScreen extends StatelessWidget {
       child: Scaffold(
         backgroundColor: const Color(0xFFF8FAFC),
         appBar: AppBar(
-          title: const Text(
-            'രജിസ്ട്രേഷൻ തിരഞ്ഞെടുക്കുക',
-            style: TextStyle(
+          title: Text(
+            AppStrings.of(context, 'chooseRegistrationTitle'),
+            style: const TextStyle(
               fontWeight: FontWeight.w800,
               fontSize: 18,
               letterSpacing: -0.2,
@@ -97,7 +98,7 @@ class RegistrationTypeSelectionScreen extends StatelessWidget {
           actions: [
             IconButton(
               icon: const Icon(Icons.logout),
-              tooltip: 'ലോഗ് ഔട്ട്',
+              tooltip: AppStrings.of(context, 'logout'),
               onPressed: () async {
                 await FirebaseAuth.instance.signOut();
               },

@@ -1,5 +1,6 @@
 import '../../widgets/tharavadu/add_tharavadu_dialog.dart';
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/models/models.dart';
 import '../clan_feed/tharavadu_list.dart';
 
@@ -146,8 +147,7 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                     child: TextField(
                       autofocus: true,
                       decoration: InputDecoration(
-                        hintText:
-                            'തറവാടിന്റെ പേര് തിരയുക (Search Tharavadu)...',
+                        hintText: AppStrings.of(context, 'searchTharavaduHint'),
                         hintStyle: TextStyle(
                           fontSize: 13,
                           color: Colors.grey.shade500,
@@ -477,9 +477,7 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              _speakerOn
-                                  ? 'ശബ്ദം (Voice On)'
-                                  : 'ശബ്ദം ഓഫ് (Voice Off)',
+                              AppStrings.of(context, _speakerOn ? 'voiceOn' : 'voiceOff'),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
@@ -503,12 +501,12 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                     Expanded(
                       child: DropdownButtonFormField<Clan>(
                         isExpanded: true,
-                        hint: const Text(
-                          'തറവാട് തിരഞ്ഞെടുക്കുക',
-                          style: TextStyle(color: Colors.grey, fontSize: 13),
+                        hint: Text(
+                          AppStrings.of(context, 'selectTharavadu'),
+                          style: const TextStyle(color: Colors.grey, fontSize: 13),
                         ),
                         decoration: InputDecoration(
-                          labelText: 'വരന്റെ ഗോത്രം (Groom\'s Clan)',
+                          labelText: AppStrings.of(context, 'groomClan'),
                           prefixIcon: const Icon(
                             Icons.male,
                             color: Colors.blueAccent,
@@ -587,7 +585,7 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                           _onClanChanged();
                         },
                         validator: (v) => v == null
-                            ? 'ദയവായി വരന്റെ ഗോത്രം തിരഞ്ഞെടുക്കുക'
+                            ? AppStrings.of(context, 'selectGroomClanErr')
                             : null,
                       ),
                     ),
@@ -601,7 +599,7 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                           onPressed: () => _showTharavaduSearchDialog(
                             isGroom: true,
                           ),
-                          tooltip: 'വരന്റെ തറവാട് തിരയുക (Search)',
+                          tooltip: AppStrings.of(context, 'searchGroomTharavadu'),
                         ),
                         IconButton(
                           icon: const Icon(
@@ -609,7 +607,7 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                             color: Colors.indigo,
                           ),
                           onPressed: _showAddTharavaduDialog,
-                          tooltip: 'Suggest New Tharavadu',
+                          tooltip: AppStrings.of(context, 'suggestNewTharavadu'),
                         ),
                       ],
                     ),
@@ -624,12 +622,12 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                     Expanded(
                       child: DropdownButtonFormField<Clan>(
                         isExpanded: true,
-                        hint: const Text(
-                          'തറവാട് തിരഞ്ഞെടുക്കുക',
-                          style: TextStyle(color: Colors.grey, fontSize: 13),
+                        hint: Text(
+                          AppStrings.of(context, 'selectTharavadu'),
+                          style: const TextStyle(color: Colors.grey, fontSize: 13),
                         ),
                         decoration: InputDecoration(
-                          labelText: 'വധുവിന്റെ ഗോത്രം (Bride\'s Clan)',
+                          labelText: AppStrings.of(context, 'brideClan'),
                           prefixIcon: const Icon(
                             Icons.female,
                             color: Colors.pinkAccent,
@@ -708,7 +706,7 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                           _onClanChanged();
                         },
                         validator: (v) => v == null
-                            ? 'ദയവായി വധുവിന്റെ ഗോത്രം തിരഞ്ഞെടുക്കുക'
+                            ? AppStrings.of(context, 'selectBrideClanErr')
                             : null,
                       ),
                     ),
@@ -722,7 +720,7 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                           onPressed: () => _showTharavaduSearchDialog(
                             isGroom: false,
                           ),
-                          tooltip: 'വധുവിന്റെ തറവാട് തിരയുക (Search)',
+                          tooltip: AppStrings.of(context, 'searchBrideTharavadu'),
                         ),
                         IconButton(
                           icon: const Icon(
@@ -730,18 +728,18 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                             color: Colors.indigo,
                           ),
                           onPressed: _showAddTharavaduDialog,
-                          tooltip: 'Suggest New Tharavadu',
+                          tooltip: AppStrings.of(context, 'suggestNewTharavadu'),
                         ),
                       ],
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4.0),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4.0),
                   child: Text(
-                    'നിങ്ങളുടെ തറവാട് ലിസ്റ്റിൽ കാണുന്നില്ലെങ്കിൽ, അടുത്തുള്ള + ഐക്കൺ അമർത്തി തറവാടിന്റെ പേരും സ്ഥലവും രേഖപ്പെടുത്തുക. അഡ്മിൻ പരിശോധനയ്ക്ക് ശേഷം ഇത് ലിസ്റ്റിൽ ഉൾപ്പെടുത്തുന്നതാണ്.',
-                    style: TextStyle(
+                    AppStrings.of(context, 'missingTharavaduHint'),
+                    style: const TextStyle(
                       fontSize: 12,
                       color: Colors.grey,
                       fontStyle: FontStyle.italic,
@@ -812,9 +810,9 @@ class _CheckerFormWidgetState extends State<CheckerFormWidget>
                             const SizedBox(width: 8),
                             Flexible(
                               child: Text(
-                                _isChecking
-                                    ? 'പരിശോധിക്കുന്നു...'
-                                    : 'Check Compatibility (പൊരുത്തം പരിശോധിക്കുക)',
+                                AppStrings.of(context, _isChecking ? 'checking' : 'checkCompatibility'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 15,
                                   color: canSubmit

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/backend/canonical_identity.dart';
 import '../../../core/models/models.dart';
 import '../../../core/services/matching_service.dart';
@@ -108,6 +109,10 @@ class ProfileHeaderWidget extends StatelessWidget {
                               imageBytes: safeMainBytes,
                               width: photoWidth,
                               height: photoHeight,
+                              isPhotoLocked: !PhotoHelper.isPhotoAccessAllowed(
+                                viewer: me,
+                                targetProfile: profile,
+                              ),
                             )
                           : Image.asset(
                               'assets/images/default_avatar.png',
@@ -237,7 +242,7 @@ class ProfileHeaderWidget extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '${profile.age} Yrs',
+                        AppStrings.of(context, 'ageYears', args: {'age': '${profile.age}'}),
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 16,
@@ -253,7 +258,7 @@ class ProfileHeaderWidget extends StatelessWidget {
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
-                          profile.job.isNotEmpty ? profile.job : "No Job",
+                          profile.job.isNotEmpty ? profile.job : AppStrings.of(context, 'noJob'),
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,

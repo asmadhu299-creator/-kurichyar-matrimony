@@ -32,6 +32,64 @@ service cloud.firestore {
       );
     }
 
+    function isSupportOwner(emailUid) {
+      return isAuthenticated() && request.auth.token.email != null &&
+        request.auth.token.email.lower() == emailUid;
+    }
+
+    function isSupportAdmin() {
+      let emailUid = request.auth != null && request.auth.token.email != null
+        ? request.auth.token.email.lower() : '';
+      let profile = /databases/$(database)/documents/kurichiyar_profiles/$(emailUid);
+      return isAppAdmin() || (isAuthenticated() && emailUid != '' &&
+        exists(profile) && (get(profile).data.get('role', '') in ['admin', 'super_admin'] ||
+          get(profile).data.get('is_admin', false) == true || get(profile).data.get('isAdmin', false) == true));
+    }
+
+    // Canonical email UID is authoritative for Tharavadu group membership.
+    function groupOwnerUid() {
+      return request.auth.token.email != null
+        ? request.auth.token.email.lower()
+        : request.auth.uid;
+    }
+
+    function groupProfileExists() {
+      return isAuthenticated() && exists(
+        /databases/$(database)/documents/kurichiyar_profiles/$(groupOwnerUid())
+      );
+    }
+
+    function approvedForTharavadu(groupData) {
+      let p = get(/databases/$(database)/documents/kurichiyar_profiles/$(groupOwnerUid())).data;
+      let groupName = groupData.get('tharavadu_name', '').lower();
+      return groupProfileExists() &&
+        (p.get('is_approved', false) == true || p.get('isApproved', false) == true ||
+         p.get('approval_status', '').lower() == 'approved' || p.get('status', '').lower() == 'approved') &&
+        p.get('is_blocked', false) != true && p.get('is_banned', false) != true &&
+        (p.get('tharavadu_name', '').lower() == groupName ||
+         p.get('tharavadu', '').lower() == groupName ||
+         p.get('mother_tharavadu', '').lower() == groupName ||
+         p.get('mother_tharavad_name', '').lower() == groupName ||
+         p.get('mothers_tarawad', '').lower() == groupName ||
+         (groupData.get('tharavadu_id', -1) > 0 &&
+          (p.get('tharavadu_id', -2) == groupData.get('tharavadu_id', -1) ||
+           p.get('mother_clan_id', -2) == groupData.get('tharavadu_id', -1) ||
+           p.get('father_clan_id', -2) == groupData.get('tharavadu_id', -1) ||
+           p.get('own_illam_id', -2) == groupData.get('tharavadu_id', -1) ||
+           p.get('mother_illam_id', -2) == groupData.get('tharavadu_id', -1))));
+    }
+
+    function canReadTharavaduGroup(groupData) {
+      return isTharavaduGroupAdmin() || approvedForTharavadu(groupData);
+    }
+
+    function isTharavaduGroupAdmin() {
+      let p = get(/databases/$(database)/documents/kurichiyar_profiles/$(groupOwnerUid())).data;
+      return isAppAdmin() || (groupProfileExists() &&
+        (p.get('role', '') in ['admin', 'super_admin'] ||
+         p.get('is_admin', false) == true || p.get('isAdmin', false) == true));
+    }
+
     // Helper function to verify if user is the valid Tharavadu Admin for this clan
     function isTharavaduAdmin(clanId) {
       return isAuthenticated() && (
@@ -684,7 +742,120 @@ service cloud.firestore {
     }
 
     // ========================================================================
-    // 11. DEFAULT DENY: All unhandled collections reject access
+    // 11. KURICHIYAR AI KNOWLEDGE BASE, SUPPORT TICKETS & REPORTS
+    // ========================================================================
+
+    match /ai_knowledge_base/{docId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+
+    // Private canonical-email 1:1 Admin Support; separate from user chats.
+    match /admin_support_chats/{emailUid} {
+      allow read: if isSupportOwner(emailUid) || isSupportAdmin();
+      allow create: if isSupportAdmin() || (isSupportOwner(emailUid) &&
+        request.resource.data.keys().hasAll(['user_uid', 'user_name', 'user_email', 'user_tharavadu', 'user_photo_url', 'last_message_preview', 'last_sender', 'last_message_at', 'unread_by_admin', 'unread_by_user', 'status', 'updated_at']) &&
+        request.resource.data.keys().hasOnly(['user_uid', 'user_name', 'user_email', 'user_tharavadu', 'user_photo_url', 'last_message_preview', 'last_sender', 'last_message_at', 'unread_by_admin', 'unread_by_user', 'status', 'last_auto_reply_at', 'updated_at']) &&
+        request.resource.data.user_uid == emailUid && request.resource.data.user_email.lower() == emailUid &&
+        request.resource.data.status == 'open' && request.resource.data.unread_by_user == 0);
+      allow update: if isSupportAdmin() || (isSupportOwner(emailUid) &&
+        request.resource.data.user_uid == emailUid && request.resource.data.user_email.lower() == emailUid &&
+        ((request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unread_by_user', 'updated_at']) &&
+          resource.data.get('unread_by_user', 0) > 0 && request.resource.data.unread_by_user == 0) ||
+         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['last_message_preview', 'last_sender', 'last_message_at', 'unread_by_admin', 'status', 'updated_at']) &&
+          request.resource.data.last_sender == 'user' && request.resource.data.status == 'open' &&
+          request.resource.data.unread_by_admin == resource.data.get('unread_by_admin', 0) + 1) ||
+         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['last_auto_reply_at', 'updated_at'])));
+      allow delete: if isSupportAdmin();
+
+      match /messages/{messageId} {
+        allow read: if isSupportOwner(emailUid) || isSupportAdmin();
+        allow create: if isSupportAdmin() || (isSupportOwner(emailUid) &&
+          request.resource.data.keys().hasAll(['sender_uid', 'sender_role', 'sender_name', 'type', 'text', 'media_url', 'created_at', 'read']) &&
+          request.resource.data.keys().hasOnly(['sender_uid', 'sender_role', 'sender_name', 'type', 'text', 'media_url', 'created_at', 'read']) &&
+          request.resource.data.sender_uid == emailUid &&
+          ((request.resource.data.sender_role == 'user' && request.resource.data.type in ['text', 'image']) ||
+           (request.resource.data.sender_role == 'system' && request.resource.data.type == 'system' &&
+            request.resource.data.text == 'സന്ദേശം ലഭിച്ചു. അഡ്മിൻ ഉടൻ മറുപടി നൽകും.')));
+        allow update, delete: if isSupportAdmin();
+      }
+    }
+
+    // Isolated Tharavadu group chat; member documents contain safe display fields only.
+    match /tharavadu_groups/{slug} {
+      allow read: if true;
+      allow create: if isTharavaduGroupAdmin() || approvedForTharavadu(request.resource.data);
+      allow update: if isTharavaduGroupAdmin() || (approvedForTharavadu(resource.data) && (
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['last_message_preview', 'last_message_at']) &&
+         request.resource.data.get('member_count', 0) == resource.data.get('member_count', 0)) ||
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['member_count']) &&
+         request.resource.data.get('member_count', 0) == resource.data.get('member_count', 0) + 1)));
+      allow delete: if isTharavaduGroupAdmin();
+
+      match /members/{uid} {
+        allow read: if canReadTharavaduGroup(get(/databases/$(database)/documents/tharavadu_groups/$(slug)).data) &&
+          (isTharavaduGroupAdmin() || (resource.data.get('is_blocked', false) != true && resource.data.get('visibility_mode', '') != 'selected_only'));
+        allow create, update: if isTharavaduGroupAdmin() || (uid == groupOwnerUid() &&
+          approvedForTharavadu(get(/databases/$(database)/documents/tharavadu_groups/$(slug)).data) &&
+          request.resource.data.keys().hasOnly(['uid', 'name', 'photo_url', 'tharavadu_name', 'is_blocked', 'visibility_mode']) &&
+          request.resource.data.get('is_blocked', false) != true &&
+          request.resource.data.get('visibility_mode', 'public') ==
+            get(/databases/$(database)/documents/kurichiyar_profiles/$(groupOwnerUid())).data.get('visibility_mode', 'public'));
+        allow delete: if isTharavaduGroupAdmin() || uid == groupOwnerUid();
+      }
+
+      match /messages/{messageId} {
+        allow read: if canReadTharavaduGroup(get(/databases/$(database)/documents/tharavadu_groups/$(slug)).data);
+        allow create: if canReadTharavaduGroup(get(/databases/$(database)/documents/tharavadu_groups/$(slug)).data) &&
+          request.resource.data.sender_uid == groupOwnerUid() &&
+          (get(/databases/$(database)/documents/tharavadu_groups/$(slug)).data.get('announcement_only', false) != true || isTharavaduGroupAdmin()) &&
+          (!get(/databases/$(database)/documents/tharavadu_groups/$(slug)).data.get('muted_uids', []).hasAny([groupOwnerUid()]) || isTharavaduGroupAdmin()) &&
+          request.resource.data.keys().hasOnly(['sender_uid', 'sender_name', 'sender_photo_url', 'type', 'text', 'media_url', 'thumbnail_url', 'file_name', 'duration_sec', 'file_size_bytes', 'reply_to', 'reactions', 'is_edited', 'is_deleted', 'deleted_for', 'created_at', 'updated_at']) &&
+          request.resource.data.type in ['text', 'image', 'audio', 'video', 'document', 'system'] &&
+          (request.resource.data.type != 'system' || isTharavaduGroupAdmin()) &&
+          ((request.resource.data.type == 'video' && request.resource.data.get('file_size_bytes', 0) <= 25 * 1024 * 1024) ||
+           (request.resource.data.type == 'document' && request.resource.data.get('file_size_bytes', 0) <= 10 * 1024 * 1024) ||
+           (request.resource.data.type == 'audio' && request.resource.data.get('duration_sec', 0) <= 180) ||
+           request.resource.data.type in ['text', 'image', 'system']);
+        allow update: if isTharavaduGroupAdmin() || (canReadTharavaduGroup(get(/databases/$(database)/documents/tharavadu_groups/$(slug)).data) &&
+          ((resource.data.sender_uid == groupOwnerUid() && request.time < resource.data.created_at + duration.value(15, 'm') &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'is_edited', 'updated_at', 'is_deleted', 'media_url'])) ||
+           (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions']) ||
+            (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted_for']) &&
+             request.resource.data.get('deleted_for', []).hasAll(resource.data.get('deleted_for', [])) &&
+             request.resource.data.get('deleted_for', []).hasAny([groupOwnerUid()])))));
+        allow delete: if isTharavaduGroupAdmin();
+      }
+    }
+
+    match /group_message_reports/{reportId} {
+      allow create: if isAuthenticated() && request.resource.data.reporter_uid == groupOwnerUid() &&
+        request.resource.data.keys().hasOnly(['group_id', 'message_id', 'reporter_uid', 'reason', 'created_at', 'status']) &&
+        exists(/databases/$(database)/documents/tharavadu_groups/$(request.resource.data.group_id)) &&
+        canReadTharavaduGroup(get(/databases/$(database)/documents/tharavadu_groups/$(request.resource.data.group_id)).data);
+      allow read, update, delete: if isTharavaduGroupAdmin();
+    }
+
+    match /support_tickets/{ticketId} {
+      allow read: if isAuthenticated() && (resource == null || resource.data.user_id == request.auth.uid || isAppAdmin());
+      allow create: if isAuthenticated();
+      allow update, delete: if isAppAdmin();
+    }
+
+    match /reports/{reportId} {
+      allow read: if isAuthenticated() && (resource == null || resource.data.reporter_id == request.auth.uid || isAppAdmin());
+      allow create: if isAuthenticated();
+      allow update, delete: if isAppAdmin();
+    }
+
+    // Public landing page settings (read by web & app; admin-only write).
+    match /site_config/public_settings {
+      allow read: if true;
+      allow write: if isSupportAdmin();
+    }
+
+    // ========================================================================
+    // 12. DEFAULT DENY: All unhandled collections reject access
     // ========================================================================
     match /{document=**} {
       allow read, write: if false;

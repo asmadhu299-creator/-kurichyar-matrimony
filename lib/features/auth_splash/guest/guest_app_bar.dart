@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/widgets/notification_bell_icon.dart';
 
 class GuestAppBar extends StatelessWidget implements PreferredSizeWidget {
@@ -34,12 +35,12 @@ class GuestAppBar extends StatelessWidget implements PreferredSizeWidget {
         const NotificationBellIcon(),
         IconButton(
           icon: const Icon(Icons.settings_outlined, color: Colors.white),
-          tooltip: 'ക്രമീകരണങ്ങൾ (Settings)',
+          tooltip: AppStrings.of(context, 'settings'),
           onPressed: onOpenSettings,
         ),
         IconButton(
           icon: const Icon(Icons.person_add_alt_1, color: Colors.amber),
-          tooltip: 'Register',
+          tooltip: AppStrings.of(context, 'register'),
           onPressed: onOpenRegister,
         ),
         const SizedBox(width: 4),

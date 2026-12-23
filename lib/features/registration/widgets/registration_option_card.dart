@@ -138,18 +138,18 @@ class RegistrationOptionCard extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 8),
-
-            // English subtitle
-            Text(
-              titleEnglish,
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF64748B),
-                letterSpacing: 0.1,
+            if (titleEnglish.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                titleEnglish,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF64748B),
+                  letterSpacing: 0.1,
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 6),
 
             // Short Description

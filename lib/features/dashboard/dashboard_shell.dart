@@ -13,9 +13,9 @@ import '../../core/services/main_screen_access_guard.dart';
 import '../../core/services/network_error_classifier.dart';
 import '../../core/services/session_identity_guard.dart';
 import '../../core/utils/mock_data.dart';
+import '../../core/localization/app_strings.dart';
 import '../../main.dart' show KurichiyarMatrimonyApp;
 import '../../core/widgets/ad_banner_widget.dart';
-import '../../l10n/app_localizations.dart';
 import '../chat/chat_tab.dart';
 import '../matching/matches_page.dart';
 import '../settings/settings_page.dart';
@@ -24,6 +24,7 @@ import 'profile_tab.dart';
 import 'services/dashboard_approval_watcher.dart';
 import 'services/dashboard_matches_helper.dart';
 import 'services/dashboard_startup_helper.dart';
+import 'services/drawer_profile_cache.dart';
 import 'widgets/dashboard_app_bar.dart';
 import 'widgets/dashboard_bottom_nav.dart';
 import 'widgets/dashboard_drawer.dart';
@@ -75,6 +76,9 @@ class _DashboardShellState extends State<DashboardShell>
         MainScreenAccessGuard.hasApprovedEmailUid(widget.verifiedEmailUid) ||
             MainScreenAccessGuard.hasRecentSessionVerification(initialUid);
 
+    if (initialUid.isNotEmpty) {
+      unawaited(DrawerProfileCache.instance.hydrateFromPrefs(initialUid));
+    }
     if (widget.initialProfile != null &&
         hasVerifiedApproval) {
       try {
@@ -86,6 +90,7 @@ class _DashboardShellState extends State<DashboardShell>
         )) {
           _verifiedInitialProfile = profile;
           MockData().registerUser(profile);
+          unawaited(DrawerProfileCache.instance.updateFromProfile(profile));
         }
       } catch (_) {}
     }
@@ -116,6 +121,15 @@ class _DashboardShellState extends State<DashboardShell>
       }
       await _recoverUserIfMissing();
       if (!mounted || _isEvicting) return;
+      final activeProfile = MockData().currentUser ?? _verifiedInitialProfile;
+      if (activeProfile != null) {
+        unawaited(
+          DrawerProfileCache.instance.updateFromProfile(
+            activeProfile,
+            context: context,
+          ),
+        );
+      }
       final uid = MockData().currentUser?.id ?? initialUid;
       await _approvalWatcher.startListening(context, uid);
       if (!mounted ||
@@ -238,12 +252,11 @@ class _DashboardShellState extends State<DashboardShell>
         ),
       );
     }
-    final l10n = AppLocalizations.of(context);
     final titles = [
-      'Kurichiyar Matrimony',
-      l10n?.matches ?? 'Matches',
-      l10n?.chat ?? 'Inbox',
-      'എന്റെ പ്രൊഫൈൽ',
+      AppStrings.of(context, 'appTitle'),
+      AppStrings.of(context, 'tabMatches'),
+      AppStrings.of(context, 'tabChats'),
+      AppStrings.of(context, 'myProfile'),
     ];
     return ListenableBuilder(
       listenable: MockData(),
@@ -284,7 +297,7 @@ class _DashboardShellState extends State<DashboardShell>
                     const Duration(seconds: 2)) {
               _lastBackPressTime = now;
               ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Press back again to exit')));
+                  SnackBar(content: Text(AppStrings.of(context, 'exitHint'))));
               return;
             }
             SystemNavigator.pop();
@@ -295,10 +308,10 @@ class _DashboardShellState extends State<DashboardShell>
                 title: titles[_currentIndex], onOpenSettings: _openSettings),
             drawer: DashboardDrawer(user: u, onOpenSettings: _openSettings),
             body: Column(children: [
-              const AdBannerWidget(),
+              const AdBannerWidget(key: ValueKey('home-top-banner')),
               Expanded(
                   child: IndexedStack(index: _currentIndex, children: tabs)),
-              const AdBannerWidget()
+              const AdBannerWidget(key: ValueKey('home-bottom-banner'))
             ]),
             bottomNavigationBar: DashboardBottomNav(
               currentTabIndex: _currentIndex,

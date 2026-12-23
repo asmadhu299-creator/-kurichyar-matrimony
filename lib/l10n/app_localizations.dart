@@ -397,7 +397,7 @@ abstract class AppLocalizations {
   /// No description provided for @termsAndConditionsMl.
   ///
   /// In en, this message translates to:
-  /// **'ഈ ആപ്ലിക്കേഷന്റെ നിബന്ധനകളും വ്യവസ്ഥകളും ഞാൻ അംഗീകരിക്കുന്നു'**
+  /// **'I agree to the Terms & Conditions of this application.'**
   String get termsAndConditionsMl;
 
   /// No description provided for @termsAndConditionsEn.

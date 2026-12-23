@@ -5,6 +5,7 @@ import '../../../core/services/feature_toggle_service.dart';
 import '../public_hub_memberships_page.dart';
 import 'admin_app_update_tab.dart';
 import 'admin_data_reset_card.dart';
+import 'admin_public_site_settings_card.dart';
 import 'admin_support_contact_tab.dart';
 import 'admin_toggle_card.dart';
 import 'admin_toggle_sheet_helper.dart';
@@ -74,6 +75,8 @@ class _AdminFeatureTogglePanelState extends State<AdminFeatureTogglePanel> {
               value: isFamilyTreeEnabled,
               onChanged: (v) => _updateFeatureToggle('is_family_tree_enabled', v),
             ),
+            const SizedBox(height: 16),
+            const AdminPublicSiteSettingsCard(),
             const SizedBox(height: 16),
             const AdminDataResetCard(),
           ],

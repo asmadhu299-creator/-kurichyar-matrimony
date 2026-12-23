@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:kurichiyar_matrimony/l10n/app_localizations.dart';
 import '../../core/models/models.dart';
@@ -188,7 +189,7 @@ class TharavaduProfileCardItem extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            isMl ? '${profile.age} വയസ്സ്' : '${profile.age} Yrs',
+            AppStrings.of(context, 'ageYears', args: {'age': '${profile.age}'}),
             style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w600,

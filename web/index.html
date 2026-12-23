@@ -187,7 +187,7 @@
       });
     });
 
-    // Register Service Worker
+    // Register Firebase Messaging Service Worker (Flutter bootstrap manages its own worker).
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
         navigator.serviceWorker.register('firebase-messaging-sw.js').then(
@@ -196,14 +196,6 @@
           },
           function (err) {
             console.log('Firebase Messaging ServiceWorker registration failed: ', err);
-          }
-        );
-        navigator.serviceWorker.register('flutter_service_worker.js?v=' + Date.now()).then(
-          function (registration) {
-            console.log('Flutter ServiceWorker registration successful with scope: ', registration.scope);
-          },
-          function (err) {
-            console.log('Flutter ServiceWorker registration failed: ', err);
           }
         );
       });
@@ -303,12 +295,6 @@
     <img class="center" src="splash/img/light-1x.png" alt="Splash">
   </picture>
 
-  <script>
-    window._flutter = window._flutter || {};
-    window._flutter.buildConfig = {
-      renderer: "auto"
-    };
-  </script>
   <script src="flutter_bootstrap.js" async=""></script>
 </body>
 </html>

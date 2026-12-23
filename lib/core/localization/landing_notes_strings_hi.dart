@@ -1,0 +1,22 @@
+/// Pure Hindi strings for photo overlay, Community Notes, and Web Landing.
+const Map<String, String> appLandingNotesStringsHi = {
+  'ageShort': '{age} वर्ष',
+  'communityNotesTitle': 'समुदाय नोट्स',
+  'communityNotesFallback': 'सत्यापित प्रोफ़ाइल, पारिवारिक विरासत और महत्वपूर्ण सूचनाएं।',
+  'webLandingSubtitle': 'आधिकारिक समुदाय वैवाहिक मंच',
+  'webRegisterOnlyCta': 'अभी पंजीकरण करें',
+  'appLinksTitle': 'ऐप इंस्टॉल करें',
+  'downloadAndroidApp': 'एंड्रॉइड ऐप डाउनलोड करें',
+  'openPlayStore': 'प्ले स्टोर खोलें',
+  'noInstallLinksYet': 'ऐप डाउनलोड लिंक शीघ्र उपलब्ध होंगे।',
+  'watchPromoVideo': 'प्रचार वीडियो देखें',
+  'openMoietyChecker': 'गोत्र मिलान जांच खोलें',
+  'linkOpenFailed': 'लिंक खोला नहीं जा सका।',
+  'siteSettingsAdminTitle': 'सार्वजनिक वेब पृष्ठ सेटिंग्स',
+  'apkUrlLabel': 'ऐप डाउनलोड लिंक',
+  'playStoreUrlLabel': 'प्ले स्टोर लिंक',
+  'youtubeUrlLabel': 'वीडियो लिंक',
+  'youtubeTitleLabel': 'वीडियो शीर्षक',
+  'registerOnlyToggle': 'केवल पंजीकरण वेब मोड',
+  'settingsSavedMsg': 'वेब सेटिंग्स सहेजी गईं।',
+};

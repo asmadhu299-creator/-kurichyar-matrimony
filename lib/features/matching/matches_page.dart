@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/utils/mock_data.dart';
 import 'controllers/matching_controller.dart';
 import 'widgets/match_profile_card.dart';
@@ -47,15 +48,15 @@ class _MatchesScreenState extends State<MatchesScreen> {
               ),
             );
           }
-          return const Scaffold(
-            backgroundColor: Color(0xFF0F2027),
+          return Scaffold(
+            backgroundColor: const Color(0xFF0F2027),
             body: Center(
               child: Padding(
-                padding: EdgeInsets.all(24.0),
+                padding: const EdgeInsets.all(24.0),
                 child: Text(
-                  'മാട്രിമോണി പ്രൊഫൈൽ പൂർത്തിയാക്കിയവർക്ക് മാത്രമേ പൊരുത്തങ്ങൾ കാണാൻ കഴിയൂ.\n(Only completed matrimony profiles can view matches.)',
+                  AppStrings.of(context, 'matchesRequireCompleteProfile'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white70, fontSize: 16, height: 1.5),
+                  style: const TextStyle(color: Colors.white70, fontSize: 16, height: 1.5),
                 ),
               ),
             ),
@@ -66,9 +67,9 @@ class _MatchesScreenState extends State<MatchesScreen> {
           backgroundColor: Colors.transparent,
           appBar: widget.showAppBar
               ? AppBar(
-                  title: const Text(
-                    'Find Partner',
-                    style: TextStyle(
+                  title: Text(
+                    AppStrings.of(context, 'findPartner'),
+                    style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
                     ),

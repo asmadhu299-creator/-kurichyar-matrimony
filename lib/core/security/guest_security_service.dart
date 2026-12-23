@@ -1,4 +1,5 @@
 import 'dart:ui';
+import '../localization/app_strings.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/models.dart';
@@ -268,9 +269,9 @@ class GuestSecurityService {
                     ),
                   ),
                   icon: const Icon(Icons.login_rounded),
-                  label: const Text(
-                    'രജിസ്റ്റർ / ലോഗിൻ ചെയ്യുക (Register / Login)',
-                    style: TextStyle(
+                  label: Text(
+                    AppStrings.of(ctx, 'registerOrLogin'),
+                    style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
                     ),

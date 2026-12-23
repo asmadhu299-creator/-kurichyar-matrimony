@@ -1,8 +1,8 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-/// 30 Dedicated Android notification channels initialized on startup.
+/// 31 Dedicated Android notification channels initialized on startup.
 /// - 'kym_ch_match_ready' uses custom sound ('match_found').
-/// - All 29 other channels use standard system default notification sound (sound: null).
+/// - All other channels use standard system notification sound (sound: null).
 const List<AndroidNotificationChannel> kAppNotificationChannels = [
   // 1. Match Ready & Compatibility Match (ONLY CUSTOM SOUND)
   AndroidNotificationChannel(
@@ -73,6 +73,17 @@ const List<AndroidNotificationChannel> kAppNotificationChannels = [
     importance: Importance.max,
     playSound: true,
     audioAttributesUsage: AudioAttributesUsage.notification,
+    enableVibration: true,
+    showBadge: true,
+  ),
+
+  // Private one-to-one admin support, separate from member and clan chats.
+  AndroidNotificationChannel(
+    'admin_support_channel',
+    'Admin Support (അഡ്മിൻ സപ്പോർട്ട്)',
+    description: 'Private replies from Admin Support',
+    importance: Importance.max,
+    playSound: true,
     enableVibration: true,
     showBadge: true,
   ),

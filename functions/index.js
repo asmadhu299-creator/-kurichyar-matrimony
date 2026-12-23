@@ -3,6 +3,8 @@ const admin = require("firebase-admin");
 const cors = require("cors")({ origin: true });
 const crypto = require("crypto");
 const nodemailer = require("nodemailer");
+const { onRequest: onRequestV2 } = require("firebase-functions/v2/https");
+const { defineSecret } = require("firebase-functions/params");
 
 if (!admin.apps.length) {
   admin.initializeApp();
@@ -10,6 +12,15 @@ if (!admin.apps.length) {
 
 const db = admin.firestore();
 const auth = admin.auth();
+const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
+const { createAskKurichiyarAi } = require("./ask_kurichiyar_ai");
+exports.askKurichiyarAi = createAskKurichiyarAi({
+  admin,
+  db,
+  auth,
+  onRequest: onRequestV2,
+  secret: GEMINI_API_KEY,
+});
 
 const otpTransporter = nodemailer.createTransport({
   host: "smtp.gmail.com",
@@ -198,8 +209,25 @@ exports.createCashfreeOrder = functions.https.onRequest(async (req, res) => {
       const durationMonths = subscriptionProduct?.durationMonths ??
         (productId === "guest_pass" || productId === "compatibility_pass" ? 12 : 0);
       const isLifetime = subscriptionProduct?.lifetime === true;
-      const email = typeof decoded.email === "string" ? decoded.email.trim().toLowerCase() : "";
-      if (!email) return res.status(400).json({ error: "VERIFIED_EMAIL_REQUIRED" });
+      const userProfile = (await db.collection("kurichiyar_profiles").doc(callerUid).get()).data() ||
+        (await db.collection("kurichiyar_profiles").doc(emailUid).get()).data() || {};
+
+      let email = typeof decoded.email === "string" ? decoded.email.trim().toLowerCase() : "";
+      if (!email && userProfile.email) {
+        email = String(userProfile.email).trim().toLowerCase();
+      }
+      if (!email && userProfile.email_uid && String(userProfile.email_uid).includes("@")) {
+        email = String(userProfile.email_uid).trim().toLowerCase();
+      }
+      if (!email && String(req.body?.customer_email || "").includes("@")) {
+        email = String(req.body.customer_email).trim().toLowerCase();
+      }
+      if (!email && emailUid.includes("@")) {
+        email = emailUid;
+      }
+      if (!email) {
+        email = `${callerUid.replace(/[^a-zA-Z0-9]/g, "")}@kurichiyarmatrimony.app`;
+      }
 
       const existing = await db.collection("cashfree_orders")
         .where("email_uid", "==", emailUid)
@@ -274,6 +302,26 @@ exports.createCashfreeOrder = functions.https.onRequest(async (req, res) => {
         }
         return res.status(409).json({ error: "ORDER_IN_PROGRESS" });
       }
+
+      // Cashfree customer_id must contain alphanumeric, '_', and '-' ONLY.
+      // Replaces '@' and '.' with '_' and removes any other symbols.
+      const rawCustomerId = String(req.body?.customer_id || callerUid || emailUid).trim();
+      const safeCustomerId = rawCustomerId
+        .replace(/@/g, "_")
+        .replace(/\./g, "_")
+        .replace(/[^a-zA-Z0-9_-]/g, "_")
+        .slice(0, 48) || `cust_${Date.now()}`;
+
+      const rawPhone = String(req.body?.customer_phone || userProfile.phone || userProfile.guardian_phone || "9999999999");
+      const cleanPhoneDigits = rawPhone.replace(/\D/g, "");
+      const safeCustomerPhone = cleanPhoneDigits.length >= 10
+        ? cleanPhoneDigits.slice(-10)
+        : "9999999999";
+
+      const safeCustomerName = String(
+        req.body?.customer_name || userProfile.name || "Community Member"
+      ).trim().slice(0, 100);
+
       const orderId = proposedOrderId;
       const orderBody = {
         order_id: orderId,
@@ -281,10 +329,10 @@ exports.createCashfreeOrder = functions.https.onRequest(async (req, res) => {
         order_currency: "INR",
         order_expiry_time: orderExpiry,
         customer_details: {
-          customer_id: callerUid,
-          customer_phone: String(req.body?.customer_phone || "9999999999").replace(/\D/g, "").slice(-10) || "9999999999",
+          customer_id: safeCustomerId,
+          customer_phone: safeCustomerPhone,
           customer_email: email,
-          customer_name: String(req.body?.customer_name || "Community Member").trim().slice(0, 100),
+          customer_name: safeCustomerName,
         },
       };
       const response = await fetch(`${cashfreeApiBase()}/orders`, {
@@ -300,9 +348,21 @@ exports.createCashfreeOrder = functions.https.onRequest(async (req, res) => {
       });
       const cashfree = await response.json().catch(() => ({}));
       if (!response.ok || !cashfree.payment_session_id) {
-        console.error("[createCashfreeOrder] Cashfree order creation failed", response.status);
-        await lockRef.set({ status: "FAILED", updated_at: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
-        return res.status(502).json({ error: "ORDER_CREATION_FAILED" });
+        console.error(
+          "[createCashfreeOrder] Cashfree order creation failed",
+          "HTTP Status:", response.status,
+          "Cashfree Error:", JSON.stringify(cashfree)
+        );
+        await lockRef.set({
+          status: "FAILED",
+          error_detail: cashfree?.message || "Cashfree order creation rejected",
+          updated_at: admin.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+        return res.status(502).json({
+          error: "ORDER_CREATION_FAILED",
+          status_code: response.status,
+          message: cashfree?.message || "Cashfree order rejected by gateway"
+        });
       }
 
       await db.collection("cashfree_orders").doc(orderId).create({
@@ -1291,3 +1351,382 @@ exports.sendEmailOtp = functions.https.onRequest(async (req, res) => {
   });
 });
 
+// ============================================================================
+// 8. KURICHIYAR AI VOICE AGENT BACKEND & TOOL CALL DISPATCHER
+// ============================================================================
+exports.dispatchAiToolCall = functions.https.onRequest(async (req, res) => {
+  return cors(req, res, async () => {
+    try {
+      if (req.method !== "POST") {
+        return res.status(405).json({ success: false, error: "Only POST method allowed" });
+      }
+
+      // Optional Auth Token Verification
+      let decodedToken = null;
+      const authHeader = req.headers.authorization || "";
+      if (authHeader.startsWith("Bearer ")) {
+        const idToken = authHeader.split("Bearer ")[1].trim();
+        try {
+          decodedToken = await auth.verifyIdToken(idToken);
+        } catch (e) {
+          console.warn("[dispatchAiToolCall] Token verification notice:", e.message);
+        }
+      }
+
+      const { action, params = {}, emailUid: reqEmailUid } = req.body || {};
+      if (!action) {
+        return res.status(400).json({ success: false, error: "action is required" });
+      }
+
+      const activeEmailUid = decodedToken
+        ? normalizedEmailUid(decodedToken)
+        : (reqEmailUid || params.emailUid || params.userId || "").trim().toLowerCase();
+
+      switch (action) {
+        // 1. getUserProfile
+        case "getUserProfile": {
+          if (!activeEmailUid) {
+            return res.status(200).json({ success: false, error: "Unauthenticated request" });
+          }
+          const doc = await db.collection("kurichiyar_profiles").doc(activeEmailUid).get();
+          if (!doc.exists) {
+            return res.status(200).json({ success: false, message: "പ്രൊഫൈൽ കണ്ടെത്തിയില്ല" });
+          }
+          const data = doc.data();
+          return res.status(200).json({
+            success: true,
+            profile: {
+              id: doc.id,
+              name: data.name || "അംഗം",
+              age: data.age || 0,
+              gender: data.gender || "male",
+              email: data.email || activeEmailUid,
+              phone: maskPhoneNumber(data.phone || data.guardian_phone),
+              father_tharavadu: data.father_tharavadu || "",
+              mother_tharavadu: data.mother_tharavadu || "",
+              approval_status: data.approval_status || "pending",
+              is_approved: data.is_approved === true,
+              subscription_tier: data.subscription_tier || "free",
+              curated_match_uids: data.curated_match_uids || [],
+              photo_allowed_uids: data.photo_allowed_uids || [],
+            },
+          });
+        }
+
+        // 2. getRegistrationStatus
+        case "getRegistrationStatus": {
+          if (!activeEmailUid) {
+            return res.status(200).json({ success: false, error: "Unauthenticated request" });
+          }
+          const doc = await db.collection("kurichiyar_profiles").doc(activeEmailUid).get();
+          if (!doc.exists) {
+            return res.status(200).json({
+              success: true,
+              status: "unregistered",
+              message: "രജിസ്ട്രേഷൻ പൂർത്തിയാക്കിയിട്ടില്ല. ദയവായി അപേക്ഷ സമർപ്പിക്കുക.",
+            });
+          }
+          const data = doc.data();
+          const isSubmitted = data.is_submitted === true || data.registration_status === "SUBMITTED";
+          return res.status(200).json({
+            success: true,
+            status: isSubmitted ? "submitted" : "in_progress",
+            is_registered: true,
+            is_submitted: isSubmitted,
+            has_mandatory_details: Boolean(data.name && data.age && (data.father_tharavadu || data.mother_tharavadu)),
+          });
+        }
+
+        // 3. getApprovalStatus
+        case "getApprovalStatus": {
+          if (!activeEmailUid) {
+            return res.status(200).json({ success: false, error: "Unauthenticated request" });
+          }
+          const doc = await db.collection("kurichiyar_profiles").doc(activeEmailUid).get();
+          if (!doc.exists) {
+            return res.status(200).json({ success: true, status: "unregistered" });
+          }
+          const data = doc.data();
+          const isApproved = hasStrictApprovedConsent(data);
+          const rawStatus = (data.approval_status || "pending").toLowerCase();
+          return res.status(200).json({
+            success: true,
+            status: isApproved ? "approved" : (data.is_blocked ? "blocked" : rawStatus),
+            is_approved: isApproved,
+            consent_accepted: data.waiting_consent_accepted === true,
+            message: isApproved
+              ? "താങ്കളുടെ പ്രൊഫൈൽ അഡ്മിൻ അപ്രൂവ് ചെയ്തിട്ടുണ്ട്."
+              : "താങ്കളുടെ പ്രൊഫൈൽ അഡ്മിൻ പരിശോധനയിലാണ്. അപ്രൂവൽ ലഭിച്ച ശേഷം മാച്ചുകൾ ലഭ്യമാകും.",
+          });
+        }
+
+        // 4. getTharavaduInformation
+        case "getTharavaduInformation": {
+          if (!activeEmailUid) {
+            return res.status(200).json({ success: false, error: "Unauthenticated request" });
+          }
+          const doc = await db.collection("kurichiyar_profiles").doc(activeEmailUid).get();
+          const data = doc.data() || {};
+          const fatherTharavadu = data.father_tharavadu || "";
+          const motherTharavadu = data.mother_tharavadu || "";
+          const fatherMoiety = normalizeCategory(data.father_category || fatherTharavadu);
+          const motherMoiety = normalizeCategory(data.mother_category || motherTharavadu);
+          return res.status(200).json({
+            success: true,
+            father_tharavadu: fatherTharavadu,
+            mother_tharavadu: motherTharavadu,
+            father_group: fatherMoiety,
+            mother_group: motherMoiety,
+            description: `പിതൃ തറവാട്: ${fatherTharavadu || "നൽകിയിട്ടില്ല"} (${fatherMoiety || "ഗ്രൂപ്പ് 1"}), മാതൃ തറവാട്: ${motherTharavadu || "നൽകിയിട്ടില്ല"} (${motherMoiety || "ഗ്രൂപ്പ് 2"})`,
+          });
+        }
+
+        // 5. getGroupInformation
+        case "getGroupInformation": {
+          return res.status(200).json({
+            success: true,
+            group_a: {
+              name: "Panthi (പന്തി)",
+              description: "ഗ്രൂപ്പ് എ (പന്തി) തറവാടുകൾ. ബന്ധു (ഗ്രൂപ്പ് ബി) തറവാടുകളുമായി മാത്രം വിവാഹബന്ധം അനുവദനീയമാണ്.",
+            },
+            group_b: {
+              name: "Bandhu (ബന്ധു)",
+              description: "ഗ്രൂപ്പ് ബി (ബന്ധു) തറവാടുകൾ. പന്തി (ഗ്രൂപ്പ് എ) തറവാടുകളുമായി മാത്രം വിവാഹബന്ധം അനുവദനീയമാണ്.",
+            },
+            rule: "ഒരേ ഗ്രൂപ്പിൽപ്പെട്ട തറവാടുകൾ തമ്മിൽ (പന്തി-പന്തി, ബന്ധു-ബന്ധു) വിവാഹബന്ധം കർശനമായി നിരോധിച്ചിരിക്കുന്നു.",
+          });
+        }
+
+        // 6. checkMatchingEligibility
+        case "checkMatchingEligibility": {
+          const { candidateUid, candidateMoiety, candidateMotherTharavadu } = params;
+          if (!activeEmailUid) {
+            return res.status(200).json({ success: false, error: "Unauthenticated request" });
+          }
+          const myDoc = await db.collection("kurichiyar_profiles").doc(activeEmailUid).get();
+          if (!myDoc.exists) {
+            return res.status(200).json({ success: false, isEligible: false, reason: "PROFILE_NOT_FOUND" });
+          }
+          const myData = myDoc.data();
+          const myMoiety = normalizeCategory(myData.father_category || myData.father_tharavadu);
+          const myMotherTharavadu = String(myData.mother_tharavadu || "").trim().toLowerCase();
+
+          let candMoiety = normalizeCategory(candidateMoiety);
+          let candMotherTharavadu = String(candidateMotherTharavadu || "").trim().toLowerCase();
+
+          if (candidateUid && (!candMoiety || !candMotherTharavadu)) {
+            const candDoc = await db.collection("kurichiyar_profiles").doc(candidateUid).get();
+            if (candDoc.exists) {
+              const cData = candDoc.data();
+              candMoiety = normalizeCategory(cData.father_category || cData.father_tharavadu);
+              candMotherTharavadu = String(cData.mother_tharavadu || "").trim().toLowerCase();
+            }
+          }
+
+          if (myMoiety && candMoiety && myMoiety === candMoiety) {
+            return res.status(200).json({
+              success: true,
+              isEligible: false,
+              reason: "SAME_MOIETY_PROHIBITED",
+              message: `അനുവദനീയമല്ല: രണ്ടുപേരും ഒരേ ഗ്രൂപ്പിൽപ്പട്ടവരാണ് (${myMoiety}).`,
+            });
+          }
+
+          if (myMotherTharavadu && candMotherTharavadu && myMotherTharavadu === candMotherTharavadu) {
+            return res.status(200).json({
+              success: true,
+              isEligible: false,
+              reason: "SAME_MOTHER_THARAVADU_PROHIBITED",
+              message: "അനുവദനീയമല്ല: അമ്മയുടെ തറവാട് ഒന്നാണ്.",
+            });
+          }
+
+          return res.status(200).json({
+            success: true,
+            isEligible: true,
+            reason: "MATCH_ELIGIBLE",
+            message: "സാധുവായ പൊരുത്തം: ആചാരപരമായി വിവാഹബന്ധം അനുവദനീയമാണ്.",
+          });
+        }
+
+        // 7. searchEligibleMatches
+        case "searchEligibleMatches": {
+          if (!activeEmailUid) {
+            return res.status(200).json({ success: false, error: "Unauthenticated request" });
+          }
+          const myDoc = await db.collection("kurichiyar_profiles").doc(activeEmailUid).get();
+          if (!myDoc.exists) {
+            return res.status(200).json({ success: true, matches: [] });
+          }
+          const myData = myDoc.data();
+          const targetGender = (myData.gender || "").toLowerCase() === "female" ? "male" : "female";
+          const myMoiety = normalizeCategory(myData.father_category || myData.father_tharavadu);
+          const curatedUids = Array.isArray(myData.curated_match_uids) ? myData.curated_match_uids : [];
+
+          const snap = await db.collection("kurichiyar_profiles")
+            .where("is_approved", "==", true)
+            .where("gender", "==", targetGender)
+            .limit(30)
+            .get();
+
+          const matches = [];
+          for (const doc of snap.docs) {
+            const data = doc.data();
+            const candUid = doc.id;
+            if (curatedUids.length > 0 && !curatedUids.includes(candUid) && !curatedUids.includes(data.email)) {
+              continue;
+            }
+            const candMoiety = normalizeCategory(data.father_category || data.father_tharavadu);
+            if (myMoiety && candMoiety && myMoiety === candMoiety) {
+              continue;
+            }
+            matches.push({
+              id: doc.id,
+              name: data.name || "അംഗം",
+              age: data.age || 0,
+              father_tharavadu: data.father_tharavadu || "",
+              mother_tharavadu: data.mother_tharavadu || "",
+              district: data.district || "",
+            });
+          }
+
+          return res.status(200).json({
+            success: true,
+            count: matches.length,
+            matches: matches.slice(0, 10),
+          });
+        }
+
+        // 8. getMembershipStatus
+        case "getMembershipStatus": {
+          if (!activeEmailUid) {
+            return res.status(200).json({ success: false, error: "Unauthenticated request" });
+          }
+          const doc = await db.collection("kurichiyar_profiles").doc(activeEmailUid).get();
+          const data = doc.data() || {};
+          return res.status(200).json({
+            success: true,
+            tier: data.subscription_tier || "free",
+            views_used: data.profile_views_used || 0,
+            view_quota: data.view_quota || 50,
+            is_premium: data.is_premium === true,
+            is_lifetime: data.is_lifetime_paid === true,
+          });
+        }
+
+        // 9. getPaymentStatus
+        case "getPaymentStatus": {
+          if (!activeEmailUid) {
+            return res.status(200).json({ success: false, error: "Unauthenticated request" });
+          }
+          const txSnap = await db.collection("transactions")
+            .where("user_id", "==", activeEmailUid)
+            .orderBy("created_at", "desc")
+            .limit(5)
+            .get();
+          const transactions = txSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+          return res.status(200).json({
+            success: true,
+            count: transactions.length,
+            recent_transactions: transactions,
+          });
+        }
+
+        // 10. getAppRules
+        case "getAppRules": {
+          const kbSnap = await db.collection("ai_knowledge_base").get();
+          const rules = {};
+          kbSnap.forEach(d => {
+            rules[d.id] = d.data();
+          });
+          return res.status(200).json({
+            success: true,
+            rules: rules,
+            community_rules: "കുറിച്ച്യർ ഗോത്ര ആചാരങ്ങൾ അനുസരിച്ച് ഒരേ ഗോത്രക്കാർ (പന്തി-പന്തി, ബന്ധു-ബന്ധു) തമ്മിൽ വിവാഹം അനുവദനീയമല്ല.",
+          });
+        }
+
+        // 11. createSupportRequest
+        case "createSupportRequest": {
+          const { category = "General", description = "" } = params;
+          if (!activeEmailUid) {
+            return res.status(200).json({ success: false, error: "Unauthenticated request" });
+          }
+          const ref = await db.collection("support_tickets").add({
+            user_id: activeEmailUid,
+            category: category,
+            description: description || "Voice AI generated support inquiry",
+            status: "open",
+            created_at: admin.firestore.FieldValue.serverTimestamp(),
+          });
+          return res.status(200).json({
+            success: true,
+            ticket_id: ref.id,
+            message: "താങ്കളുടെ സപ്പോർട്ട് റിക്വസ്റ്റ് വിജയകരമായി രജിസ്റ്റർ ചെയ്തു.",
+          });
+        }
+
+        // 12. reportUser
+        case "reportUser": {
+          const { targetUid, reason = "" } = params;
+          if (!activeEmailUid || !targetUid) {
+            return res.status(200).json({ success: false, error: "targetUid is required" });
+          }
+          const ref = await db.collection("reports").add({
+            reporter_id: activeEmailUid,
+            target_id: targetUid,
+            reason: reason || "Inappropriate behavior reported via Voice AI",
+            status: "pending_review",
+            created_at: admin.firestore.FieldValue.serverTimestamp(),
+          });
+          return res.status(200).json({
+            success: true,
+            report_id: ref.id,
+            message: "റിപ്പോർട്ട് സമർപ്പിച്ചു. അഡ്മിൻ പാനൽ ഉടൻ പരിശോധിക്കുന്നതാണ്.",
+          });
+        }
+
+        // 13. getAppNavigation
+        case "getAppNavigation": {
+          const query = String(params.query || req.body.query || "").trim().toLowerCase();
+          let route = "/home";
+          let label = "Home";
+
+          if (query.includes("പ്രൊഫൈൽ") || query.includes("profile") || query.includes("ഫോട്ടോ")) {
+            route = "/profile";
+            label = "My Profile";
+          } else if (query.includes("മാച്ച്") || query.includes("match") || query.includes("പൊരുത്തം")) {
+            route = "/matches";
+            label = "Matches";
+          } else if (query.includes("സ്റ്റാറ്റസ്") || query.includes("status") || query.includes("അപ്രൂവൽ") || query.includes("waiting")) {
+            route = "/waiting";
+            label = "Approval Status";
+          } else if (query.includes("സെറ്റിംഗ്സ്") || query.includes("settings")) {
+            route = "/settings";
+            label = "Settings";
+          } else if (query.includes("പ്ലാൻ") || query.includes("subscription") || query.includes("പണം") || query.includes("സബ്സ്ക്രിപ്ഷൻ")) {
+            route = "/subscriptions";
+            label = "Subscriptions";
+          } else if (query.includes("ചെക്കർ") || query.includes("moiety") || query.includes("ചെക്ക്")) {
+            route = "/moiety_checker";
+            label = "Moiety Checker";
+          }
+
+          return res.status(200).json({
+            success: true,
+            query: query,
+            route: route,
+            label: label,
+            shouldNavigate: true,
+          });
+        }
+
+        default:
+          return res.status(400).json({ success: false, error: `Unknown action: ${action}` });
+      }
+    } catch (error) {
+      console.error("[dispatchAiToolCall] Fatal Error:", error);
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  });
+});

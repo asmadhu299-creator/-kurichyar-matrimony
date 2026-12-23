@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../localization/app_lang.dart';
+import '../localization/app_strings.dart';
 import '../services/support_contact_service.dart';
 
 class DynamicFooterWidget extends StatelessWidget {
@@ -53,15 +55,21 @@ class DynamicFooterWidget extends StatelessWidget {
         return StreamBuilder<DocumentSnapshot>(
           stream: stream ?? _sharedFooterStream,
           builder: (context, snapshot) {
-            // ഡിഫോൾറ്റ് വാല്യൂസ്
-            String poweredBy = "Powered by Madhu & Rineesh";
+            final defaultBranding = AppStrings.of(context, 'poweredByBranding');
+            String poweredBy = defaultBranding;
             String address = "Alakkamuttam, Kurichar";
             Map<String, dynamic>? data;
 
             if (snapshot.hasData && snapshot.data!.exists) {
               data = snapshot.data!.data() as Map<String, dynamic>?;
               if (data != null) {
-                poweredBy = data['powered_by'] ?? poweredBy;
+                final remotePoweredBy = (data['powered_by'] ?? '').toString().trim();
+                final isDefaultEnglish = remotePoweredBy.isEmpty ||
+                    remotePoweredBy.toLowerCase().contains('madhu') &&
+                        remotePoweredBy.toLowerCase().contains('rineesh');
+                poweredBy = (isDefaultEnglish && resolveAppLang(context) != AppLang.en)
+                    ? defaultBranding
+                    : (remotePoweredBy.isNotEmpty ? remotePoweredBy : defaultBranding);
                 address = data['address'] ?? address;
               }
             }

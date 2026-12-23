@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
+import 'kurichiyar_ai_error_helper.dart';
 
 /// Centralized Secure Firebase Cloud Functions Service.
 ///
@@ -34,6 +37,7 @@ class CloudFunctionsService {
 
     final projectId = _cachedProjectId ??
         _getEnv('FIREBASE_PROJECT_ID') ??
+        (Firebase.apps.isNotEmpty ? Firebase.app().options.projectId : null) ??
         'kuricharmatrimony';
     return 'https://us-central1-$projectId.cloudfunctions.net';
   }
@@ -343,6 +347,124 @@ class CloudFunctionsService {
       'isCompatible': true,
       'status': 'മധ്യമം (COMPATIBLE)',
       'message': 'പൊരുത്തം പരിശോധിച്ചു.',
+    };
+  }
+
+  // ==========================================================================
+  // 7. Secure Kurichiyar AI Voice Agent Tool Dispatcher
+  // ==========================================================================
+
+  /// Dispatches an AI tool action to the Firebase Cloud Function backend securely.
+  Future<Map<String, dynamic>> askKurichiyarAi(String question) async {
+    final token = await _getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const KurichiyarAiRequestFailure(
+        'unauthenticated', 'Firebase ID token is unavailable.',
+      );
+    }
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/askKurichiyarAi'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({'question': question}),
+        )
+        .timeout(const Duration(seconds: 35));
+    if (response.statusCode != 200) {
+      final code = switch (response.statusCode) {
+        401 => 'unauthenticated',
+        403 => 'permission-denied',
+        404 => 'not-found',
+        408 || 504 => 'deadline-exceeded',
+        412 => 'failed-precondition',
+        500 => 'internal',
+        503 => 'unavailable',
+        _ => 'internal',
+      };
+      var message = 'HTTP ${response.statusCode}';
+      try {
+        final body = jsonDecode(response.body);
+        if (body is Map<String, dynamic>) {
+          message = (body['error'] ?? body['message'] ?? message).toString();
+        }
+      } catch (_) {}
+      throw KurichiyarAiRequestFailure(code, message);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> ||
+        decoded['answer']?.toString().trim().isEmpty != false) {
+      throw StateError('Kurichiyar AI returned an empty response.');
+    }
+    return decoded;
+  }
+
+  Future<String> transcribeKurichiyarAiAudio(
+    Uint8List audioBytes, {
+    required String mimeType,
+  }) async {
+    final token = await _getIdToken();
+    if (token == null || token.isEmpty) {
+      throw StateError('Sign in is required to use voice input.');
+    }
+    final response = await _client
+        .post(
+          Uri.parse('$baseUrl/askKurichiyarAi'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode({
+            'mode': 'transcribe',
+            'mimeType': mimeType,
+            'audioBase64': base64Encode(audioBytes),
+          }),
+        )
+        .timeout(const Duration(seconds: 35));
+    if (response.statusCode != 200) {
+      throw StateError('Voice transcription failed (${response.statusCode}).');
+    }
+    final decoded = jsonDecode(response.body);
+    return decoded is Map<String, dynamic>
+        ? decoded['transcription']?.toString().trim() ?? ''
+        : '';
+  }
+
+  Future<Map<String, dynamic>> dispatchAiToolCall({
+    required String action,
+    Map<String, dynamic>? params,
+    String? emailUid,
+  }) async {
+    final token = await _getIdToken();
+    final url = Uri.parse('$baseUrl/dispatchAiToolCall');
+
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+
+    final body = jsonEncode({
+      'action': action,
+      'params': params ?? {},
+      if (emailUid != null && emailUid.isNotEmpty) 'emailUid': emailUid,
+    });
+
+    try {
+      final response = await _client
+          .post(url, headers: headers, body: body)
+          .timeout(const Duration(seconds: 8));
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+    } catch (e) {
+      debugPrint('[CloudFunctionsService] Error in dispatchAiToolCall ($action): $e');
+    }
+
+    return {
+      'success': false,
+      'error': 'Cloud Function request timeout or offline fallback',
     };
   }
 }

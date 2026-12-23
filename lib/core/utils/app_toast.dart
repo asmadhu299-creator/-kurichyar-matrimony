@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../localization/app_lang.dart';
+import '../localization/app_strings.dart';
 import '../widgets/kurichiyar_matrimony_app.dart';
 import 'haptic_helper.dart';
 
@@ -67,7 +69,7 @@ class AppToast {
       contextOrTitle: contextOrTitle,
       messageOrSubtitle: messageOrSubtitle,
       explicitTitle: title,
-      defaultTitle: 'വിവരം (Info)',
+      defaultTitle: AppStrings.byLang(activeAppLang(), 'infoLabel'),
       type: ToastType.info,
       icon: Icons.info_rounded,
       backgroundColor: const Color(0xFF000080),

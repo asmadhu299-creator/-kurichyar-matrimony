@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/cashfree_payment_helper.dart';
 import '../../core/utils/app_toast.dart';
@@ -181,7 +181,7 @@ class _MoietyCheckerCashfreePaywallSheetState
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             child: Text(
-              _isProcessing ? 'പ്രോസസ്സ് ചെയ്യുന്നു...' : '₹25 അടച്ച് അൺലോക്ക് ചെയ്യുക (Cashfree)',
+              AppStrings.of(context, _isProcessing ? 'processing' : 'unlockFor25'),
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
             ),
           ),

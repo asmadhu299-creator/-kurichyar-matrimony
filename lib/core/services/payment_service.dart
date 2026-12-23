@@ -18,9 +18,9 @@ import 'package:provider/provider.dart';
 
 import '../providers/unlocked_contacts_provider.dart';
 import '../../features/premium_packages/payment_celebration_dialog.dart';
+import 'payment_request_sanitizer.dart';
 import '../utils/mock_data.dart';
 import 'cashfree_payment_helper.dart';
-import 'support_contact_service.dart';
 
 /// Result object returned by [PaymentService] containing transaction status & metadata.
 class PaymentResult {
@@ -206,14 +206,6 @@ class PaymentService {
 
   /// Secret-free diagnostic detail (stage, HTTP status, error code/type/message).
   String? lastDebugDetail;
-
-  final List<String> _debugTraces = <String>[];
-
-  void _recordDebugDiagnostic(String trace) {
-    _debugTraces.add(trace);
-    lastDebugDetail = _debugTraces.join(' ; ');
-    debugPrint('[PaymentService] $trace');
-  }
 
   /// Safely retrieves an environment variable without throwing if dotenv is uninitialized.
   String? _getEnv(String key) => CashfreePaymentHelper.safeGetEnv(key);
@@ -693,25 +685,44 @@ class PaymentService {
     try {
       final token = await user.getIdToken();
       final projectId = Firebase.app().options.projectId;
-      if (projectId == null || projectId.trim().isEmpty || token == null) {
+      if (projectId.trim().isEmpty || token == null) {
         lastError = 'Secure payment service is unavailable.';
         return null;
       }
+      final safeCustomerId = PaymentRequestSanitizer.sanitizeCustomerId(
+        customerId,
+        email: customerEmail ?? user.email,
+        authUid: user.uid,
+      );
+      final safePhone = PaymentRequestSanitizer.sanitizePhone(customerPhone);
+      final safeEmail = PaymentRequestSanitizer.sanitizeEmail(
+        customerEmail ?? user.email,
+        fallbackUid: user.uid,
+      );
+
       final response = await (httpClient ?? http.Client()).post(
         Uri.parse('https://us-central1-$projectId.cloudfunctions.net/createCashfreeOrder'),
         headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
         body: jsonEncode({
           'product_id': product,
-          'customer_phone': customerPhone,
-          'customer_name': customerName,
+          'customer_id': safeCustomerId,
+          'customer_phone': safePhone,
+          'customer_email': safeEmail,
+          'customer_name': customerName ?? user.displayName ?? 'Community Member',
+          'order_amount': orderAmount,
         }),
       ).timeout(const Duration(seconds: 20));
+
       dynamic decoded;
       try {
         decoded = jsonDecode(response.body);
       } catch (_) {
         decoded = null;
       }
+
+      lastDebugDetail = 'HTTP ${response.statusCode}: ${response.body}';
+      debugPrint('[PaymentService] Backend order response ($product): $lastDebugDetail');
+
       if ((response.statusCode == 200 || response.statusCode == 201) && decoded is Map) {
         final order = Map<String, dynamic>.from(decoded);
         final session = (order['payment_session_id'] ?? '').toString().trim();
@@ -727,18 +738,29 @@ class PaymentService {
           return order;
         }
       }
+
       final code = decoded is Map ? decoded['error']?.toString() : null;
+      final detailMsg = decoded is Map ? decoded['message']?.toString() : null;
+
       lastError = switch (code) {
-        'PLAN_ALREADY_ACTIVE' => 'This plan is already active.',
-        'PAYMENTS_NOT_CONFIGURED' => 'Payments are not configured yet.',
-        'UNKNOWN_PRODUCT' => 'This payment option is no longer available.',
-        _ => 'The secure payment service could not create an order.',
+        'PLAN_ALREADY_ACTIVE' => 'This plan is already active on your account.',
+        'PAYMENTS_NOT_CONFIGURED' => 'Payment gateway configuration error (API Keys missing on backend).',
+        'UNKNOWN_PRODUCT' => 'This payment package is no longer available.',
+        'VERIFIED_EMAIL_REQUIRED' => 'Email address is required for payment.',
+        'ORDER_CREATION_FAILED' => detailMsg != null && detailMsg.isNotEmpty
+            ? 'Payment Gateway Error: $detailMsg'
+            : 'Payment gateway error. Please try again or contact support.',
+        'ORDER_IN_PROGRESS' => 'A payment session is already in progress. Please wait a moment.',
+        _ => detailMsg != null && detailMsg.isNotEmpty
+            ? 'Payment Error: $detailMsg'
+            : 'Unable to create payment order (HTTP ${response.statusCode}).',
       };
       return null;
     } on TimeoutException {
       lastError = 'Payment service timed out. Please retry shortly.';
       return null;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('[PaymentService] createOrder exception: $e');
       lastError = 'Unable to reach the secure payment service.';
       return null;
     }
@@ -756,7 +778,7 @@ class PaymentService {
     try {
       final token = await user.getIdToken();
       final projectId = Firebase.app().options.projectId;
-      if (token == null || projectId == null || projectId.trim().isEmpty) {
+      if (token == null || projectId.trim().isEmpty) {
         return false;
       }
       final response = await (httpClient ?? http.Client()).post(

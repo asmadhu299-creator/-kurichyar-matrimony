@@ -14,6 +14,7 @@ import '../../../core/widgets/app_footer.dart';
 import '../../clan_feed/admin_custom_ad_widget.dart';
 import '../../clan_feed/audio_player_widget.dart';
 import '../../../core/widgets/native_ad_card.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/widgets/logo_widget.dart';
 import '../../clan_feed/tharavadu_list.dart';
 import 'guest_profiles_fetcher.dart';
@@ -904,7 +905,7 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
                     _showRegistrationBottomSheet(context);
                   },
                   decoration: InputDecoration(
-                    hintText: 'കമന്റ് എഴുതാൻ രജിസ്റ്റർ/ലോഗിൻ ചെയ്യുക...',
+                    hintText: AppStrings.of(context, 'commentLoginHint'),
                     hintStyle: const TextStyle(fontSize: 13),
                     suffixIcon: const Icon(
                       Icons.send,
@@ -994,26 +995,26 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
             ),
             child: Column(
               children: [
-                const Row(
+                Row(
                   children: [
-                    LogoWidget(width: 44, height: 44),
-                    SizedBox(width: 12),
+                    const LogoWidget(width: 44, height: 44),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'കുറിച്ച്യർ മാട്രിമോണി പൊതു ഹബ്ബ്',
-                            style: TextStyle(
+                            AppStrings.of(context, 'publicHubHeroTitle'),
+                            style: const TextStyle(
                               color: Colors.amber,
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
                             ),
                           ),
-                          SizedBox(height: 2),
+                          const SizedBox(height: 2),
                           Text(
-                            'ബന്ധങ്ങൾ കണ്ടെത്താനും തറവാട് സ്റ്റാറ്റസുകൾ കാണാനും രജിസ്റ്റർ ചെയ്യൂ!',
-                            style: TextStyle(
+                            AppStrings.of(context, 'publicHubHeroSub'),
+                            style: const TextStyle(
                               color: Colors.white70,
                               fontSize: 12,
                             ),
@@ -1030,9 +1031,11 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
                       child: ElevatedButton.icon(
                         onPressed: () => _showRegistrationBottomSheet(context),
                         icon: const Icon(Icons.person_add, size: 16),
-                        label: const Text(
-                          'Register',
-                          style: TextStyle(
+                        label: Text(
+                          AppStrings.of(context, 'register'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
                           ),
@@ -1052,9 +1055,11 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
                       child: OutlinedButton.icon(
                         onPressed: () => Navigator.pushNamed(context, '/login'),
                         icon: const Icon(Icons.login, size: 16),
-                        label: const Text(
-                          'Sign In',
-                          style: TextStyle(
+                        label: Text(
+                          AppStrings.of(context, 'signIn'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 13,
                           ),
@@ -1104,7 +1109,7 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
                     });
                   },
                   decoration: InputDecoration(
-                    hintText: 'Search profiles...',
+                    hintText: AppStrings.of(context, 'searchProfilesHint'),
                     hintStyle: const TextStyle(fontSize: 13),
                     prefixIcon: const Icon(
                       Icons.search,
@@ -1143,9 +1148,9 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
                         child: Row(
                           children: [
                             FilterChip(
-                              label: const Text(
-                                'All Content (സമ്പൂർണ്ണം)',
-                                style: TextStyle(fontSize: 12),
+                              label: Text(
+                                AppStrings.of(context, 'allContent'),
+                                style: const TextStyle(fontSize: 12),
                               ),
                               selected: _selectedContentType == 'ALL',
                               onSelected: (_) =>
@@ -1160,9 +1165,9 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
                             ),
                             const SizedBox(width: 8),
                             FilterChip(
-                              label: const Text(
-                                'Profiles (പ്രൊഫൈലുകൾ)',
-                                style: TextStyle(fontSize: 12),
+                              label: Text(
+                                AppStrings.of(context, 'profilesFilter'),
+                                style: const TextStyle(fontSize: 12),
                               ),
                               selected: _selectedContentType == 'PROFILES',
                               onSelected: (_) =>
@@ -1177,9 +1182,9 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
                             ),
                             const SizedBox(width: 8),
                             FilterChip(
-                              label: const Text(
-                                'Status Updates (സ്റ്റാറ്റസുകൾ)',
-                                style: TextStyle(fontSize: 12),
+                              label: Text(
+                                AppStrings.of(context, 'statusUpdatesFilter'),
+                                style: const TextStyle(fontSize: 12),
                               ),
                               selected: _selectedContentType == 'UPDATES',
                               onSelected: (_) =>
@@ -1194,9 +1199,9 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
                             ),
                             const SizedBox(width: 8),
                             FilterChip(
-                              label: const Text(
-                                'Direct Ads (പരസ്യങ്ങൾ)',
-                                style: TextStyle(fontSize: 12),
+                              label: Text(
+                                AppStrings.of(context, 'directAdsFilter'),
+                                style: const TextStyle(fontSize: 12),
                               ),
                               selected: _selectedContentType == 'ADS',
                               onSelected: (_) =>
@@ -1221,7 +1226,9 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
                           color: const Color(0xFF000080),
                           size: 22,
                         ),
-                        tooltip: _isGridView ? 'List View' : 'Grid View',
+                        tooltip: _isGridView
+                            ? AppStrings.of(context, 'listView')
+                            : AppStrings.of(context, 'gridView'),
                         onPressed: () => setState(() => _isGridView = !_isGridView),
                       ),
                     ],
@@ -1264,9 +1271,9 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Moiety Compatibility Checker',
-                              style: TextStyle(
+                            Text(
+                              AppStrings.of(context, 'moietyCompatChecker'),
+                              style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
                                 color: Color(0xFF000080),
@@ -1275,7 +1282,7 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              'നിങ്ങളുടെ തറവാടുകൾ തമ്മിൽ വിവാഹബന്ധം സാധ്യമാണോ എന്ന് പരിശോധിക്കുക',
+                              AppStrings.of(context, 'moietyCompatDesc'),
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: Colors.grey.shade800,
@@ -1310,26 +1317,20 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: const Padding(
-                padding: EdgeInsets.all(24.0),
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.people_outline, size: 48, color: Colors.grey),
-                    SizedBox(height: 12),
+                    const Icon(Icons.people_outline, size: 48, color: Colors.grey),
+                    const SizedBox(height: 12),
                     Text(
-                      'അംഗീകൃത പ്രൊഫൈലുകൾ ഒന്നും കണ്ടെത്തിയില്ല',
-                      style: TextStyle(
+                      AppStrings.of(context, 'noApprovedProfiles'),
+                      style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 15,
                         color: Colors.grey,
                       ),
-                      textAlign: TextAlign.center,
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'No approved profiles found.',
-                      style: TextStyle(fontSize: 13, color: Colors.grey),
                       textAlign: TextAlign.center,
                     ),
                   ],
@@ -1453,8 +1454,8 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
             icon: Icon(widget.isPendingApproval ? Icons.hourglass_top : Icons.person_add),
             label: Text(
               widget.isPendingApproval
-                  ? 'അപ്രൂവൽ പരിശോധനയിലാണ് (Pending)'
-                  : 'രജിസ്റ്റർ ചെയ്യുക / Login',
+                  ? AppStrings.of(context, 'approvalPending')
+                  : AppStrings.of(context, 'registerOrLogin'),
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
           ),
@@ -1465,12 +1466,12 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
 
   Widget buildStatusList(List<dynamic> statusList) {
     if (statusList.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(16.0),
+          padding: const EdgeInsets.all(16.0),
           child: Text(
-            'സ്റ്റാറ്റസുകൾ ലഭ്യമല്ല',
-            style: TextStyle(color: Colors.black54),
+            AppStrings.of(context, 'noStatusesAvailable'),
+            style: const TextStyle(color: Colors.black54),
           ),
         ),
       );

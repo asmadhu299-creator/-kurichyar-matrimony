@@ -16,6 +16,7 @@ import '../core/services/local_cache_service.dart';
 import '../core/services/notification_manager.dart';
 import '../core/services/realtime_approved_profiles_service.dart';
 import '../core/services/realtime_moiety_prompt_stream.dart';
+import '../core/services/tharavadu_master_seeder_service.dart';
 import '../core/utils/mock_data.dart';
 import '../core/utils/thug_dialogues.dart';
 import '../features/clan_feed/tharavadu_list.dart';
@@ -92,6 +93,7 @@ Future<void> _initializeBackgroundServices() async {
     CommunityService.instance.subscribeToUpdates();
     RealtimeApprovedProfilesService.instance.startStreaming();
     RealtimeMoietyPromptStream.instance.initStream();
+    unawaited(TharavaduMasterSeederService.instance.seedTharavaduMasterIfNeeded());
   } catch (_) {}
   attachFcmAuthListener();
 }

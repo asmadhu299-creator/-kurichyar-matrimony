@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../localization/app_lang.dart';
+import '../localization/localization_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -21,6 +23,7 @@ import '../services/profile_email_lookup_helper.dart';
 import '../services/session_identity_guard.dart';
 import '../backend/canonical_identity.dart';
 import '../services/verified_entitlement_registry.dart';
+import '../../features/dashboard/services/drawer_profile_cache.dart';
 
 class MockData extends ChangeNotifier {
   static final MockData _instance = MockData._internal();
@@ -160,6 +163,7 @@ class MockData extends ChangeNotifier {
     if (canAssignCurrent) {
       _currentUser = updatedProfile;
       unawaited(LockedProfilePersistenceService.saveLockedProfile(updatedProfile));
+      unawaited(DrawerProfileCache.instance.updateFromProfile(updatedProfile));
     }
     notifyListeners();
   }
@@ -470,6 +474,8 @@ class MockData extends ChangeNotifier {
       final savedLang = prefs.getString('selected_locale');
       if (savedLang != null && ['ml', 'en', 'hi'].contains(savedLang)) {
         _appLocale = Locale(savedLang);
+        LocalizationService.instance
+            .setLanguage(appLangServiceName(appLangFromCode(savedLang)));
         notifyListeners();
       }
     } catch (e) {
@@ -480,6 +486,8 @@ class MockData extends ChangeNotifier {
   void setLocale(Locale locale) async {
     if (!['ml', 'en', 'hi'].contains(locale.languageCode)) return;
     _appLocale = locale;
+    LocalizationService.instance
+        .setLanguage(appLangServiceName(appLangFromCode(locale.languageCode)));
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -944,6 +952,7 @@ class MockData extends ChangeNotifier {
       syncProfileData(profile, allowAssignCurrentUser: true);
     } else {
       _currentUser = profile;
+      unawaited(DrawerProfileCache.instance.updateFromProfile(profile));
       setupCurrentUserRealtimeSync(profile.id);
       notifyListeners();
     }
@@ -979,6 +988,7 @@ class MockData extends ChangeNotifier {
     }
 
     _currentUser = profile;
+    unawaited(DrawerProfileCache.instance.updateFromProfile(profile));
     final idx = _profiles.indexWhere((p) => p.id == profile.id || (p.email.isNotEmpty && p.email == profile.email));
     if (idx != -1) {
       _profiles[idx] = profile;
@@ -1244,6 +1254,7 @@ class MockData extends ChangeNotifier {
     _isProfilesSynced = false;
     notifyListeners();
     MainScreenAccessGuard.clearSessionVerified();
+    await DrawerProfileCache.instance.clear();
     await SessionIdentityGuard.clearSessionPreferences();
     await LocalCacheService.instance.clearAllProfileCaches();
     if (signOutFirebase) {

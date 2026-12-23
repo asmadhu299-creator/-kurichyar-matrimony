@@ -1,0 +1,22 @@
+/// Pure Malayalam strings for photo overlay, Community Notes, and Web Landing.
+const Map<String, String> appLandingNotesStringsMl = {
+  'ageShort': '{age} വയസ്സ്',
+  'communityNotesTitle': 'സമുദായ കുറിപ്പുകൾ',
+  'communityNotesFallback': 'സ്ഥിരീകരിച്ച പ്രൊഫൈലുകൾ, കുടുംബ പാരമ്പര്യം, പ്രധാന അറിയിപ്പുകൾ.',
+  'webLandingSubtitle': 'ഔദ്യോഗിക സമുദായ വിവാഹ വേദി',
+  'webRegisterOnlyCta': 'രജിസ്റ്റർ ചെയ്യുക',
+  'appLinksTitle': 'ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യുക',
+  'downloadAndroidApp': 'ആൻഡ്രോയിഡ് ആപ്പ് ഡൗൺലോഡ്',
+  'openPlayStore': 'പ്ലേ സ്റ്റോറിൽ തുറക്കുക',
+  'noInstallLinksYet': 'ആപ്പ് ഡൗൺലോഡ് ലിങ്കുകൾ ഉടൻ ലഭ്യമാകും.',
+  'watchPromoVideo': 'പ്രചാരണ ദൃശ്യം കാണുക',
+  'openMoietyChecker': 'ഗോത്ര പൊരുത്ത പരിശോധന',
+  'linkOpenFailed': 'ലിങ്ക് തുറക്കാനായില്ല.',
+  'siteSettingsAdminTitle': 'പൊതു വെബ് പേജ് ക്രമീകരണങ്ങൾ',
+  'apkUrlLabel': 'ആപ്പ് ഡൗൺലോഡ് ലിങ്ക്',
+  'playStoreUrlLabel': 'പ്ലേ സ്റ്റോർ ലിങ്ക്',
+  'youtubeUrlLabel': 'വീഡിയോ ലിങ്ക്',
+  'youtubeTitleLabel': 'വീഡിയോ തലക്കെട്ട്',
+  'registerOnlyToggle': 'രജിസ്ട്രേഷൻ മാത്രമുള്ള വെബ് രീതി',
+  'settingsSavedMsg': 'വെബ് ക്രമീകരണങ്ങൾ സൂക്ഷിച്ചു.',
+};

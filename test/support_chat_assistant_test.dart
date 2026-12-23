@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:kurichiyar_matrimony/features/support/user_support_chat_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kurichiyar_matrimony/core/config/admin_config.dart';
@@ -9,18 +10,21 @@ import 'package:kurichiyar_matrimony/core/utils/gemini_helper.dart';
 
 void main() {
   group('Chat Support Assistant Localization & System Prompt Tests', () {
-    test('GeminiHelper.malayalamSystemPrompt strictly enforces Malayalam script and prohibits English', () {
-      final prompt = GeminiHelper.malayalamSystemPrompt;
-      expect(prompt.contains('STRICT LANGUAGE LOCALIZATION ENFORCEMENT'), isTrue);
-      expect(prompt.contains('100% EXCLUSIVELY in natural, polite Malayalam script'), isTrue);
-      expect(prompt.contains('ABSOLUTELY NO ENGLISH SENTENCES'), isTrue);
-      expect(prompt.contains('81290 57934') || prompt.contains('8129057934'), isTrue);
+    test('Backend AI prompt enforces Malayalam default, privacy rules, and GeminiHelper facade', () {
+      expect(GeminiHelper.getSupportChatResponse, isA<Function>());
+      expect(GeminiHelper.transcribeMalayalamAudio, isA<Function>());
+
+      final prompt = File('functions/ask_kurichiyar_ai.js').readAsStringSync();
+      expect(prompt.contains('Use natural Malayalam'), isTrue);
+      expect(prompt.contains('Privacy rules:'), isTrue);
+      expect(prompt.contains('Do not invent app features'), isTrue);
+      expect(prompt.contains('ക്ഷമിക്കണം, ഇപ്പോൾ മറുപടി നൽകാനായില്ല'), isTrue);
     });
 
-    test('GeminiHelper.englishSystemPrompt provides clear English instructions', () {
-      final prompt = GeminiHelper.englishSystemPrompt;
-      expect(prompt.contains('English'), isTrue);
-      expect(prompt.contains('81290 57934') || prompt.contains('8129057934'), isTrue);
+    test('Backend AI prompt matches English or Manglish when explicitly asked', () {
+      final prompt = File('functions/ask_kurichiyar_ai.js').readAsStringSync();
+      expect(prompt.contains('unless the user asks in English or Manglish'), isTrue);
+      expect(prompt.contains('match that language'), isTrue);
     });
 
     test('RuleBasedChatbotService returns localized chips for Malayalam and English', () {
@@ -220,15 +224,12 @@ void main() {
       expect(criteriaEn.contains('Matches tab'), isTrue);
     });
 
-    test('GeminiHelper system prompts include interactive questionnaire instructions', () {
-      final mlPrompt = GeminiHelper.malayalamSystemPrompt;
-      expect(mlPrompt.contains('INTERACTIVE CONVERSATIONAL WIZARD / PROACTIVE QUESTIONING'), isTrue);
-      expect(mlPrompt.contains('Family Clan Hub'), isTrue);
-      expect(mlPrompt.contains('സഹായത്തിനായി വിളിക്കുക'), isTrue);
-
-      final enPrompt = GeminiHelper.englishSystemPrompt;
-      expect(enPrompt.contains('INTERACTIVE CONVERSATIONAL WIZARD / QUESTIONNAIRE ROLE'), isTrue);
-      expect(enPrompt.contains('family/clan'), isTrue);
+    test('Backend AI prompt enforces verified context and concise answers without hallucinating matches', () {
+      final prompt = File('functions/ask_kurichiyar_ai.js').readAsStringSync();
+      expect(prompt.contains('ai_knowledge_base'), isTrue);
+      expect(prompt.contains('Do not claim to search or show matches'), isTrue);
+      expect(prompt.contains('Respect live_screen'), isTrue);
+      expect(prompt.contains('at most three short sentences'), isTrue);
     });
   });
 

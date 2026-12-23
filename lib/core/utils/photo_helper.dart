@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../backend/canonical_identity.dart';
 import '../models/user_profile.dart';
 import 'failed_image_cache_helper.dart';
 
@@ -776,4 +777,162 @@ ImageProvider? getSafeImageProvider(
       return fallback;
     }
   }
+}
+
+/// Helper facade class providing photo permission utilities
+class PhotoHelper {
+  PhotoHelper._();
+
+  static bool isPhotoAccessAllowed({
+    required UserProfile? viewer,
+    required UserProfile? targetProfile,
+  }) =>
+      phIsPhotoAccessAllowed(viewer: viewer, targetProfile: targetProfile);
+
+  static bool isPhotoAccessAllowedForMap({
+    required UserProfile? viewer,
+    required Map<String, dynamic> targetMap,
+  }) =>
+      phIsPhotoAccessAllowedForMap(viewer: viewer, targetMap: targetMap);
+}
+
+/// Helper to parse string list from dynamic object
+List<String> _parsePhotoAllowedList(dynamic l) {
+  if (l is List) {
+    return l
+        .map((e) => e.toString().trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+  }
+  return [];
+}
+
+/// Determines if viewer has permission to view targetProfile's clear photo.
+/// When targetProfile.photoAllowedUids is non-empty, ONLY profile owner, admins,
+/// and users listed in photoAllowedUids can view clear photos.
+bool isPhotoAccessAllowed({
+  required UserProfile? viewer,
+  required UserProfile? targetProfile,
+}) => phIsPhotoAccessAllowed(viewer: viewer, targetProfile: targetProfile);
+
+bool phIsPhotoAccessAllowed({
+  required UserProfile? viewer,
+  required UserProfile? targetProfile,
+}) {
+  if (targetProfile == null) return true;
+  final photoAllowed = targetProfile.photoAllowedUids.isNotEmpty
+      ? targetProfile.photoAllowedUids
+      : _parsePhotoAllowedList(
+          targetProfile.rawProfileData?['photo_allowed_uids'] ??
+              targetProfile.rawProfileData?['photoAllowedUids'] ??
+              targetProfile.rawProfileData?['photo_allowed'],
+        );
+
+  if (photoAllowed.isEmpty) return true;
+  if (viewer == null) return false;
+
+  final viewerEmail = CanonicalIdentity.normalizeEmail(viewer.email);
+  final viewerUid = CanonicalIdentity.resolveEmailUid(
+    email: viewer.email,
+    fallbackUid: viewer.id,
+    rawData: viewer.rawProfileData,
+  );
+
+  final targetEmail = CanonicalIdentity.normalizeEmail(targetProfile.email);
+  final targetUid = CanonicalIdentity.resolveEmailUid(
+    email: targetProfile.email,
+    fallbackUid: targetProfile.id,
+    rawData: targetProfile.rawProfileData,
+  );
+
+  // 1. Profile Owner
+  if (viewerUid.isNotEmpty &&
+      viewerUid.toLowerCase() == targetUid.toLowerCase()) {
+    return true;
+  }
+  if (viewerEmail.isNotEmpty &&
+      viewerEmail.toLowerCase() == targetEmail.toLowerCase()) {
+    return true;
+  }
+
+  // 2. Admin
+  if (viewer.isAdmin ||
+      viewer.role == 'admin' ||
+      viewer.rawProfileData?['is_admin'] == true ||
+      viewer.rawProfileData?['isAdmin'] == true) {
+    return true;
+  }
+
+  // 3. Whitelisted Viewer
+  final isWhitelisted = photoAllowed.any((rawUid) {
+    final norm = CanonicalIdentity.normalizeEmail(rawUid);
+    final target = norm.isNotEmpty ? norm : rawUid.trim().toLowerCase();
+    return (viewerUid.isNotEmpty && viewerUid.toLowerCase() == target) ||
+        (viewerEmail.isNotEmpty && viewerEmail.toLowerCase() == target) ||
+        (viewer.id.isNotEmpty && viewer.id.toLowerCase() == target);
+  });
+
+  return isWhitelisted;
+}
+
+/// Determines if viewer has permission to view targetMap's clear photo.
+bool isPhotoAccessAllowedForMap({
+  required UserProfile? viewer,
+  required Map<String, dynamic> targetMap,
+}) => phIsPhotoAccessAllowedForMap(viewer: viewer, targetMap: targetMap);
+
+bool phIsPhotoAccessAllowedForMap({
+  required UserProfile? viewer,
+  required Map<String, dynamic> targetMap,
+}) {
+  final photoAllowed = _parsePhotoAllowedList(
+    targetMap['photo_allowed_uids'] ??
+        targetMap['photoAllowedUids'] ??
+        targetMap['photo_allowed'],
+  );
+
+  if (photoAllowed.isEmpty) return true;
+  if (viewer == null) return false;
+
+  final viewerEmail = CanonicalIdentity.normalizeEmail(viewer.email);
+  final viewerUid = CanonicalIdentity.resolveEmailUid(
+    email: viewer.email,
+    fallbackUid: viewer.id,
+    rawData: viewer.rawProfileData,
+  );
+
+  final targetEmail = CanonicalIdentity.normalizeEmail(
+    targetMap['email']?.toString() ?? targetMap['email_uid']?.toString(),
+  );
+  final targetUid = CanonicalIdentity.resolveEmailUid(
+    email: targetEmail,
+    fallbackUid: (targetMap['id'] ?? targetMap['uid'] ?? '').toString(),
+    rawData: targetMap,
+  );
+
+  if (viewerUid.isNotEmpty &&
+      viewerUid.toLowerCase() == targetUid.toLowerCase()) {
+    return true;
+  }
+  if (viewerEmail.isNotEmpty &&
+      viewerEmail.toLowerCase() == targetEmail.toLowerCase()) {
+    return true;
+  }
+
+  if (viewer.isAdmin ||
+      viewer.role == 'admin' ||
+      viewer.rawProfileData?['is_admin'] == true ||
+      viewer.rawProfileData?['isAdmin'] == true) {
+    return true;
+  }
+
+  final isWhitelisted = photoAllowed.any((rawUid) {
+    final norm = CanonicalIdentity.normalizeEmail(rawUid);
+    final target = norm.isNotEmpty ? norm : rawUid.trim().toLowerCase();
+    return (viewerUid.isNotEmpty && viewerUid.toLowerCase() == target) ||
+        (viewerEmail.isNotEmpty && viewerEmail.toLowerCase() == target) ||
+        (viewer.id.isNotEmpty && viewer.id.toLowerCase() == target);
+  });
+
+  return isWhitelisted;
 }

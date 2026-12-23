@@ -27,7 +27,7 @@ class AppLocalizationsMl extends AppLocalizations {
   String get requiredField => 'നിർബന്ധം';
 
   @override
-  String get verifyViaWhatsapp => 'WhatsApp വഴി സ്ഥിരീകരിക്കുക';
+  String get verifyViaWhatsapp => 'വാട്സ്ആപ്പ് വഴി സ്ഥിരീകരിക്കുക';
 
   @override
   String get personalPhoneNumber => 'മൊബൈൽ നമ്പർ';
@@ -60,10 +60,10 @@ class AppLocalizationsMl extends AppLocalizations {
   String get step3PhysicalEducation => 'ഘട്ടം 3: ലൊക്കേഷൻ & താമസ സൗകര്യങ്ങൾ';
 
   @override
-  String get heightInCm => 'ഉയരം (cm ൽ)';
+  String get heightInCm => 'ഉയരം (സെന്റിമീറ്ററിൽ)';
 
   @override
-  String get weightInKg => 'ഭാരം (kg ൽ)';
+  String get weightInKg => 'ഭാരം (കിലോഗ്രാമിൽ)';
 
   @override
   String get physicalCondition => 'ശാരീരിക അവസ്ഥ';
@@ -149,7 +149,7 @@ class AppLocalizationsMl extends AppLocalizations {
   String get pincodeLabel => 'പിൻകോഡ്';
 
   @override
-  String get postOfficeLabel => 'Post Office / Area';
+  String get postOfficeLabel => 'തപാൽ ഓഫീസ് / പ്രദേശം';
 
   @override
   String get talukLabel => 'താലൂക്ക് / സബ് ഡിസ്ട്രിക്റ്റ്';
@@ -158,7 +158,7 @@ class AppLocalizationsMl extends AppLocalizations {
   String get districtLabel => 'ജില്ല';
 
   @override
-  String get stateLabel => 'State';
+  String get stateLabel => 'സംസ്ഥാനം';
 
   @override
   String get termsAndConditionsMl =>
@@ -166,7 +166,7 @@ class AppLocalizationsMl extends AppLocalizations {
 
   @override
   String get termsAndConditionsEn =>
-      'I agree to the Terms & Conditions of this application.';
+      'ഈ ആപ്ലിക്കേഷന്റെ നിബന്ധനകളും വ്യവസ്ഥകളും ഞാൻ അംഗീകരിക്കുന്നു.';
 
   @override
   String get termsAndConditions =>
@@ -304,7 +304,7 @@ class AppLocalizationsMl extends AppLocalizations {
   String get phoneVerified => 'ഫോൺ സ്ഥിരീകരിച്ചു';
 
   @override
-  String get otpHint => '6 അക്ക OTP നൽകുക';
+  String get otpHint => '6 അക്ക ഒടിപി നൽകുക';
 
   @override
   String get selectDob => 'ജനന തീയതി തിരഞ്ഞെടുക്കുക (20+ മാത്രം)';
@@ -350,84 +350,83 @@ class AppLocalizationsMl extends AppLocalizations {
 
   @override
   String get uploadAValidGovernmentIdAadhaarVoterIdToVerifyYourIdentityThisIsStrictlyKeptSecureAndOnlyVisibleToAuthorizedAgents =>
-      'Upload a valid Government ID (Aadhaar/Voter ID) to verify your identity. This is strictly kept secure and only visible to authorized Agents.';
+      'നിങ്ങളുടെ വ്യക്തിത്വം സ്ഥിരീകരിക്കാൻ സാധുവായ സർക്കാർ തിരിച്ചറിയൽ രേഖ (ആധാർ/വോട്ടർ തിരിച്ചറിയൽ കാർഡ്) അപ്‌ലോഡ് ചെയ്യുക. ഇത് സുരക്ഷിതമായി സൂക്ഷിക്കുകയും അംഗീകൃത ഏജന്റുമാർക്ക് മാത്രം കാണുകയും ചെയ്യും.';
 
   @override
-  String get openToAdopt => 'Open to adopt';
+  String get openToAdopt => 'ദത്തെടുക്കാൻ താല്പര്യമുണ്ട്';
 
   @override
   String get preferredCareerSector => 'താല്പര്യപ്പെടുന്ന തൊഴിൽ മേഖല';
 
   @override
-  String get accountRejected => 'ACCOUNT REJECTED';
+  String get accountRejected => 'അക്കൗണ്ട് നിരസിച്ചു';
 
   @override
   String get parentCarePreference => 'മാതാപിതാക്കളെ നോക്കുന്നതിലെ താല്പര്യം';
 
   @override
-  String get b => 'B-';
+  String get b => 'ബി നെഗറ്റീവ്';
 
   @override
-  String get submitVerification => 'Submit Verification';
+  String get submitVerification => 'സ്ഥിരീകരണം സമർപ്പിക്കുക';
 
   @override
-  String get occasionally => 'Occasionally';
+  String get occasionally => 'വല്ലപ്പോഴും';
 
   @override
   String get weAreSorryButYourProfileHasBeenRejectedByTheAdministratorPleaseContactSupportIfYouBelieveThisIsAMistake =>
-      'We are sorry, but your profile has been rejected by the administrator. Please contact support if you believe this is a mistake.';
+      'ക്ഷമിക്കണം, നിങ്ങളുടെ പ്രൊഫൈൽ കാര്യനിർവ്വാഹകൻ നിരസിച്ചിട്ടുണ്ട്. ഇത് തെറ്റാണെന്ന് കരുതുന്നെങ്കിൽ സഹായ കേന്ദ്രവുമായി ബന്ധപ്പെടുക.';
 
   @override
-  String get independentHouseNuclearFamily =>
-      'Independent House/Nuclear family';
+  String get independentHouseNuclearFamily => 'സ്വതന്ത്ര വീട് / അണുകുടുംബം';
 
   @override
-  String get aboutMeBio => 'About Me / Bio';
+  String get aboutMeBio => 'എന്നെക്കുറിച്ച് / വിവരണം';
 
   @override
-  String get privateJob => 'Private Job';
+  String get privateJob => 'സ്വകാര്യ ജോലി';
 
   @override
   String get preferredDistrict => 'താല്പര്യപ്പെടുന്ന ജില്ല';
 
   @override
   String get preparingForPscCompetitiveExams =>
-      'Preparing for PSC / Competitive Exams';
+      'മത്സര പരീക്ഷകൾക്ക് തയ്യാറെടുക്കുന്നു';
 
   @override
   String get preferredHabitsSmokingDrinking => 'ശീലങ്ങൾ (പുകവലി/മദ്യപാനം)';
 
   @override
   String get onlyShowYourContactDetailsToProfilesYouHaveMutuallyMatchedWith =>
-      'Only show your contact details to profiles you have mutually matched with.';
+      'പരസ്പരം പൊരുത്തപ്പെട്ട പ്രൊഫൈലുകൾക്ക് മാത്രം നിങ്ങളുടെ ബന്ധപ്പെടാനുള്ള വിവരങ്ങൾ കാണിക്കുക.';
 
   @override
-  String get diploma => 'Diploma';
+  String get diploma => 'ഡിപ്ലോമ';
 
   @override
-  String get open => 'Open';
+  String get open => 'തുറന്നത്';
 
   @override
-  String get farming => 'Farming';
+  String get farming => 'കൃഷി';
 
   @override
-  String get regularly => 'Regularly';
+  String get regularly => 'സ്ഥിരമായി';
 
   @override
   String get enterAValid6DigitPinToLoadAreaPostOffice =>
       'ഏരിയ/പോസ്റ്റ് ഓഫീസ് വിവരങ്ങൾ വരാൻ കൃത്യമായ 6 അക്ക പിൻകോഡ് നൽകുക.';
 
   @override
-  String get others => 'Others';
+  String get others => 'മറ്റുള്ളവ';
 
   @override
-  String get b2 => 'B+';
+  String get b2 => 'ബി പോസിറ്റീവ്';
 
   @override
   String get heightCm => 'ഉയരം (സെ.മീ)';
 
   @override
-  String get openToAdoptingChildren => 'Open to Adopting Children?';
+  String get openToAdoptingChildren => 'കുട്ടികളെ ദത്തെടുക്കാൻ താല്പര്യമുണ്ടോ?';
 
   @override
   String get normalFit => 'സാധാരണ നില / ആരോഗ്യമുള്ളയാൾ';
@@ -436,52 +435,52 @@ class AppLocalizationsMl extends AppLocalizations {
   String get firstMarriage => 'വിവാഹം കഴിക്കാത്തയാൾ';
 
   @override
-  String get areaPostOffice => 'Area / Post Office';
+  String get areaPostOffice => 'പ്രദേശം / തപാൽ ഓഫീസ്';
 
   @override
-  String get emailIsRequired => 'Email is required';
+  String get emailIsRequired => 'ഇമെയിൽ നിർബന്ധമാണ്';
 
   @override
-  String get below2Lakhs => 'Below 2 Lakhs';
+  String get below2Lakhs => '2 ലക്ഷത്തിന് താഴെ';
 
   @override
-  String get never => 'Never';
+  String get never => 'ഒരിക്കലുമില്ല';
 
   @override
-  String get notWorking => 'Not Working';
+  String get notWorking => 'ജോലിയില്ല';
 
   @override
-  String get maybe => 'Maybe';
+  String get maybe => 'ആകാം';
 
   @override
-  String get businessSelfEmployed => 'Business/Self Employed';
+  String get businessSelfEmployed => 'ബിസിനസ്സ് / സ്വയം തൊഴിൽ';
 
   @override
-  String get bachelorSDegree => 'Bachelor\'s Degree';
+  String get bachelorSDegree => 'ബിരുദം';
 
   @override
-  String get livingWithParents => 'Living with parents';
+  String get livingWithParents => 'മാതാപിതാക്കളോടൊപ്പം താമസിക്കുന്നു';
 
   @override
-  String get differentlyAbled => 'Differently Abled';
+  String get differentlyAbled => 'ഭിന്നശേഷി വിഭാഗം';
 
   @override
-  String get sports => 'Sports';
+  String get sports => 'കായികം';
 
   @override
-  String get accountStatus => 'Account Status';
+  String get accountStatus => 'അക്കൗണ്ട് നില';
 
   @override
-  String get kozhikode => 'Kozhikode';
+  String get kozhikode => 'കോഴിക്കോട്';
 
   @override
-  String get homeMaker => 'Home Maker';
+  String get homeMaker => 'വീട്ടമ്മ';
 
   @override
-  String get o => 'O+';
+  String get o => 'ഒ പോസിറ്റീവ്';
 
   @override
-  String get uploadIdDocument => 'Upload ID Document';
+  String get uploadIdDocument => 'തിരിച്ചറിയൽ രേഖ അപ്‌ലോഡ് ചെയ്യുക';
 
   @override
   String get highSchool => 'ഹൈസ്കൂൾ';
@@ -493,10 +492,10 @@ class AppLocalizationsMl extends AppLocalizations {
   String get partnerPreferences => 'പങ്കാളിയെക്കുറിച്ചുള്ള താല്പര്യങ്ങൾ';
 
   @override
-  String get ab => 'AB+';
+  String get ab => 'എബി പോസിറ്റീവ്';
 
   @override
-  String get hideContactInformation => 'Hide Contact Information';
+  String get hideContactInformation => 'ബന്ധപ്പെടാനുള്ള വിവരങ്ങൾ മറയ്ക്കുക';
 
   @override
   String get remarriage2nd => 'പുനർവിവാഹം';
@@ -505,54 +504,54 @@ class AppLocalizationsMl extends AppLocalizations {
   String get totalChildren => 'ആകെ കുട്ടികൾ';
 
   @override
-  String get maxChildrenToAdopt => 'Max Children to Adopt';
+  String get maxChildrenToAdopt => 'ദത്തെടുക്കാവുന്ന പരമാവധി കുട്ടികൾ';
 
   @override
   String get boysCount => 'ആൺകുട്ടികളുടെ എണ്ണം';
 
   @override
-  String get o2 => 'O-';
+  String get o2 => 'ഒ നെഗറ്റീവ്';
 
   @override
-  String get notOpenToAdopt => 'Not open to adopt';
+  String get notOpenToAdopt => 'ദത്തെടുക്കാൻ താല്പര്യമില്ല';
 
   @override
   String get pleaseSelectWhetherYouHaveChildren =>
-      'Please select whether you have children';
+      'കുട്ടികളുണ്ടോ എന്ന് തിരഞ്ഞെടുക്കുക';
 
   @override
-  String get notDecided => 'Not decided';
+  String get notDecided => 'തീരുമാനിച്ചിട്ടില്ല';
 
   @override
-  String get within6Months => 'Within 6 months';
+  String get within6Months => '6 മാസത്തിനുള്ളിൽ';
 
   @override
-  String get kannur => 'Kannur';
+  String get kannur => 'കണ്ണൂർ';
 
   @override
-  String get specifyEducation => 'Specify Education';
+  String get specifyEducation => 'വിദ്യാഭ്യാസം വ്യക്തമാക്കുക';
 
   @override
-  String get willSupportThemFinancially => 'Will support them financially';
+  String get willSupportThemFinancially => 'സാമ്പത്തികമായി സഹായിക്കും';
 
   @override
   String get areYouInterestedInReceivingPromotionalMarketingMessages =>
       'പ്രൊമോഷണൽ മാർക്കറ്റിംഗ് സന്ദേശങ്ങൾ ലഭിക്കാൻ താല്പര്യമുണ്ടോ?';
 
   @override
-  String get loadingTharavaduList => 'Loading Tharavadu list...';
+  String get loadingTharavaduList => 'തറവാട് പട്ടിക ലഭ്യമാക്കുന്നു...';
 
   @override
-  String get agricultureFarming => 'Agriculture / Farming';
+  String get agricultureFarming => 'കൃഷി / കാർഷികം';
 
   @override
-  String get enter12DigitIdentityNumber => 'Enter 12-Digit Identity Number';
+  String get enter12DigitIdentityNumber => '12 അക്ക തിരിച്ചറിയൽ നമ്പർ നൽകുക';
 
   @override
-  String get doctorate => 'Doctorate';
+  String get doctorate => 'ഡോക്ടറേറ്റ്';
 
   @override
-  String get willLiveWithMyParents => 'Will live with my parents';
+  String get willLiveWithMyParents => 'മാതാപിതാക്കളോടൊപ്പം താമസിക്കും';
 
   @override
   String get weightKg => 'ഭാരം (കിലോ)';
@@ -561,36 +560,36 @@ class AppLocalizationsMl extends AppLocalizations {
   String get educationLevel => 'വിദ്യാഭ്യാസ യോഗ്യത';
 
   @override
-  String get malappuram => 'Malappuram';
+  String get malappuram => 'മലപ്പുറം';
 
   @override
   String get addMissingTharavadu => 'വിട്ടുപോയ തറവാട് വിവരങ്ങൾ ചേർക്കുക';
 
   @override
-  String get within1Year => 'Within 1 year';
+  String get within1Year => '1 വർഷത്തിനുള്ളിൽ';
 
   @override
-  String get preferIndependentLiving => 'PREFER INDEPENDENT LIVING';
+  String get preferIndependentLiving => 'സ്വതന്ത്ര താമസത്തിന് മുൻഗണന';
 
   @override
-  String get back => 'Back';
+  String get back => 'പിന്നോട്ട്';
 
   @override
   String get noChildrenHistoryRequiredForFirstMarriage =>
-      'No children history required for First Marriage.';
+      'ആദ്യ വിവാഹത്തിന് കുട്ടികളുടെ വിവരങ്ങൾ ആവശ്യമില്ല.';
 
   @override
-  String get travelling => 'Travelling';
+  String get travelling => 'യാത്രകൾ';
 
   @override
-  String get notApplicable => 'Not applicable';
+  String get notApplicable => 'ബാധകമല്ല';
 
   @override
   String get preferredEducation => 'താല്പര്യപ്പെടുന്ന വിദ്യാഭ്യാസം';
 
   @override
   String get ifYouAreGuidedByALocalAgentEnterTheirReferenceCodeBelowProfilesWithAnAgentCodeAreProcessedFasterThroughTheLocalAgentDashboard =>
-      'If you are guided by a local Agent, enter their Reference Code below. Profiles with an Agent Code are processed faster through the local Agent Dashboard.';
+      'തദ്ദേശീയ ഏജന്റ് വഴിയാണ് നിങ്ങൾ ചേരുന്നതെങ്കിൽ അവരുടെ റഫറൻസ് കോഡ് താഴെ നൽകുക. ഏജന്റ് കോഡുള്ള പ്രൊഫൈലുകൾ വേഗത്തിൽ പരിശോധിക്കും.';
 
   @override
   String get physicalStatus => 'ശാരീരിക അവസ്ഥ';
@@ -599,10 +598,10 @@ class AppLocalizationsMl extends AppLocalizations {
   String get girlsCount => 'പെൺകുട്ടികളുടെ എണ്ണം';
 
   @override
-  String get reading => 'Reading';
+  String get reading => 'വായന';
 
   @override
-  String get openToRemarriage => 'Open to Remarriage?';
+  String get openToRemarriage => 'പുനർവിവാഹത്തിന് താല്പര്യമുണ്ടോ?';
 
   @override
   String get acceptChildrenStatus =>
@@ -612,134 +611,135 @@ class AppLocalizationsMl extends AppLocalizations {
   String get livingPreferences => 'താമസ സൗകര്യ താല്പര്യങ്ങൾ';
 
   @override
-  String get unemployed => 'Unemployed';
+  String get unemployed => 'തൊഴിൽരഹിതൻ';
 
   @override
-  String get governmentJob => 'Government Job';
+  String get governmentJob => 'സർക്കാർ ജോലി';
 
   @override
-  String get business => 'Business';
+  String get business => 'ബിസിനസ്സ്';
 
   @override
   String get privacySettings => 'സ്വകാര്യതാ ക്രമീകരണങ്ങൾ';
 
   @override
-  String get above10Lakhs => 'Above 10 Lakhs';
+  String get above10Lakhs => '10 ലക്ഷത്തിന് മുകളിൽ';
 
   @override
-  String get privateSector => 'Private Sector';
+  String get privateSector => 'സ്വകാര്യ മേഖല';
 
   @override
-  String get a => 'A+';
+  String get a => 'എ പോസിറ്റീവ്';
 
   @override
-  String get uploading => 'Uploading...';
+  String get uploading => 'അപ്‌ലോഡ് ചെയ്യുന്നു...';
 
   @override
   String get preferredIncome => 'താല്പര്യപ്പെടുന്ന വരുമാനം';
 
   @override
-  String get notDecided2 => 'Not Decided';
+  String get notDecided2 => 'തീരുമാനിച്ചിട്ടില്ല';
 
   @override
-  String get goBack => 'Go Back';
+  String get goBack => 'തിരികെ പോവുക';
 
   @override
-  String get governmentPublicSector => 'Government/Public Sector';
+  String get governmentPublicSector => 'സർക്കാർ / പൊതുമേഖല';
 
   @override
-  String get willTakeCareOfBothSides => 'Will take care of both sides';
+  String get willTakeCareOfBothSides => 'ഇരുപക്ഷത്തെയും സംരക്ഷിക്കും';
 
   @override
   String get adoptionPreference => 'ദത്തെടുക്കലിനോടുള്ള താല്പര്യം';
 
   @override
-  String get a2 => 'A-';
+  String get a2 => 'എ നെഗറ്റീവ്';
 
   @override
-  String get other => 'Other';
+  String get other => 'മറ്റുള്ളവ';
 
   @override
   String get smartLocation => 'സ്മാർട്ട് ലൊക്കേഷൻ';
 
   @override
-  String get livingWithMe => 'Living with me';
+  String get livingWithMe => 'എന്നോടൊപ്പം താമസിക്കുന്നു';
 
   @override
-  String get enterValid6DigitPin => 'Enter valid 6-digit PIN';
+  String get enterValid6DigitPin => 'സാധുവായ 6 അക്ക പിൻ നൽകുക';
 
   @override
-  String get remarriage3rd => 'Remarriage (3rd+)';
+  String get remarriage3rd => 'പുനർവിവാഹം (3 അല്ലെങ്കിൽ അതിൽ കൂടുതൽ)';
 
   @override
-  String get scanUserQrCodeToFinalize => 'Scan User QR Code to Finalize';
+  String get scanUserQrCodeToFinalize =>
+      'പൂർത്തിയാക്കാൻ അംഗത്തിന്റെ ക്യുആർ കോഡ് സ്കാൻ ചെയ്യുക';
 
   @override
   String get hideProfilePaid => 'പ്രൊഫൈൽ മറയ്ക്കുക (പെയ്ഡ്)';
 
   @override
-  String get music => 'Music';
+  String get music => 'സംഗീതം';
 
   @override
-  String get livingWithPartner => 'Living with partner';
+  String get livingWithPartner => 'പങ്കാളിയോടൊപ്പം താമസിക്കുന്നു';
 
   @override
-  String get doesnTMatter => 'Doesn\'t Matter';
+  String get doesnTMatter => 'സാരമില്ല';
 
   @override
-  String get strictlyNo => 'Strictly No';
+  String get strictlyNo => 'തീർത്തും പാടില്ല';
 
   @override
-  String get occasionallyAcceptable => 'Occasionally Acceptable';
+  String get occasionallyAcceptable => 'വല്ലപ്പോഴും ആകാം';
 
   @override
   String get promotionalConsent => 'പ്രൊമോഷണൽ അനുമതി';
 
   @override
-  String get documentUploaded => 'Document Uploaded';
+  String get documentUploaded => 'രേഖ അപ്‌ലോഡ് ചെയ്തു';
 
   @override
-  String get wayanad => 'Wayanad';
+  String get wayanad => 'വയനാട്';
 
   @override
   String get doYouHaveChildrenMandatory => 'കുട്ടികളുണ്ടോ? (നിർബന്ധം)';
 
   @override
-  String get nextStep => 'Next Step';
+  String get nextStep => 'അടുത്ത ഘട്ടം';
 
   @override
   String get readyToAcceptChildren => 'കുട്ടികളുള്ളവരെ സ്വീകരിക്കാൻ തയ്യാറാണോ?';
 
   @override
-  String get cooking => 'Cooking';
+  String get cooking => 'പാചകം';
 
   @override
   String get residencePreference => 'താമസിക്കാൻ താല്പര്യപ്പെടുന്ന സ്ഥലം';
 
   @override
-  String get immediately => 'Immediately';
+  String get immediately => 'ഉടൻ';
 
   @override
-  String get ab2 => 'AB-';
+  String get ab2 => 'എബി നെഗറ്റീവ്';
 
   @override
-  String get enterAValidEmailAddress => 'Enter a valid email address';
+  String get enterAValidEmailAddress => 'സാധുവായ ഇമെയിൽ വിലാസം നൽകുക';
 
   @override
-  String get password => 'Password';
+  String get password => 'രഹസ്യവാക്ക്';
 
   @override
   String get passwordMustBeAtLeast6Characters =>
-      'Password must be at least 6 characters';
+      'രഹസ്യവാക്ക് കുറഞ്ഞത് 6 അക്ഷരമെങ്കിലും വേണം';
 
   @override
-  String get confirmPassword => 'Confirm Password';
+  String get confirmPassword => 'രഹസ്യവാക്ക് സ്ഥിരീകരിക്കുക';
 
   @override
-  String get confirmPasswordIsRequired => 'Confirm Password is required';
+  String get confirmPasswordIsRequired => 'രഹസ്യവാക്ക് സ്ഥിരീകരണം നിർബന്ധമാണ്';
 
   @override
-  String get passwordsDoNotMatch => 'Passwords do not match';
+  String get passwordsDoNotMatch => 'രഹസ്യവാക്കുകൾ പൊരുത്തപ്പെടുന്നില്ല';
 
   @override
   String get step1Instruction =>
@@ -794,8 +794,7 @@ class AppLocalizationsMl extends AppLocalizations {
   String get noHave => 'ഇല്ല';
 
   @override
-  String get willingToStayAtWifesHouse =>
-      'താമസസ്ഥല മുൻഗണന (Residence Preference)';
+  String get willingToStayAtWifesHouse => 'താമസസ്ഥല മുൻഗണന';
 
   @override
   String get residencePreferenceHelperText =>

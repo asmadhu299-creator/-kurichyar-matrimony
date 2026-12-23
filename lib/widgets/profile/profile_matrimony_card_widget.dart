@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import 'package:flutter/services.dart';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -287,7 +288,7 @@ class ProfileMatrimonyCardWidget extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             _buildStatusCardRow('പേര് (Name)', me.name),
-            _buildStatusCardRow('വയസ്സ് (Age)', '${me.age} Yrs'),
+            _buildStatusCardRow(AppStrings.of(context, 'ageLabel'), AppStrings.of(context, 'ageYears', args: {'age': '${me.age}'})),
             _buildStatusCardRow('തറവാട് (Taravad)', tharavadName),
             const SizedBox(height: 6),
 

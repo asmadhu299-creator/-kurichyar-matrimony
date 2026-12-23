@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import '../../../l10n/app_localizations.dart';
+import '../../../core/localization/app_strings.dart';
 
-/// Clean 4-item BottomNavigationBar for DashboardShell with Profile tab.
+/// Clean 4-item BottomNavigationBar for DashboardShell with strict zero-mix labels.
 class DashboardBottomNav extends StatelessWidget {
   final int currentTabIndex;
   final ValueChanged<int> onSelectTab;
@@ -16,7 +16,6 @@ class DashboardBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -55,22 +54,22 @@ class DashboardBottomNav extends StatelessWidget {
             BottomNavigationBarItem(
               icon: const Icon(Icons.home_outlined),
               activeIcon: const Icon(Icons.home),
-              label: l10n?.home ?? 'Home',
+              label: AppStrings.of(context, 'tabHome'),
             ),
             BottomNavigationBarItem(
               icon: const Icon(Icons.favorite_border),
               activeIcon: const Icon(Icons.favorite),
-              label: l10n?.matches ?? 'Matches',
+              label: AppStrings.of(context, 'tabMatches'),
             ),
             BottomNavigationBarItem(
               icon: const Icon(Icons.chat_bubble_outline),
               activeIcon: const Icon(Icons.chat),
-              label: l10n?.chat ?? 'Chat',
+              label: AppStrings.of(context, 'tabChats'),
             ),
-            const BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline),
-              activeIcon: Icon(Icons.person),
-              label: 'പ്രൊഫൈൽ',
+            BottomNavigationBarItem(
+              icon: const Icon(Icons.person_outline),
+              activeIcon: const Icon(Icons.person),
+              label: AppStrings.of(context, 'tabProfile'),
             ),
           ],
         ),

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../core/localization/app_lang.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/services/direct_support_call_service.dart';
 import '../../core/services/main_screen_access_guard.dart';
 
@@ -38,14 +40,22 @@ class _SupportLobbyScreenState extends State<SupportLobbyScreen> {
     listenToAnnouncements();
   }
 
+  String _ttsLocale() {
+    switch (activeAppLang()) {
+      case AppLang.ml: return 'ml-IN';
+      case AppLang.hi: return 'hi-IN';
+      case AppLang.en: return 'en-IN';
+    }
+  }
+
   Future<void> _initTts() async {
     try {
-      await flutterTts.setLanguage("ml-IN");
+      await flutterTts.setLanguage(_ttsLocale());
       await flutterTts.setSpeechRate(0.5);
       await flutterTts.setVolume(1.0);
       await flutterTts.setPitch(1.0);
     } catch (e) {
-      debugPrint("TTS init error in lobby: $e");
+      debugPrint('TTS init error in lobby: $e');
     }
   }
 
@@ -79,11 +89,12 @@ class _SupportLobbyScreenState extends State<SupportLobbyScreen> {
   Future<void> _speakNotice(String message) async {
     try {
       await flutterTts.stop();
-      await flutterTts.setLanguage("ml-IN"); // മലയാളം ഭാഷ സെറ്റ് ചെയ്യുന്നു
-      await flutterTts.setSpeechRate(0.5); // വായനയുടെ വേഗത ക്രമീകരിക്കുന്നു
-      await flutterTts.speak("അഡ്മിന്റെ പുതിയ അറിയിപ്പ്: $message");
+      await flutterTts.setLanguage(_ttsLocale());
+      await flutterTts.setSpeechRate(0.5);
+      final prefix = AppStrings.byLang(activeAppLang(), 'announcementPrefix', args: {'msg': message});
+      await flutterTts.speak(prefix);
     } catch (e) {
-      debugPrint("TTS speak error: $e");
+      debugPrint('TTS speak error: $e');
     }
   }
 
@@ -112,7 +123,7 @@ class _SupportLobbyScreenState extends State<SupportLobbyScreen> {
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
-          tooltip: 'പിന്നോട്ട് (Back)',
+          tooltip: AppStrings.of(context, 'back'),
           onPressed: () {
             if (Navigator.canPop(context)) {
               Navigator.pop(context);
@@ -121,16 +132,18 @@ class _SupportLobbyScreenState extends State<SupportLobbyScreen> {
             }
           },
         ),
-        title: const Text(
-          'സപ്പോർട്ട് ലോബി',
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
+        title: Text(
+          AppStrings.of(context, 'supportLobby'),
+          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
         ),
         backgroundColor: primaryColor,
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.white),
         actions: [
           IconButton(
-            tooltip: _isAudioEnabled ? 'ശബ്ദം ഓഫ് ചെയ്യുക' : 'ശബ്ദം ഓൺ ചെയ്യുക',
+            tooltip: _isAudioEnabled
+                ? AppStrings.of(context, 'muteAudio')
+                : AppStrings.of(context, 'unmuteAudio'),
             icon: Icon(
               _isAudioEnabled ? Icons.volume_up : Icons.volume_off,
               color: _isAudioEnabled ? Colors.greenAccent : Colors.white70,
@@ -193,10 +206,10 @@ class _SupportLobbyScreenState extends State<SupportLobbyScreen> {
               ),
               const SizedBox(height: 32),
 
-              const Text(
-                'അഡ്മിൻ ലൈനിലേക്ക് വരുന്നതുവരെ കാത്തിരിക്കൂ...\nപ്രധാന അറിയിപ്പുകൾ വോയ്സ് ആയി കേൾക്കാവുന്നതാണ്.',
+              Text(
+                AppStrings.of(context, 'lobbyWaiting'),
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 15,
                   height: 1.6,
                   fontWeight: FontWeight.w600,
@@ -236,7 +249,7 @@ class _SupportLobbyScreenState extends State<SupportLobbyScreen> {
                           Icon(Icons.campaign, color: Colors.orange.shade800, size: 20),
                           const SizedBox(width: 8),
                           Text(
-                            'തത്സമയ അറിയിപ്പ്',
+                            AppStrings.of(context, 'liveAnnouncement'),
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
@@ -247,7 +260,7 @@ class _SupportLobbyScreenState extends State<SupportLobbyScreen> {
                           IconButton(
                             icon: const Icon(Icons.replay_circle_filled, size: 20),
                             color: primaryColor,
-                            tooltip: 'വീണ്ടും കേൾക്കുക',
+                            tooltip: AppStrings.of(context, 'replayAudio'),
                             onPressed: () => _speakNotice(_currentNotice),
                           ),
                         ],
@@ -280,13 +293,13 @@ class _SupportLobbyScreenState extends State<SupportLobbyScreen> {
                       ),
                     ),
                     icon: const Icon(Icons.phone_in_talk, size: 20),
-                    label: const Text(
-                      'സപ്പോർട്ട് കോളിലേക്ക് പ്രവേശിക്കുക',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                    label: Text(
+                      AppStrings.of(context, 'joinSupportCall'),
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                     ),
                     onPressed: () => startUserSupportCall(
                       context,
-                      widget.userName ?? 'User',
+                      widget.userName ?? AppStrings.of(context, 'user'),
                       widget.userId!,
                     ),
                   ),
@@ -307,9 +320,9 @@ class _SupportLobbyScreenState extends State<SupportLobbyScreen> {
                     ),
                   ),
                   icon: const Icon(Icons.call_end, size: 20),
-                  label: const Text(
-                    'ലോബിയിൽ നിന്ന് പുറത്തുകടക്കുക',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                  label: Text(
+                    AppStrings.of(context, 'leaveLobby'),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                   ),
                   onPressed: _leaveLobby,
                 ),

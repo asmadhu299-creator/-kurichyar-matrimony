@@ -20,6 +20,20 @@ service firebase.storage {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function isSupportOwner(emailUid) {
+      return isAuthenticated() && request.auth.token.email != null &&
+        request.auth.token.email.lower() == emailUid;
+    }
+
+    function isSupportAdmin() {
+      let emailUid = request.auth != null && request.auth.token.email != null
+        ? request.auth.token.email.lower() : '';
+      let profile = /databases/(default)/documents/kurichiyar_profiles/$(emailUid);
+      return isAppAdmin() || (isAuthenticated() && emailUid != '' &&
+        firestore.exists(profile) && (firestore.get(profile).data.get('role', '') in ['admin', 'super_admin'] ||
+          firestore.get(profile).data.get('is_admin', false) == true || firestore.get(profile).data.get('isAdmin', false) == true));
+    }
+
     // 🔒 HIGHLY CONFIDENTIAL: Government Identity Documents & Verification Proofs
     // Never allow public access. Only the document owner or an authorized Admin can read.
     match /user_identity_documents/{userId}/{allPaths=**} {
@@ -168,6 +182,60 @@ service firebase.storage {
                    && (request.resource.contentType.matches('image/.*')
                        || request.resource.contentType.matches('video/.*'))
                    && request.resource.size < 50 * 1024 * 1024;
+    }
+
+    // Isolated member-only media for the canonical-email Tharavadu group chat.
+    function groupEmailUid() {
+      return request.auth.token.email != null
+          ? request.auth.token.email.lower()
+          : request.auth.uid;
+    }
+    function groupProfileData() {
+      return firestore.get(/databases/(default)/documents/kurichiyar_profiles/$(groupEmailUid())).data;
+    }
+    function groupData(slug) {
+      return firestore.get(/databases/(default)/documents/tharavadu_groups/$(slug)).data;
+    }
+    function isTharavaduStorageAdmin() {
+      let p = groupProfileData();
+      return isAppAdmin() || (p != null && (p.get('role', '') in ['admin', 'super_admin'] ||
+        p.get('is_admin', false) == true || p.get('isAdmin', false) == true));
+    }
+    function isGroupMember(slug) {
+      let p = groupProfileData();
+      let g = groupData(slug);
+      return isAuthenticated() && g != null && p != null &&
+        (p.get('is_approved', false) == true || p.get('isApproved', false) == true ||
+         p.get('approval_status', '').lower() == 'approved' || p.get('status', '').lower() == 'approved') &&
+        p.get('is_blocked', false) != true && p.get('is_banned', false) != true &&
+        (p.get('tharavadu_name', '').lower() == g.get('tharavadu_name', '').lower() ||
+         p.get('tharavadu', '').lower() == g.get('tharavadu_name', '').lower() ||
+         p.get('mother_tharavadu', '').lower() == g.get('tharavadu_name', '').lower() ||
+         p.get('mothers_tarawad', '').lower() == g.get('tharavadu_name', '').lower() ||
+         (g.get('tharavadu_id', -1) > 0 &&
+          (p.get('tharavadu_id', -2) == g.get('tharavadu_id', -1) ||
+           p.get('mother_clan_id', -2) == g.get('tharavadu_id', -1) ||
+           p.get('father_clan_id', -2) == g.get('tharavadu_id', -1) ||
+           p.get('own_illam_id', -2) == g.get('tharavadu_id', -1) ||
+           p.get('mother_illam_id', -2) == g.get('tharavadu_id', -1))));
+    }
+    match /tharavadu_groups/{slug}/{type}/{fileName} {
+      allow read: if isTharavaduStorageAdmin() || isGroupMember(slug);
+      allow write: if (isTharavaduStorageAdmin() || isGroupMember(slug)) &&
+        ((type == 'image' && request.resource.contentType.matches('image/.*') && request.resource.size <= 10 * 1024 * 1024) ||
+         (type == 'video' && request.resource.contentType.matches('video/.*') && request.resource.size <= 25 * 1024 * 1024) ||
+         (type == 'audio' && request.resource.contentType.matches('audio/.*') && request.resource.size <= 20 * 1024 * 1024) ||
+         (type == 'document' && request.resource.size <= 10 * 1024 * 1024 &&
+          request.resource.contentType in ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document']));
+      allow delete: if isTharavaduStorageAdmin();
+    }
+
+    // Private support screenshots: the owner and Admins only, max 5 MB.
+    match /admin_support_chats/{emailUid}/{fileName} {
+      allow read: if isSupportOwner(emailUid) || isSupportAdmin();
+      allow create, update: if (isSupportOwner(emailUid) || isSupportAdmin()) &&
+        request.resource.contentType.matches('image/.*') && request.resource.size <= 5 * 1024 * 1024;
+      allow delete: if isSupportAdmin();
     }
 
     match /stories/{userId}/{allPaths=**} {

@@ -161,11 +161,11 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get termsAndConditionsMl =>
-      'ഈ ആപ്ലിക്കേഷന്റെ നിബന്ധനകളും വ്യവസ്ഥകളും ഞാൻ അംഗീകരിക്കുന്നു';
+      'मैं इस एप्लिकेशन के नियमों और शर्तों से सहमत हूँ।';
 
   @override
   String get termsAndConditionsEn =>
-      'I agree to the Terms & Conditions of this application.';
+      'मैं इस एप्लिकेशन के नियमों और शर्तों से सहमत हूँ।';
 
   @override
   String get termsAndConditions =>
@@ -349,396 +349,395 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get uploadAValidGovernmentIdAadhaarVoterIdToVerifyYourIdentityThisIsStrictlyKeptSecureAndOnlyVisibleToAuthorizedAgents =>
-      'Upload a valid Government ID (Aadhaar/Voter ID) to verify your identity. This is strictly kept secure and only visible to authorized Agents.';
+      'अपनी पहचान सत्यापित करने के लिए वैध सरकारी पहचान पत्र (आधार/मतदाता पहचान पत्र) अपलोड करें। यह पूरी तरह सुरक्षित रहता है और केवल अधिकृत प्रतिनिधियों को दिखाई देता है।';
 
   @override
-  String get openToAdopt => 'Open to adopt';
+  String get openToAdopt => 'गोद लेने के लिए तैयार';
 
   @override
-  String get preferredCareerSector => 'Preferred Career Sector';
+  String get preferredCareerSector => 'पसंदीदा कार्य क्षेत्र';
 
   @override
-  String get accountRejected => 'ACCOUNT REJECTED';
+  String get accountRejected => 'खाता अस्वीकृत';
 
   @override
-  String get parentCarePreference => 'Parent Care Preference';
+  String get parentCarePreference => 'माता-पिता की देखभाल प्राथमिकता';
 
   @override
-  String get b => 'B-';
+  String get b => 'बी नेगेटिव';
 
   @override
-  String get submitVerification => 'Submit Verification';
+  String get submitVerification => 'सत्यापन जमा करें';
 
   @override
-  String get occasionally => 'Occasionally';
+  String get occasionally => 'कभी-कभी';
 
   @override
   String get weAreSorryButYourProfileHasBeenRejectedByTheAdministratorPleaseContactSupportIfYouBelieveThisIsAMistake =>
-      'We are sorry, but your profile has been rejected by the administrator. Please contact support if you believe this is a mistake.';
+      'हमें खेद है, आपकी प्रोफ़ाइल प्रशासक द्वारा अस्वीकार कर दी गई है। यदि यह त्रुटि है तो कृपया सहायता से संपर्क करें।';
 
   @override
-  String get independentHouseNuclearFamily =>
-      'Independent House/Nuclear family';
+  String get independentHouseNuclearFamily => 'स्वतंत्र घर / एकल परिवार';
 
   @override
-  String get aboutMeBio => 'About Me / Bio';
+  String get aboutMeBio => 'मेरे बारे में / परिचय';
 
   @override
-  String get privateJob => 'Private Job';
+  String get privateJob => 'निजी नौकरी';
 
   @override
-  String get preferredDistrict => 'Preferred District';
+  String get preferredDistrict => 'पसंदीदा जिला';
 
   @override
-  String get preparingForPscCompetitiveExams =>
-      'Preparing for PSC / Competitive Exams';
+  String get preparingForPscCompetitiveExams => 'प्रतियोगी परीक्षाओं की तैयारी';
 
   @override
   String get preferredHabitsSmokingDrinking =>
-      'Preferred Habits (Smoking/Drinking)';
+      'पसंदीदा आदतें (धूम्रपान / मद्यपान)';
 
   @override
   String get onlyShowYourContactDetailsToProfilesYouHaveMutuallyMatchedWith =>
-      'Only show your contact details to profiles you have mutually matched with.';
+      'केवल परस्पर मिलान वाले प्रोफ़ाइलों को ही संपर्क विवरण दिखाएं।';
 
   @override
-  String get diploma => 'Diploma';
+  String get diploma => 'डिप्लोमा';
 
   @override
-  String get open => 'Open';
+  String get open => 'खुला';
 
   @override
-  String get farming => 'Farming';
+  String get farming => 'खेती';
 
   @override
-  String get regularly => 'Regularly';
+  String get regularly => 'नियमित रूप से';
 
   @override
   String get enterAValid6DigitPinToLoadAreaPostOffice =>
       'एरिया/पोस्ट ऑफिस लोड करने के लिए मान्य 6 अंकों का पिन दर्ज करें';
 
   @override
-  String get others => 'Others';
+  String get others => 'अन्य';
 
   @override
-  String get b2 => 'B+';
+  String get b2 => 'बी पॉजिटिव';
 
   @override
-  String get heightCm => 'Height (cm)';
+  String get heightCm => 'ऊंचाई (सेमी)';
 
   @override
-  String get openToAdoptingChildren => 'Open to Adopting Children?';
+  String get openToAdoptingChildren => 'क्या बच्चे गोद लेने के लिए तैयार हैं?';
 
   @override
-  String get normalFit => 'Normal / Fit';
+  String get normalFit => 'सामान्य / स्वस्थ';
 
   @override
-  String get firstMarriage => 'First Marriage';
+  String get firstMarriage => 'प्रथम विवाह';
 
   @override
-  String get areaPostOffice => 'Area / Post Office';
+  String get areaPostOffice => 'क्षेत्र / डाकघर';
 
   @override
-  String get emailIsRequired => 'Email is required';
+  String get emailIsRequired => 'ईमेल आवश्यक है';
 
   @override
-  String get below2Lakhs => 'Below 2 Lakhs';
+  String get below2Lakhs => '2 लाख से कम';
 
   @override
-  String get never => 'Never';
+  String get never => 'कभी नहीं';
 
   @override
-  String get notWorking => 'Not Working';
+  String get notWorking => 'कार्यरत नहीं';
 
   @override
-  String get maybe => 'Maybe';
+  String get maybe => 'शायद';
 
   @override
-  String get businessSelfEmployed => 'Business/Self Employed';
+  String get businessSelfEmployed => 'व्यवसाय / स्व-रोजगार';
 
   @override
-  String get bachelorSDegree => 'Bachelor\'s Degree';
+  String get bachelorSDegree => 'स्नातक उपाधि';
 
   @override
-  String get livingWithParents => 'Living with parents';
+  String get livingWithParents => 'माता-पिता के साथ रहते हैं';
 
   @override
-  String get differentlyAbled => 'Differently Abled';
+  String get differentlyAbled => 'दिव्यांग';
 
   @override
-  String get sports => 'Sports';
+  String get sports => 'खेल';
 
   @override
-  String get accountStatus => 'Account Status';
+  String get accountStatus => 'खाता स्थिति';
 
   @override
-  String get kozhikode => 'Kozhikode';
+  String get kozhikode => 'कोझिकोड';
 
   @override
-  String get homeMaker => 'Home Maker';
+  String get homeMaker => 'गृहणी';
 
   @override
-  String get o => 'O+';
+  String get o => 'ओ पॉजिटिव';
 
   @override
-  String get uploadIdDocument => 'Upload ID Document';
+  String get uploadIdDocument => 'पहचान पत्र अपलोड करें';
 
   @override
-  String get highSchool => 'High School';
+  String get highSchool => 'हाई स्कूल';
 
   @override
-  String get physicalEducationAttributes => 'Physical & Education Attributes';
+  String get physicalEducationAttributes => 'शारीरिक और शैक्षिक विवरण';
 
   @override
-  String get partnerPreferences => 'Partner Preferences';
+  String get partnerPreferences => 'साथी की प्राथमिकताएं';
 
   @override
-  String get ab => 'AB+';
+  String get ab => 'एबी पॉजिटिव';
 
   @override
-  String get hideContactInformation => 'Hide Contact Information';
+  String get hideContactInformation => 'संपर्क जानकारी छिपाएं';
 
   @override
-  String get remarriage2nd => 'Remarriage (2nd)';
+  String get remarriage2nd => 'पुनर्विवाह (दूसरा)';
 
   @override
-  String get totalChildren => 'Total Children';
+  String get totalChildren => 'कुल बच्चे';
 
   @override
-  String get maxChildrenToAdopt => 'Max Children to Adopt';
+  String get maxChildrenToAdopt => 'गोद लेने हेतु अधिकतम बच्चे';
 
   @override
-  String get boysCount => 'Boys Count';
+  String get boysCount => 'लड़कों की संख्या';
 
   @override
-  String get o2 => 'O-';
+  String get o2 => 'ओ नेगेटिव';
 
   @override
-  String get notOpenToAdopt => 'Not open to adopt';
+  String get notOpenToAdopt => 'गोद लेने के लिए तैयार नहीं';
 
   @override
   String get pleaseSelectWhetherYouHaveChildren =>
-      'Please select whether you have children';
+      'कृपया चुनें कि क्या आपके बच्चे हैं';
 
   @override
-  String get notDecided => 'Not decided';
+  String get notDecided => 'तय नहीं';
 
   @override
-  String get within6Months => 'Within 6 months';
+  String get within6Months => '6 महीने के भीतर';
 
   @override
-  String get kannur => 'Kannur';
+  String get kannur => 'कन्नूर';
 
   @override
-  String get specifyEducation => 'Specify Education';
+  String get specifyEducation => 'शिक्षा निर्दिष्ट करें';
 
   @override
-  String get willSupportThemFinancially => 'Will support them financially';
+  String get willSupportThemFinancially => 'आर्थिक सहयोग करेंगे';
 
   @override
   String get areYouInterestedInReceivingPromotionalMarketingMessages =>
-      'Are you interested in receiving promotional marketing messages?';
+      'क्या आप प्रचार संदेश प्राप्त करने में रुचि रखते हैं?';
 
   @override
-  String get loadingTharavaduList => 'Loading Tharavadu list...';
+  String get loadingTharavaduList => 'थरावडु सूची लोड हो रही है...';
 
   @override
-  String get agricultureFarming => 'Agriculture / Farming';
+  String get agricultureFarming => 'कृषि / खेती';
 
   @override
-  String get enter12DigitIdentityNumber => 'Enter 12-Digit Identity Number';
+  String get enter12DigitIdentityNumber => '12 अंकों की पहचान संख्या दर्ज करें';
 
   @override
-  String get doctorate => 'Doctorate';
+  String get doctorate => 'डॉक्टरेट';
 
   @override
-  String get willLiveWithMyParents => 'Will live with my parents';
+  String get willLiveWithMyParents => 'माता-पिता के साथ रहेंगे';
 
   @override
-  String get weightKg => 'Weight (kg)';
+  String get weightKg => 'वजन (किग्रा)';
 
   @override
-  String get educationLevel => 'Education Level';
+  String get educationLevel => 'शिक्षा स्तर';
 
   @override
-  String get malappuram => 'Malappuram';
+  String get malappuram => 'मलप्पुरम';
 
   @override
-  String get addMissingTharavadu => 'Add Missing Tharavadu';
+  String get addMissingTharavadu => 'छूटा हुआ थरावडु जोड़ें';
 
   @override
-  String get within1Year => 'Within 1 year';
+  String get within1Year => '1 वर्ष के भीतर';
 
   @override
-  String get preferIndependentLiving => 'PREFER INDEPENDENT LIVING';
+  String get preferIndependentLiving => 'स्वतंत्र निवास को प्राथमिकता';
 
   @override
-  String get back => 'Back';
+  String get back => 'पीछे';
 
   @override
   String get noChildrenHistoryRequiredForFirstMarriage =>
-      'No children history required for First Marriage.';
+      'प्रथम विवाह के लिए बच्चों के विवरण की आवश्यकता नहीं है।';
 
   @override
-  String get travelling => 'Travelling';
+  String get travelling => 'यात्रा';
 
   @override
-  String get notApplicable => 'Not applicable';
+  String get notApplicable => 'लागू नहीं';
 
   @override
-  String get preferredEducation => 'Preferred Education';
+  String get preferredEducation => 'पसंदीदा शिक्षा';
 
   @override
   String get ifYouAreGuidedByALocalAgentEnterTheirReferenceCodeBelowProfilesWithAnAgentCodeAreProcessedFasterThroughTheLocalAgentDashboard =>
-      'If you are guided by a local Agent, enter their Reference Code below. Profiles with an Agent Code are processed faster through the local Agent Dashboard.';
+      'यदि किसी स्थानीय प्रतिनिधि के माध्यम से आए हैं, तो नीचे उनका संदर्भ कोड दर्ज करें।';
 
   @override
-  String get physicalStatus => 'Physical Status';
+  String get physicalStatus => 'शारीरिक स्थिति';
 
   @override
-  String get girlsCount => 'Girls Count';
+  String get girlsCount => 'लड़कियों की संख्या';
 
   @override
-  String get reading => 'Reading';
+  String get reading => 'पढ़ना';
 
   @override
-  String get openToRemarriage => 'Open to Remarriage?';
+  String get openToRemarriage => 'क्या पुनर्विवाह के लिए तैयार हैं?';
 
   @override
-  String get acceptChildrenStatus => 'Accept Children Status';
+  String get acceptChildrenStatus => 'बच्चे स्वीकारने की स्थिति';
 
   @override
   String get livingPreferences => 'रहने की प्राथमिकताएं';
 
   @override
-  String get unemployed => 'Unemployed';
+  String get unemployed => 'बेरोजगार';
 
   @override
-  String get governmentJob => 'Government Job';
+  String get governmentJob => 'सरकारी नौकरी';
 
   @override
-  String get business => 'Business';
+  String get business => 'व्यवसाय';
 
   @override
-  String get privacySettings => 'Privacy Settings';
+  String get privacySettings => 'गोपनीयता सेटिंग्स';
 
   @override
-  String get above10Lakhs => 'Above 10 Lakhs';
+  String get above10Lakhs => '10 लाख से अधिक';
 
   @override
-  String get privateSector => 'Private Sector';
+  String get privateSector => 'निजी क्षेत्र';
 
   @override
-  String get a => 'A+';
+  String get a => 'ए पॉजिटिव';
 
   @override
-  String get uploading => 'Uploading...';
+  String get uploading => 'अपलोड हो रहा है...';
 
   @override
-  String get preferredIncome => 'Preferred Income';
+  String get preferredIncome => 'पसंदीदा आय';
 
   @override
-  String get notDecided2 => 'Not Decided';
+  String get notDecided2 => 'तय नहीं';
 
   @override
-  String get goBack => 'Go Back';
+  String get goBack => 'वापस जाएं';
 
   @override
-  String get governmentPublicSector => 'Government/Public Sector';
+  String get governmentPublicSector => 'सरकारी / सार्वजनिक क्षेत्र';
 
   @override
-  String get willTakeCareOfBothSides => 'Will take care of both sides';
+  String get willTakeCareOfBothSides => 'दोनों पक्षों की देखभाल करेंगे';
 
   @override
-  String get adoptionPreference => 'Adoption Preference';
+  String get adoptionPreference => 'गोद लेने की प्राथमिकता';
 
   @override
-  String get a2 => 'A-';
+  String get a2 => 'ए नेगेटिव';
 
   @override
-  String get other => 'Other';
+  String get other => 'अन्य';
 
   @override
   String get smartLocation => 'स्मार्ट लोकेशन';
 
   @override
-  String get livingWithMe => 'Living with me';
+  String get livingWithMe => 'मेरे साथ रहते हैं';
 
   @override
-  String get enterValid6DigitPin => 'Enter valid 6-digit PIN';
+  String get enterValid6DigitPin => 'मान्य 6 अंकों का पिन दर्ज करें';
 
   @override
-  String get remarriage3rd => 'Remarriage (3rd+)';
+  String get remarriage3rd => 'पुनर्विवाह (तीसरा या अधिक)';
 
   @override
-  String get scanUserQrCodeToFinalize => 'Scan User QR Code to Finalize';
+  String get scanUserQrCodeToFinalize =>
+      'पूर्ण करने के लिए सदस्य का त्वरित प्रतिक्रिया कोड स्कैन करें';
 
   @override
-  String get hideProfilePaid => 'Hide Profile (Paid)';
+  String get hideProfilePaid => 'प्रोफ़ाइल छिपाएं (सशुल्क)';
 
   @override
-  String get music => 'Music';
+  String get music => 'संगीत';
 
   @override
-  String get livingWithPartner => 'Living with partner';
+  String get livingWithPartner => 'साथी के साथ रहते हैं';
 
   @override
-  String get doesnTMatter => 'Doesn\'t Matter';
+  String get doesnTMatter => 'कोई फर्क नहीं';
 
   @override
-  String get strictlyNo => 'Strictly No';
+  String get strictlyNo => 'बिल्कुल नहीं';
 
   @override
-  String get occasionallyAcceptable => 'Occasionally Acceptable';
+  String get occasionallyAcceptable => 'कभी-कभी स्वीकार्य';
 
   @override
-  String get promotionalConsent => 'Promotional Consent';
+  String get promotionalConsent => 'प्रचार सहमति';
 
   @override
-  String get documentUploaded => 'Document Uploaded';
+  String get documentUploaded => 'दस्तावेज़ अपलोड हुआ';
 
   @override
-  String get wayanad => 'Wayanad';
+  String get wayanad => 'वायनाड';
 
   @override
-  String get doYouHaveChildrenMandatory => 'Do you have children? (Mandatory)';
+  String get doYouHaveChildrenMandatory => 'क्या आपके बच्चे हैं? (आवश्यक)';
 
   @override
-  String get nextStep => 'Next Step';
+  String get nextStep => 'अगला चरण';
 
   @override
-  String get readyToAcceptChildren => 'Ready to Accept Children?';
+  String get readyToAcceptChildren => 'क्या बच्चे स्वीकारने के लिए तैयार हैं?';
 
   @override
-  String get cooking => 'Cooking';
+  String get cooking => 'खाना बनाना';
 
   @override
-  String get residencePreference => 'Residence Preference';
+  String get residencePreference => 'निवास प्राथमिकता';
 
   @override
-  String get immediately => 'Immediately';
+  String get immediately => 'तुरंत';
 
   @override
-  String get ab2 => 'AB-';
+  String get ab2 => 'एबी नेगेटिव';
 
   @override
-  String get enterAValidEmailAddress => 'Enter a valid email address';
+  String get enterAValidEmailAddress => 'मान्य ईमेल पता दर्ज करें';
 
   @override
-  String get password => 'Password';
+  String get password => 'पासवर्ड';
 
   @override
   String get passwordMustBeAtLeast6Characters =>
-      'Password must be at least 6 characters';
+      'पासवर्ड कम से कम 6 अक्षरों का होना चाहिए';
 
   @override
-  String get confirmPassword => 'Confirm Password';
+  String get confirmPassword => 'पासवर्ड की पुष्टि करें';
 
   @override
-  String get confirmPasswordIsRequired => 'Confirm Password is required';
+  String get confirmPasswordIsRequired => 'पासवर्ड की पुष्टि आवश्यक है';
 
   @override
-  String get passwordsDoNotMatch => 'Passwords do not match';
+  String get passwordsDoNotMatch => 'पासवर्ड मेल नहीं खाते';
 
   @override
   String get step1Instruction => 'ईमेल और पासवर्ड दर्ज करके अपना खाता बनाएं।';
@@ -787,7 +786,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get noHave => 'नहीं';
 
   @override
-  String get willingToStayAtWifesHouse => 'निवास वरीयता (Residence Preference)';
+  String get willingToStayAtWifesHouse => 'निवास प्राथमिकता';
 
   @override
   String get residencePreferenceHelperText =>

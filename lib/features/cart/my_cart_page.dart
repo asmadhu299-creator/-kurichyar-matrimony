@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/localization/app_strings.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../core/models/models.dart';
@@ -135,7 +136,7 @@ class _MyCartPageState extends State<MyCartPage> {
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                     subtitle: Text(
-                      '${p.age} Yrs • ${p.job.isNotEmpty ? p.job : "No Job"}',
+                      '${AppStrings.of(context, 'ageYears', args: {'age': '${p.age}'})} • ${p.job.isNotEmpty ? p.job : AppStrings.of(context, 'noJob')}',
                     ),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete_outline, color: Colors.red),

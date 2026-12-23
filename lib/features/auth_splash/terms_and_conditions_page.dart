@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/services/consent_service.dart';
 import '../../core/services/main_screen_access_guard.dart';
 import '../../core/services/legal_service.dart';
@@ -101,7 +102,7 @@ class _TermsAndConditionsPageState extends State<TermsAndConditionsPage> {
           child: Column(
             children: [
               AppBar(
-                title: const Text('Terms & Conditions'),
+                title: Text(AppStrings.of(context, 'termsTitle')),
                 automaticallyImplyLeading: false,
                 actions: [
                   IconButton(
@@ -252,18 +253,18 @@ class _TermsAndConditionsPageState extends State<TermsAndConditionsPage> {
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
-                            children: const [
+                            children: [
                               Row(
                                 children: [
-                                  Icon(
+                                  const Icon(
                                     Icons.warning_amber_rounded,
                                     color: Colors.orange,
                                     size: 24,
                                   ),
-                                  SizedBox(width: 8),
+                                  const SizedBox(width: 8),
                                   Text(
-                                    'നിരാകരണം (Disclaimer)',
-                                    style: TextStyle(
+                                    AppStrings.of(context, 'disclaimer'),
+                                    style: const TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.bold,
                                       color: Colors.orange,
@@ -271,10 +272,15 @@ class _TermsAndConditionsPageState extends State<TermsAndConditionsPage> {
                                   ),
                                 ],
                               ),
-                              SizedBox(height: 12),
+                              const SizedBox(height: 12),
                               Text(
-                                "ഈ പ്ലാറ്റ്ഫോം മാട്രിമോണി സേവനങ്ങൾ ലഭ്യമാക്കുന്ന ഒരു മധ്യസ്ഥൻ മാത്രമാണ്. ഇവിടെ നൽകിയിരിക്കുന്ന പ്രീമിയം സബ്സ്ക്രിപ്ഷൻ പ്രൊഫൈലുകൾ തിരയാനും, അവരുമായി ആശയവിനിമയം നടത്താനുമുള്ള സൗകര്യം മാത്രമാണ്. വിവാഹം നടക്കുമെന്നോ, അനുയോജ്യമായ പങ്കാളിയെ ഉറപ്പായി കണ്ടെത്താമെന്നോ ഉള്ള യാതൊരു ഗ്യാരണ്ടിയും ഈ പ്ലാറ്റ്ഫോം നൽകുന്നില്ല. അംഗങ്ങളുടെ വ്യക്തിഗത വിവരങ്ങളുടെ ആധികാരികത പരിശോധിക്കേണ്ടത് അവരവരുടെ ഉത്തരവാദിത്തമാണ്. പേയ്മെന്റ് നടത്തുന്നതിന് മുൻപ് ഞങ്ങളുടെ പൂർണ്ണമായ 'Terms & Conditions' വായിച്ചു മനസ്സിലാക്കുക.",
-                                style: TextStyle(
+                                AppStrings.tr(
+                                  context,
+                                  en: 'This platform acts solely as an intermediary for matrimony services. Premium subscriptions only enable profile search and communication. We do not guarantee marriage or finding a match. Members are responsible for verifying personal details independently. Please read our complete Terms & Conditions before making a payment.',
+                                  ml: 'ഈ പ്ലാറ്റ്ഫോം മാട്രിമോണി സേവനങ്ങൾ ലഭ്യമാക്കുന്ന ഒരു മധ്യസ്ഥൻ മാത്രമാണ്. പ്രീമിയം അംഗത്വം പ്രൊഫൈലുകൾ തിരയാനും ആശയവിനിമയം നടത്താനുമുള്ള സൗകര്യം മാത്രമാണ്. വിവാഹം നടക്കുമെന്നോ അനുയോജ്യമായ പങ്കാളിയെ ഉറപ്പായി കണ്ടെത്താമെന്നോ യാതൊരു ഉറപ്പും നൽകുന്നില്ല. അംഗങ്ങളുടെ വ്യക്തിഗത വിവരങ്ങളുടെ ആധികാരികത പരിശോധിക്കേണ്ടത് അവരവരുടെ ഉത്തരവാദിത്തമാണ്. പണമടയ്ക്കുന്നതിന് മുൻപ് പൂർണ്ണമായ നിബന്ധനകളും വ്യവസ്ഥകളും വായിച്ചു മനസ്സിലാക്കുക.',
+                                  hi: 'यह मंच केवल वैवाहिक सेवाओं के लिए मध्यस्थ के रूप में कार्य करता है। विशेष सदस्यता केवल प्रोफ़ाइल खोज और संवाद की सुविधा देती है। विवाह या निश्चित मिलान की कोई गारंटी नहीं है। व्यक्तिगत जानकारी की सत्यता जांचना सदस्यों की अपनी जिम्मेदारी है। भुगतान से पहले कृपया सभी नियम और शर्तें ध्यान से पढ़ें।',
+                                ),
+                                style: const TextStyle(
                                   fontSize: 13,
                                   height: 1.5,
                                   color: Colors.black87,
@@ -377,9 +383,9 @@ class _TermsAndConditionsPageState extends State<TermsAndConditionsPage> {
                                       debugPrint('[TermsAndConditionsPage] Opening terms bottom sheet');
                                       _showTermsBottomSheet(context);
                                     },
-                                    child: const Text(
-                                      '(വായിക്കുക / View)',
-                                      style: TextStyle(
+                                    child: Text(
+                                      AppStrings.of(context, 'view'),
+                                      style: const TextStyle(
                                         fontSize: 11,
                                         fontWeight: FontWeight.bold,
                                         color: Color(0xFF000080),
@@ -388,25 +394,6 @@ class _TermsAndConditionsPageState extends State<TermsAndConditionsPage> {
                                     ),
                                   ),
                                 ],
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                AppLocalizations.of(
-                                  context,
-                                )!.termsAndConditionsMl,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.grey.shade700,
-                                ),
-                              ),
-                              Text(
-                                AppLocalizations.of(
-                                  context,
-                                )!.termsAndConditionsEn,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.grey.shade700,
-                                ),
                               ),
                             ],
                           ),
@@ -429,12 +416,10 @@ class _TermsAndConditionsPageState extends State<TermsAndConditionsPage> {
                           '[TermsAndConditionsPage] Checkbox is NOT ticked. Showing warning snackbar.',
                         );
                         messenger.showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'ദയവായി നിബന്ധനകൾ അംഗീകരിച്ച് ചെക്ക്ബോക്സ് ടിക്ക് ചെയ്യുക (Please tick the checkbox to agree to Terms & Conditions)',
-                            ),
+                          SnackBar(
+                            content: Text(AppStrings.of(context, 'tickTermsRequired')),
                             backgroundColor: Colors.orange,
-                            duration: Duration(seconds: 2),
+                            duration: const Duration(seconds: 2),
                           ),
                         );
                         return;

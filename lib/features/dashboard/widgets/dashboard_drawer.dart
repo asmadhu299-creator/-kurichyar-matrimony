@@ -22,8 +22,9 @@ class DashboardDrawer extends StatelessWidget {
               child: DashboardDrawerItems(
                 user: user,
                 onOpenSettings: onOpenSettings,
-                onLogout: () {
-                  MockData().logout();
+                onLogout: () async {
+                  await MockData().logout();
+                  if (!context.mounted) return;
                   Navigator.pushNamedAndRemoveUntil(
                     context,
                     '/guest',

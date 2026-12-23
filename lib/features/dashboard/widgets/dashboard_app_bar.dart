@@ -1,12 +1,10 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import '../../../core/services/support_unread_service.dart';
+import '../../../core/localization/app_strings.dart';
+import '../../../core/services/admin_support_unread_service.dart';
 import '../../../core/services/update_checker.dart';
-import '../../../core/utils/mock_data.dart';
 import '../../../core/widgets/coin_flip_logo.dart';
 import '../../../core/widgets/notification_bell_icon.dart';
-import '../../../l10n/app_localizations.dart';
-import '../../support/user_support_chat_screen.dart';
+import '../../support/admin_support/admin_support_chat_screen.dart';
 
 /// Top AppBar for DashboardShell showing title, alerts, support, and settings.
 class DashboardAppBar extends StatefulWidget implements PreferredSizeWidget {
@@ -33,11 +31,11 @@ class _DashboardAppBarState extends State<DashboardAppBar> {
   void initState() {
     super.initState();
     _updateCheck = UpdateChecker.checkForUpdate();
+    AdminSupportUnreadService.instance.initialize();
   }
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     return AppBar(
       title: Row(
         children: [
@@ -57,27 +55,18 @@ class _DashboardAppBarState extends State<DashboardAppBar> {
       actions: [
         const NotificationBellIcon(),
         ValueListenableBuilder<int>(
-          valueListenable: SupportUnreadService.instance.unreadCount,
+          valueListenable: AdminSupportUnreadService.instance.unreadCount,
           builder: (_, unread, __) => Badge(
             isLabelVisible: unread > 0,
             label: Text(unread > 99 ? '99+' : '$unread'),
             backgroundColor: Colors.red,
             child: IconButton(
+              visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.support_agent),
-              tooltip: l10n?.helpAndSupport ?? 'Help & Support',
-              onPressed: () {
-                final uid = FirebaseAuth.instance.currentUser?.uid ??
-                    MockData().currentUser?.id ??
-                    '';
-                final name = MockData().currentUser?.name ?? 'User';
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        UserSupportChatScreen(userId: uid, userName: name),
-                  ),
-                );
-              },
+              tooltip: AppStrings.of(context, 'adminSupport'),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => const AdminSupportChatScreen(),
+              )),
             ),
           ),
         ),

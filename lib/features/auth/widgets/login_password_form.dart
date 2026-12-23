@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/services/firebase_auth_service.dart';
 
-/// Email/Phone + Password form section for LoginPage.
+/// Email/Phone + Password form section for LoginPage with strict zero-mix text.
 class LoginPasswordForm extends StatelessWidget {
   final TextEditingController emailController;
   final TextEditingController passwordController;
@@ -29,19 +30,21 @@ class LoginPasswordForm extends StatelessWidget {
           controller: emailController,
           keyboardType: TextInputType.emailAddress,
           decoration: InputDecoration(
-            labelText: 'Phone Number or Email',
-            hintText: 'e.g. 8129057934 or user@email.com',
+            labelText: AppStrings.of(context, 'phoneOrEmail'),
+            hintText: AppStrings.of(context, 'phoneOrEmailHint'),
             prefixIcon: const Icon(Icons.person_outline, color: Color(0xFF000080)),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
           ),
-          validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter phone or email' : null,
+          validator: (v) => (v == null || v.trim().isEmpty)
+              ? AppStrings.of(context, 'enterPhoneOrEmail')
+              : null,
         ),
         const SizedBox(height: 16),
         TextFormField(
           controller: passwordController,
           obscureText: obscurePassword,
           decoration: InputDecoration(
-            labelText: 'Password',
+            labelText: AppStrings.of(context, 'passwordLabel'),
             prefixIcon: const Icon(Icons.lock_outline, color: Color(0xFF000080)),
             suffixIcon: IconButton(
               icon: Icon(obscurePassword ? Icons.visibility_off : Icons.visibility),
@@ -49,7 +52,9 @@ class LoginPasswordForm extends StatelessWidget {
             ),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
           ),
-          validator: (v) => (v == null || v.isEmpty) ? 'Enter your password' : null,
+          validator: (v) => (v == null || v.isEmpty)
+              ? AppStrings.of(context, 'enterPassword')
+              : null,
         ),
         Align(
           alignment: Alignment.centerRight,
@@ -59,7 +64,7 @@ class LoginPasswordForm extends StatelessWidget {
               initialInput: emailController.text.trim(),
             ),
             icon: const Icon(Icons.lock_reset, size: 16),
-            label: const Text('Forgot Password? (പാസ്‌വേഡ് മാറ്റുക)'),
+            label: Text(AppStrings.of(context, 'forgotPassword')),
           ),
         ),
         const SizedBox(height: 8),
@@ -73,7 +78,7 @@ class LoginPasswordForm extends StatelessWidget {
           ),
           child: isLoading
               ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-              : const Text('Log In', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              : Text(AppStrings.of(context, 'logInAction'), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
         ),
       ],
     );

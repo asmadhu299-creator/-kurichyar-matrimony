@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/localization/app_lang.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/widgets/matrimony_loading_screen.dart';
 import '../../../core/services/network_sync_engine.dart';
 import '../../../core/services/feature_toggle_service.dart';
@@ -118,8 +120,8 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
           const SizedBox(width: 6),
           Text(
             isLive
-                ? 'തത്സമയം ബന്ധിപ്പിച്ചിരിക്കുന്നു (Live Synced)'
-                : 'തത്സമയ പ്രിവ്യൂ മോഡ് (Instant Preview Mode)',
+                ? AppStrings.byLang(activeAppLang(), 'ftLiveSynced')
+                : AppStrings.byLang(activeAppLang(), 'ftPreviewMode'),
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.bold,
@@ -163,7 +165,11 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'കാഴ്ചപ്പാട് (Perspective): ${widget.isWifePerspective ? 'ഭാര്യ (ഞാൻ: $spouseDisplayName 👩)' : 'ഭർത്താവ് (ഞാൻ: $selfDisplayName 👨)'}',
+                  AppStrings.of(context, 'ftPerspective', args: {
+                    'label': widget.isWifePerspective
+                        ? AppStrings.of(context, 'ftWifeMe', args: {'name': spouseDisplayName})
+                        : AppStrings.of(context, 'ftHusbandMe', args: {'name': selfDisplayName}),
+                  }),
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -180,7 +186,7 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
             runSpacing: 8.0,
             children: [
               ChoiceChip(
-                label: const Text('ഓട്ടോ (Auto)', style: TextStyle(fontSize: 11)),
+                label: Text(AppStrings.of(context, 'ftAuto'), style: const TextStyle(fontSize: 11)),
                 selected: widget.viewPerspective == 'auto',
                 selectedColor: const Color(0xFFF7D070),
                 onSelected: (val) async {
@@ -195,7 +201,7 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
               ),
               ChoiceChip(
                 label: Text(
-                  'ഞാൻ: ഭർത്താവ് (${(widget.selfData['name']?.toString().isNotEmpty == true && widget.selfData['name'] != 'ഞാൻ') ? widget.selfData['name'] : 'ഞാൻ'})',
+                  AppStrings.of(context, 'ftMeHusband', args: {'name': selfDisplayName}),
                   style: const TextStyle(fontSize: 11),
                 ),
                 selected: widget.viewPerspective == 'husband',
@@ -212,7 +218,7 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
               ),
               ChoiceChip(
                 label: Text(
-                  'ഞാൻ: ഭാര്യ (${(widget.spouseData['name']?.toString().isNotEmpty == true && widget.spouseData['name'] != 'പങ്കാളി') ? widget.spouseData['name'] : 'പങ്കാളി'})',
+                  AppStrings.of(context, 'ftMeWife', args: {'name': spouseDisplayName}),
                   style: const TextStyle(fontSize: 11),
                 ),
                 selected: widget.viewPerspective == 'wife',
@@ -258,10 +264,10 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                 child: const Icon(Icons.account_tree_outlined, color: Colors.white, size: 14),
               ),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'മരുമക്കത്തായ വംശാവലി നിയമം (Matrilineal Lineage)',
-                  style: TextStyle(
+                  AppStrings.of(context, 'ftMatrilinealTitle'),
+                  style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                     color: Color(0xFF1B5E20),
@@ -385,7 +391,7 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'ഫോൺ നമ്പർ വഴിയോ QR സ്കാൻ വഴിയോ നേരിട്ട് കുടുംബ യൂണിറ്റിലേക്ക് ബന്ധിപ്പിക്കാം.',
+                          AppStrings.of(context, 'ftConnectHint'),
                           style: TextStyle(fontSize: 10.5, color: Colors.grey.shade700),
                         ),
                       ],
@@ -584,9 +590,9 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                               elevation: 0,
                             ),
                             icon: const Icon(Icons.account_tree_outlined, size: 11, color: Color(0xFFF7D070)),
-                            label: const Text(
-                              'കുടുംബം കാണുക (Explore Branch)',
-                              style: TextStyle(color: Color(0xFFF7D070), fontSize: 8, fontWeight: FontWeight.bold),
+                            label: Text(
+                              AppStrings.of(context, 'ftExploreBranch'),
+                              style: const TextStyle(color: Color(0xFFF7D070), fontSize: 8, fontWeight: FontWeight.bold),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -649,14 +655,15 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
 
   Widget _buildChildrenSection(BuildContext context) {
     final bool isExternalViewer = widget.viewingUser != null && widget.viewingUser!.id != widget.uid;
+    final strNoChildrenBranchEnd = AppStrings.of(context, 'ftNoChildrenBranchEnd');
     return Column(
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Text(
-              'മക്കൾ (Children)',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.brown),
+            Text(
+              AppStrings.of(context, 'ftChildren'),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.brown),
             ),
             if (!isExternalViewer)
               IconButton(
@@ -675,15 +682,15 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
               borderRadius: BorderRadius.circular(10),
               border: Border.all(color: Colors.brown.shade200, width: 0.8),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.remove_circle_outline, size: 14, color: Colors.brown),
-                SizedBox(width: 6),
+                const Icon(Icons.remove_circle_outline, size: 14, color: Colors.brown),
+                const SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    'മക്കളില്ല • ശാഖ ഇവിടെ അവസാനിക്കുന്നു (Strict Branch End)',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.brown),
+                    strNoChildrenBranchEnd,
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.brown),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -743,14 +750,14 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(Icons.family_restroom, color: Color(0xFF8C6D32), size: 20),
-              SizedBox(width: 8),
+              const Icon(Icons.family_restroom, color: Color(0xFF8C6D32), size: 20),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'കുറിച്ച്യർ പരമ്പരാഗത ബന്ധുത്വ നിയമം (Kinship Resolver)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F1E36)),
+                  AppStrings.of(context, 'ftKinshipRuleTitle'),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F1E36)),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -758,7 +765,7 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
           ),
           const Divider(height: 16),
           Text(
-            'ഭർത്താവിന്റെ സഹോദരിയുമായുള്ള സംബോധന (In-Law Logic Demo):',
+            AppStrings.of(context, 'ftInLawDemoLabel'),
             style: TextStyle(fontSize: 12, color: Colors.grey.shade800, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 6),
@@ -767,7 +774,7 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
             child: Row(
               children: [
                 ChoiceChip(
-                  label: const Text('യാഥാർത്ഥ്യം (Auto: 30 vs 26)', style: TextStyle(fontSize: 11)),
+                  label: Text(AppStrings.of(context, 'ftAutoCompare'), style: const TextStyle(fontSize: 11)),
                   selected: _kinshipDemoFilter == 'auto',
                   selectedColor: const Color(0xFFF7D070),
                   onSelected: (val) {
@@ -839,14 +846,14 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
           const SizedBox(height: 12),
           const Divider(height: 1),
           const SizedBox(height: 10),
-          const Row(
+          Row(
             children: [
-              Icon(Icons.account_tree_outlined, color: Color(0xFF8C6D32), size: 16),
-              SizedBox(width: 6),
+              const Icon(Icons.account_tree_outlined, color: Color(0xFF8C6D32), size: 16),
+              const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'പൂർവ്വിക പരമ്പര പദവികൾ (Ancestral Kinship Hierarchy):',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF0F1E36)),
+                  AppStrings.of(context, 'ftAncestralHierarchy'),
+                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF0F1E36)),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -1133,7 +1140,7 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                             const SizedBox(height: 3),
                             Text(
                               isDistantInLaw
-                                  ? '$sibName-യുടെ ശാഖ • Level $currentDepth വിദൂര ബന്ധു ശാഖ (QR വേരിഫൈ ചെയ്തത്)'
+                                  ? AppStrings.of(context, 'ftBranchLevelInfo', args: {'name': sibName, 'depth': '$currentDepth'})
                                   : '$sibName-യുടെ കുടുംബ ശാഖയിലൂടെയുള്ള സഞ്ചാരം • നിങ്ങളുടെ കാഴ്ചപ്പാടിലുള്ള ബന്ധുത്വങ്ങൾ',
                               style: const TextStyle(
                                 color: Colors.white70,
@@ -1162,8 +1169,8 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                       icon: const Icon(Icons.arrow_back_rounded, size: 18, color: Color(0xFF0F1E36)),
                       label: Text(
                         widget.branchNavigationStack.length > 1
-                            ? '← മുൻപത്തെ ശാഖയിലേക്ക് മടങ്ങുക (Back to Previous Branch)'
-                            : '← എന്റെ വൃക്ഷത്തിലേക്ക് മടങ്ങുക (Back to My Tree)',
+                            ? AppStrings.of(context, 'ftBackPrevBranch')
+                            : AppStrings.of(context, 'ftBackMyTree'),
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 12.5,
@@ -1189,14 +1196,14 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Row(
+                Row(
                   children: [
-                    Icon(Icons.family_restroom, color: Color(0xFF8C6D32), size: 18),
-                    SizedBox(width: 8),
+                    const Icon(Icons.family_restroom, color: Color(0xFF8C6D32), size: 18),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'നിങ്ങളുടെ കാഴ്ചപ്പാടിലുള്ള ബന്ധുത്വ സ്ഥാനങ്ങൾ (From Your Perspective):',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F1E36)),
+                        AppStrings.of(context, 'ftFromYourPerspective'),
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0F1E36)),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -1205,16 +1212,16 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                 const SizedBox(height: 6),
                 Text(
                   isSiblingFemale
-                      ? '• സഹോദരിയുടെ ഭർത്താവ് -> "അളിയൻ"\n• സഹോദരിയുടെ മകൻ -> "മരുമകൻ" (കുറിച്ച്യർ മരുമക്കത്തായ പിന്തുടർച്ചാവകാശി)\n• സഹോദരിയുടെ മകൾ -> "മരുമകൾ" (കുറിച്ച്യർ മരുമക്കത്തായ പിന്തുടർച്ചാവകാശി)'
-                      : '• ആങ്ങളയുടെ ഭാര്യ -> "നാത്തൂൻ / ജ്യേഷ്ഠത്തി"\n• ആങ്ങളയുടെ മക്കൾ -> "മരുമകൻ / മരുമകൾ"',
+                      ? AppStrings.of(context, 'ftPerspectiveNotes1')
+                      : AppStrings.of(context, 'ftPerspectiveNotes2'),
                   style: const TextStyle(fontSize: 11, color: Color(0xFF3E2723), height: 1.4, fontWeight: FontWeight.w600),
                 ),
               ],
             ),
           ),
-          const Text(
-            'മാതാപിതാക്കൾ (Parents)',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.brown),
+          Text(
+            AppStrings.of(context, 'ftParents'),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.brown),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -1343,11 +1350,11 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'തിരികെ: $reciprocalReturnTitle (${widget.selfData['name']})',
+                        AppStrings.of(context, 'ftReturnTo', args: {'title': reciprocalReturnTitle, 'name': '${widget.selfData['name']}'}),
                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F1E36)),
                       ),
                       Text(
-                        'തറവാട്: ${widget.selfData['tharavadu']}',
+                        AppStrings.of(context, 'ftTharavaduLabel', args: {'name': '${widget.selfData['tharavadu']}'}),
                         style: TextStyle(fontSize: 11, color: Colors.brown.shade800),
                       ),
                     ],
@@ -1377,7 +1384,7 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                   child: Text(
                     isSiblingFemale
                         ? 'സഹോദരിയുടെ മക്കൾ (മരുമകൻ & മരുമകൾ)'
-                        : 'സഹോദരന്റെ മക്കൾ (Children)',
+                        : AppStrings.of(context, 'ftSiblingChildren'),
                     style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.brown),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -1439,7 +1446,7 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      '$sibName ദമ്പതികൾക്ക് മക്കളില്ല • ശാഖ ഇവിടെ അവസാനിക്കുന്നു (Strict Branch End)',
+                      AppStrings.of(context, 'ftCoupleNoChildrenEnd', args: {'name': sibName}),
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.bold,
@@ -1497,12 +1504,12 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'അളിയന്റെ സ്വന്തം കുടുംബ ശാഖ (Distant In-laws)',
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F1E36)),
+                              Text(
+                                AppStrings.of(context, 'ftDistantInLaws'),
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF0F1E36)),
                               ),
                               Text(
-                                'രണ്ടാം തരം ബന്ധുക്കൾ (Level 2+) • പ്രൈവസി ലോക്ക് ഉള്ള ശാഖകൾ',
+                                AppStrings.of(context, 'ftDistantInLawsSub'),
                                 style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600),
                               ),
                             ],
@@ -1554,7 +1561,7 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                         children: [
                           const SizedBox(height: 2),
                           Text(
-                            'തറവാട്: $inlawSisterTharavadu • Level 2',
+                            AppStrings.of(context, 'ftLevelTag', args: {'name': inlawSisterTharavadu}),
                             style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
                           ),
                           const SizedBox(height: 2),
@@ -1731,10 +1738,10 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
               children: [
                 Text(
                   widget.isWifePerspective
-                      ? 'ഭാര്യയുടെ മാതാപിതാക്കൾ (Wife\'s Parents)'
+                      ? AppStrings.of(context, 'ftWifeParents')
                       : (hasStepMother
-                          ? 'മാതാപിതാക്കൾ & ഇളയമ്മ (Father, Mother & Step-Mother)'
-                          : 'മാതാപിതാക്കൾ (Parents)'),
+                          ? AppStrings.of(context, 'ftParentsStepMother')
+                          : AppStrings.of(context, 'ftParents')),
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.brown),
                 ),
                 const SizedBox(height: 8),
@@ -1832,13 +1839,13 @@ class _FamilyTreeContentState extends State<FamilyTreeContent> {
                 Text(
                   isExternalViewer
                       ? (hasValidSpouse
-                          ? 'പ്രൊഫൈൽ ഉടമ & പങ്കാളി (Profile Owner & Spouse)'
-                          : 'പ്രൊഫൈൽ ഉടമ (Profile Owner)')
+                          ? AppStrings.of(context, 'ftOwnerSpouse')
+                          : AppStrings.of(context, 'ftOwner'))
                       : (hasValidSpouse
                           ? (widget.isWifePerspective
                               ? 'ദമ്പതികൾ (ഞാൻ: ഭാര്യ & പങ്കാളി: ഭർത്താവ്)'
                               : 'ദമ്പതികൾ (ഞാൻ: ഭർത്താവ് & പങ്കാളി: ഭാര്യ)')
-                          : 'ഞാൻ (Self)'),
+                          : AppStrings.of(context, 'ftSelf')),
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.brown),
                 ),
                 const SizedBox(height: 8),

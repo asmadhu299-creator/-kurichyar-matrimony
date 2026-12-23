@@ -1,8 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../localization/app_strings.dart';
+import 'profile_photo_overlay.dart';
 import '../models/models.dart';
 import '../security/guest_security_service.dart';
 import '../services/guest_favorites_service.dart';
+import '../utils/mock_data.dart';
 import '../utils/photo_helper.dart';
 import '../../features/profile_detail/profile_detail_page.dart';
 import 'watermarked_image.dart';
@@ -480,29 +483,25 @@ class UniversalProfileCard extends StatelessWidget {
                             imageBytes: _photoBytes,
                             fit: _effectiveFit,
                             alignment: _effectiveAlignment,
+                            isPhotoLocked: profile != null
+                                ? !PhotoHelper.isPhotoAccessAllowed(
+                                    viewer: MockData().currentUser,
+                                    targetProfile: profile!,
+                                  )
+                                : (rawProfileData != null
+                                    ? !PhotoHelper.isPhotoAccessAllowedForMap(
+                                        viewer: MockData().currentUser,
+                                        targetMap: rawProfileData!,
+                                      )
+                                    : false),
                             constraints: const BoxConstraints.expand(),
                           ),
                         ),
 
-                        // Subtle Dark Gradient Overlay at Top
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          height: 90,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Colors.black.withValues(alpha: 0.65),
-                                  Colors.black.withValues(alpha: 0.3),
-                                  Colors.transparent,
-                                ],
-                              ),
-                            ),
-                          ),
+                        ProfilePhotoOverlay(
+                          name: _name,
+                          age: int.tryParse(_age) ?? 0,
+                          location: _location ?? '',
                         ),
 
                         // Top Leading Badge (e.g., Caste, Verification)
@@ -580,7 +579,7 @@ class UniversalProfileCard extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Text(
-                                  '$_age Yrs',
+                                  AppStrings.of(context, 'ageYears', args: {'age': '$_age'}),
                                   style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.bold,
@@ -620,14 +619,14 @@ class UniversalProfileCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(color: const Color(0xFF000080).withValues(alpha: 0.2)),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.info_outline_rounded, size: 14, color: Color(0xFF000080)),
-                            SizedBox(width: 5),
+                            const Icon(Icons.info_outline_rounded, size: 14, color: Color(0xFF000080)),
+                            const SizedBox(width: 5),
                             Text(
-                              'ഇൻഫോ (Info)',
-                              style: TextStyle(
+                              AppStrings.of(context, 'infoLabel'),
+                              style: const TextStyle(
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.bold,
                                 color: Color(0xFF000080),
@@ -752,23 +751,10 @@ class UniversalProfileCard extends StatelessWidget {
                             constraints: const BoxConstraints.expand(),
                           ),
                         ),
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          height: 60,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Colors.black.withValues(alpha: 0.6),
-                                  Colors.transparent,
-                                ],
-                              ),
-                            ),
-                          ),
+                        ProfilePhotoOverlay(
+                          name: _name,
+                          age: int.tryParse(_age) ?? 0,
+                          location: _location ?? '',
                         ),
                         if (topLeadingBadge != null)
                           Positioned(
@@ -828,7 +814,7 @@ class UniversalProfileCard extends StatelessWidget {
                   children: [
                     // Name and Age
                     Text(
-                      '$_name, $_age Yrs',
+                      '$_name, ${AppStrings.of(context, 'ageYears', args: {'age': '$_age'})}',
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
@@ -847,14 +833,14 @@ class UniversalProfileCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(color: const Color(0xFF000080).withValues(alpha: 0.2)),
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.info_outline_rounded, size: 12, color: Color(0xFF000080)),
-                            SizedBox(width: 4),
+                            const Icon(Icons.info_outline_rounded, size: 12, color: Color(0xFF000080)),
+                            const SizedBox(width: 4),
                             Text(
-                              'ഇൻഫോ (Info)',
-                              style: TextStyle(
+                              AppStrings.of(context, 'infoLabel'),
+                              style: const TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.bold,
                                 color: Color(0xFF000080),
@@ -956,7 +942,7 @@ class UniversalProfileCard extends StatelessWidget {
                   size: 18,
                 ),
                 label: Text(
-                  isLiked ? 'താല്പര്യമുണ്ട് (Liked ❤️)' : 'താല്പര്യം (Like)',
+                  AppStrings.of(context, isLiked ? 'likedAction' : 'likeAction'),
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.bold,
@@ -1027,7 +1013,7 @@ class UniversalProfileCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        isLiked ? 'Liked' : 'Like',
+                        AppStrings.of(context, isLiked ? 'likedAction' : 'likeAction'),
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,

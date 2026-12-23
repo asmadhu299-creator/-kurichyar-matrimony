@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../core/localization/app_lang.dart';
+import '../../../core/localization/script_purity.dart';
 
 /// Single-language translation helper for Registration UI (Malayalam, English, Hindi).
 /// Guarantees zero language mixing across Steps 1 through 9 including dropdowns & options.
 class RegistrationLocalizer {
   static String lang(BuildContext context) =>
-      Localizations.localeOf(context).languageCode.toLowerCase();
+      appLangCode(resolveAppLang(context));
 
   static String tr(
     BuildContext context, {
@@ -12,10 +14,13 @@ class RegistrationLocalizer {
     required String en,
     String? hi,
   }) {
-    final code = lang(context);
-    if (code == 'ml') return ml;
-    if (code == 'hi') return hi ?? en;
-    return en;
+    final active = resolveAppLang(context);
+    final raw = switch (active) {
+      AppLang.ml => ml,
+      AppLang.hi => (hi != null && hi.isNotEmpty) ? hi : defaultPureFallback(AppLang.hi),
+      AppLang.en => en,
+    };
+    return enforceScriptPurity(raw, active);
   }
 
   // --- Header & Progress ---
@@ -34,9 +39,9 @@ class RegistrationLocalizer {
   static String officialRegistrationHeader(BuildContext context) =>
       tr(
         context,
-        ml: 'കുറിച്ച്യർ മാട്രിമോണി • ഔദ്യോഗിക രജിസ്ട്രേഷൻ',
+        ml: 'കുറിച്യർ മാട്രിമോണി • ഔദ്യോഗിക രജിസ്ട്രേഷൻ',
         en: 'Kurichiyar Matrimony • Official Registration',
-        hi: 'कुरीचियार मैट्रिमोनी • आधिकारिक पंजीकरण',
+        hi: 'कुरिचियार मैट्रिमोनी • आधिकारिक पंजीकरण',
       );
 
   // --- Bottom Navigation Bar ---
@@ -184,9 +189,9 @@ class RegistrationLocalizer {
   static String digipinHelper(BuildContext context) =>
       tr(
         context,
-        ml: 'വീട്ടിലിരുന്നാണ് രജിസ്റ്റർ ചെയ്യുന്നതെങ്കിൽ GPS ബട്ടൺ അമർത്തുക, അല്ലെങ്കിൽ വീടിന്റെ ഡിജിപിൻ നൽകുക',
+        ml: 'വീട്ടിലിരുന്നാണ് രജിസ്റ്റർ ചെയ്യുന്നതെങ്കിൽ ലൊക്കേഷൻ ബട്ടൺ അമർത്തുക, അല്ലെങ്കിൽ വീടിന്റെ ഡിജിപിൻ നൽകുക',
         en: 'Tap GPS button if registering from home, or enter your household DIGIPIN',
-        hi: 'यदि घर से पंजीकरण कर रहे हैं तो GPS बटन दबाएं, या अपने घर का डिजिपिन दर्ज करें',
+        hi: 'यदि घर से पंजीकरण कर रहे हैं तो स्थान बटन दबाएं, या अपने घर का डिजिपिन दर्ज करें',
       );
 
   static String pincodeLabel(BuildContext context) =>
@@ -250,7 +255,7 @@ class RegistrationLocalizer {
   static String specificJobDetailsLabel(BuildContext context) =>
       tr(
         context,
-        ml: 'ജോലിയുടെ ലളിതമായ വിവരങ്ങൾ (Specific Role / Details)',
+        ml: 'ജോലിയുടെ ലളിതമായ വിവരങ്ങൾ',
         en: 'Specific Job Details / Role',
         hi: 'विशिष्ट नौकरी विवरण / भूमिका',
       );
@@ -264,7 +269,7 @@ class RegistrationLocalizer {
       );
 
   static String selectRoleOption(BuildContext context) =>
-      tr(context, ml: 'തൊഴിൽ തസ്തികകൾ (Role Suggestions)', en: 'Role Suggestions', hi: 'भूमिका सुझाव');
+      tr(context, ml: 'തൊഴിൽ തസ്തികകൾ', en: 'Role Suggestions', hi: 'भूमिका सुझाव');
 
   static String habitsTitle(BuildContext context) =>
       tr(context, ml: 'ശീലങ്ങൾ', en: 'Lifestyle Habits', hi: 'जीवनशैली आदतें');
