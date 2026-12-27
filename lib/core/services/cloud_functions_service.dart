@@ -51,6 +51,34 @@ class CloudFunctionsService {
 
   http.Client get _client => _httpClient ?? http.Client();
 
+  Future<void> sendMemberNotification({
+    required String type,
+    required String targetId,
+    String? callId,
+    String? storyId,
+    String? reply,
+  }) async {
+    final token = await _getIdToken();
+    if (token == null) throw StateError('Authentication required');
+    final response = await _client.post(
+      Uri.parse('$baseUrl/sendMemberNotification'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'type': type,
+        'target_id': targetId,
+        if (callId != null) 'call_id': callId,
+        if (storyId != null) 'story_id': storyId,
+        if (reply != null) 'reply': reply,
+      }),
+    ).timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) {
+      throw StateError('Notification request failed (${response.statusCode})');
+    }
+  }
+
   /// Sets project ID dynamically for tests or staging
   void setProjectId(String projectId) {
     _cachedProjectId = projectId;
@@ -447,7 +475,6 @@ class CloudFunctionsService {
     final body = jsonEncode({
       'action': action,
       'params': params ?? {},
-      if (emailUid != null && emailUid.isNotEmpty) 'emailUid': emailUid,
     });
 
     try {

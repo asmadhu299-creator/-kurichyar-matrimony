@@ -1045,7 +1045,7 @@ class MockData extends ChangeNotifier {
       // 2. Query only approved profiles from Firestore users collection
       try {
         Query firestoreQuery = FirebaseFirestore.instance
-            .collection('users')
+            .collection('public_profiles')
             .where('status', isEqualTo: 'approved')
             .limit(limit);
 
@@ -1122,13 +1122,13 @@ class MockData extends ChangeNotifier {
           QuerySnapshot profSnap;
           try {
             profSnap = await FirebaseFirestore.instance
-                .collection('kurichiyar_profiles')
+                .collection('public_profiles')
                 .where('status', isEqualTo: 'approved')
                 .limit(limit)
                 .get(getOptions);
           } catch (_) {
             profSnap = await FirebaseFirestore.instance
-                .collection('kurichiyar_profiles')
+                .collection('public_profiles')
                 .where('status', isEqualTo: 'approved')
                 .limit(limit)
                 .get(const GetOptions(source: Source.cache));

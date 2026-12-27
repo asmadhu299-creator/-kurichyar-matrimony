@@ -11,6 +11,7 @@ import '../utils/mock_data.dart';
 import 'notification_manager.dart';
 import 'notification_recipient_guard.dart';
 import 'match_status_security_service.dart';
+import 'cloud_functions_service.dart';
 
 /// Backend coordination service for user express interests across Firestore and Supabase
 class InterestBackendService {
@@ -289,16 +290,9 @@ class InterestBackendService {
 
     if (!isMutual) {
       try {
-        await FirebaseFirestore.instance.collection('notifications').add({
-          'user_id': targetId,
-          'sender_id': currentUserId,
-          'sender_name': myName,
-          'title': '🔔 പുതിയ താല്പര്യം ലഭിച്ചു!',
-          'body': '$myName നിങ്ങൾക്ക് താല്പര്യം അറിയിച്ചിട്ടുണ്ട്.',
-          'type': 'interest',
-          'created_at': FieldValue.serverTimestamp(),
-          'is_read': false,
-        });
+        await CloudFunctionsService.instance.sendMemberNotification(
+          type: 'interest', targetId: targetId,
+        );
       } catch (e) {
         debugPrint('Firestore interest notification error: $e');
       }
@@ -311,17 +305,9 @@ class InterestBackendService {
       );
     } else {
       try {
-        await FirebaseFirestore.instance.collection('notifications').add({
-          'user_id': targetId,
-          'sender_id': currentUserId,
-          'sender_name': myName,
-          'title': '🎉 പരസ്പര പൊരുത്തം! (Mutual Match)',
-          'body':
-              '$myName നിങ്ങളുടെ താല്പര്യം സ്വീകരിച്ചു! ചാറ്റും കോളുകളും അൺലോക്ക് ആയി.',
-          'type': 'mutual_interest',
-          'created_at': FieldValue.serverTimestamp(),
-          'is_read': false,
-        });
+        await CloudFunctionsService.instance.sendMemberNotification(
+          type: 'mutual_interest', targetId: targetId,
+        );
       } catch (_) {}
 
       NotificationManager.instance.sendTargetedTestNotification(

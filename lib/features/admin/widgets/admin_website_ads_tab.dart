@@ -6,7 +6,7 @@ import '../services/cloud_storage_apk_service.dart';
 import '../../../core/services/support_contact_service.dart';
 
 /// Admin panel tab to upload, manage, pause, and delete Photo & Video ads for
-/// the public website (`kurichiyarmatrimony.app`) and in-app notice banners
+/// the public website (`kurichya-matrimony.web.app`) and in-app notice banners
 /// (kept completely separate from mobile AdMob ads).
 class AdminWebsiteAdsTab extends StatefulWidget {
   const AdminWebsiteAdsTab({super.key});

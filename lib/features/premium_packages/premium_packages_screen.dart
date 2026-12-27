@@ -86,6 +86,8 @@ class _PremiumPackagesScreenState extends State<PremiumPackagesScreen> {
         'ord_${DateTime.now().millisecondsSinceEpoch}_${userId.length > 5 ? userId.substring(0, 5) : userId}';
 
     await CashfreeService().startPayment(
+      context: context,
+      showSuccessDialog: false,
       orderId: orderId,
       orderAmount: orderAmount,
       customerId: userId,

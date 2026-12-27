@@ -246,7 +246,7 @@ class RegistrationRouteHelper {
             phone: user?.phoneNumber,
             email: verifiedAuthEmail.isNotEmpty ? verifiedAuthEmail : null,
           ) ||
-          verifiedAuthEmail == 'kuricha8@gmail.com';
+          verifiedAuthEmail == 'kurichar8@gmail.com';
 
       if (isSuperAdmin) {
         return UserRegistrationResult(

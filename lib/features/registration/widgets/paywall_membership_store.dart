@@ -1,7 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../../core/services/profile_email_lookup_helper.dart';
 
-/// Builds and persists ₹29 Public Hub Lifetime Membership records in Firestore.
+/// Builds and persists ₹99 Public Hub 1 Year Guest Pass records in Firestore.
 class PaywallMembershipStore {
   static Map<String, dynamic> buildPayload({
     required String userId,
@@ -24,7 +24,7 @@ class PaywallMembershipStore {
       'phone_number': phone.trim(),
       'phone': phone.trim(),
       'email': ProfileEmailLookupHelper.normalizeEmail(normalizedEmail),
-      'amount': 29,
+      'amount': 99,
       'currency': 'INR',
       'payment_status': safeStatus,
       'status': safeStatus,
@@ -32,9 +32,9 @@ class PaywallMembershipStore {
       'webhook_verified': false,
       'verified_by': 'CLIENT_CALLBACK',
       'gateway': 'CASHFREE',
-      'plan_tier': 'Lifetime',
-      'plan_name': 'കുറിച്ച്യർ പബ്ലിക് ഹബ് ലൈഫ്ടൈം മെമ്പർഷിപ്പ്',
-      'membership_type': 'public_hub_lifetime',
+      'plan_tier': 'GuestPass99',
+      'plan_name': '1 Year Ad-Free Guest Pass + Moiety Checker',
+      'membership_type': 'public_hub_guest_pass',
       if (failureReason != null) 'failure_reason': failureReason,
     };
   }

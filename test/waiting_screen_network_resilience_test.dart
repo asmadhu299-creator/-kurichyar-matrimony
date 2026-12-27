@@ -1042,7 +1042,7 @@ void main() {
       // An Admin identity does not bypass server approval or waiting consent.
       final adminUser = _FakeAuthUser(
         uid: 'admin_uid',
-        email: 'kuricha8@gmail.com',
+        email: 'kurichar8@gmail.com',
       );
       final adminDecision = await MainScreenAccessGuard.verifyAccess(
         userOverride: adminUser,
@@ -1346,8 +1346,8 @@ void main() {
 
       // 3. Cached super-admin email in SharedPreferences cannot bypass FirebaseAuth identity
       SharedPreferences.setMockInitialValues({
-        'auth_user_email': 'kuricha8@gmail.com',
-        'pending_user_email': 'kuricha8@gmail.com',
+        'auth_user_email': 'kurichar8@gmail.com',
+        'pending_user_email': 'kurichar8@gmail.com',
         'approved_owner_email': 'pending.user@example.com',
         'approved_owner_uid': 'pending.user@example.com',
       });

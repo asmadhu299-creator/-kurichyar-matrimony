@@ -1,6 +1,7 @@
 /// Pure Malayalam strings for photo overlay, Community Notes, and Web Landing.
 const Map<String, String> appLandingNotesStringsMl = {
   'ageShort': '{age} വയസ്സ്',
+  'unknownMember': 'അംഗം',
   'communityNotesTitle': 'സമുദായ കുറിപ്പുകൾ',
   'communityNotesFallback': 'സ്ഥിരീകരിച്ച പ്രൊഫൈലുകൾ, കുടുംബ പാരമ്പര്യം, പ്രധാന അറിയിപ്പുകൾ.',
   'webLandingSubtitle': 'ഔദ്യോഗിക സമുദായ വിവാഹ വേദി',

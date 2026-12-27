@@ -3,6 +3,7 @@ import '../../core/localization/app_strings.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
+import '../../core/utils/profile_display_guard.dart';
 import '../../core/services/admob_service.dart';
 import '../../core/services/matching_service.dart';
 import '../../core/services/verified_entitlement_registry.dart';
@@ -293,6 +294,12 @@ class _ProfileVisitorsPageState extends State<ProfileVisitorsPage> {
                   );
                 }
                 final p = _visitors[index];
+                final visitorName = resolveValidProfileName(profile: p);
+                if (visitorName.isEmpty) return const SizedBox.shrink();
+                final jobLabel = p.job.isNotEmpty ? p.job : AppStrings.of(context, 'noJob');
+                final subtitle = p.age > 0
+                    ? '${AppStrings.of(context, 'ageShort', args: {'age': '${p.age}'})} • $jobLabel'
+                    : jobLabel;
                 return Card(
                   margin: const EdgeInsets.only(bottom: 12),
                   shape: RoundedRectangleBorder(
@@ -308,12 +315,10 @@ class _ProfileVisitorsPageState extends State<ProfileVisitorsPage> {
                                 as ImageProvider,
                     ),
                     title: Text(
-                      p.name,
+                      visitorName,
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    subtitle: Text(
-                      '${AppStrings.of(context, 'ageYears', args: {'age': '${p.age}'})} • ${p.job.isNotEmpty ? p.job : AppStrings.of(context, 'noJob')}',
-                    ),
+                    subtitle: Text(subtitle),
                     trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                     onTap: () {
                       Navigator.push(

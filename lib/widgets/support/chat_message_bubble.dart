@@ -482,8 +482,7 @@ class ChatMessageBubble extends StatelessWidget {
         lower.contains('talk to live admin') ||
         lower.contains('live admin') ||
         lower.contains('call admin') ||
-        lower.contains('8129057934') ||
-        lower.contains('8606415174');
+        lower.contains('8129057934');
   }
 
   bool _shouldShowLineageCheckerButton(String content) {

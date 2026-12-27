@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../localization/app_strings.dart';
 import '../models/models.dart';
 import '../services/support_contact_service.dart';
+import '../utils/profile_display_guard.dart';
 import '../../features/clan_feed/tharavadu_list.dart';
 
 class ProfileNotificationCard extends StatelessWidget {
@@ -11,6 +13,8 @@ class ProfileNotificationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final displayName = resolveValidProfileName(profile: profile);
+    if (displayName.isEmpty) return const SizedBox.shrink();
     // Determine the Deep-Link URL
     final supportContact = SupportContactService.instance.current;
     final String deepLinkUrl = profile.id.isNotEmpty
@@ -94,22 +98,24 @@ class ProfileNotificationCard extends StatelessWidget {
 
           // Details
           Text(
-            profile.name,
+            displayName,
             style: const TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.bold,
               color: Color(0xFF000080),
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            '${profile.age} YRS',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: Colors.grey.shade700,
+          if (profile.age > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              AppStrings.of(context, 'ageShort', args: {'age': '${profile.age}'}),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: Colors.grey.shade700,
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 8),
           Text(
             motherTharavadName,

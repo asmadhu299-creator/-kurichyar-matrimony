@@ -7,7 +7,7 @@ const Map<String, String> appGuestAuthStringsMl = {
   'allContent': 'എല്ലാ വിവരങ്ങളും',
   'profilesFilter': 'പ്രൊഫൈലുകൾ',
   'statusUpdatesFilter': 'നിലകൾ',
-  'directAdsFilter': 'പരസ്യങ്ങൾ',
+  'directAdsFilter': 'സമുദായം',
   'listView': 'പട്ടിക കാഴ്ച',
   'gridView': 'ചതുര കാഴ്ച',
   'moietyCompatChecker': 'ഗോത്ര പൊരുത്ത പരിശോധന',

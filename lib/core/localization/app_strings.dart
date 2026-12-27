@@ -3,6 +3,12 @@ import 'app_lang.dart';
 import 'checker_strings_en.dart';
 import 'checker_strings_hi.dart';
 import 'checker_strings_ml.dart';
+import 'community_strings_en.dart';
+import 'community_strings_hi.dart';
+import 'community_strings_ml.dart';
+import 'community_flow_strings_en.dart';
+import 'community_flow_strings_hi.dart';
+import 'community_flow_strings_ml.dart';
 import 'extra_strings_en.dart';
 import 'extra_strings_hi.dart';
 import 'extra_strings_ml.dart';
@@ -15,6 +21,9 @@ import 'guest_auth_strings_ml.dart';
 import 'landing_notes_strings_en.dart';
 import 'landing_notes_strings_hi.dart';
 import 'landing_notes_strings_ml.dart';
+import 'notification_strings_en.dart';
+import 'notification_strings_hi.dart';
+import 'notification_strings_ml.dart';
 import 'profile_strings_en.dart';
 import 'profile_strings_hi.dart';
 import 'profile_strings_ml.dart';
@@ -50,16 +59,19 @@ class AppStrings {
       ...appStringsEn, ...appExtraStringsEn, ...appProfileStringsEn,
       ...appCheckerStringsEn, ...appFamilyTreeStringsEn,
       ...appGuestAuthStringsEn, ...appSettingsStringsEn, ...appLandingNotesStringsEn,
+      ...appNotificationStringsEn, ...appCommunityStringsEn, ...appCommunityFlowStringsEn,
     },
     AppLang.ml: {
       ...appStringsMl, ...appExtraStringsMl, ...appProfileStringsMl,
       ...appCheckerStringsMl, ...appFamilyTreeStringsMl,
       ...appGuestAuthStringsMl, ...appSettingsStringsMl, ...appLandingNotesStringsMl,
+      ...appNotificationStringsMl, ...appCommunityStringsMl, ...appCommunityFlowStringsMl,
     },
     AppLang.hi: {
       ...appStringsHi, ...appExtraStringsHi, ...appProfileStringsHi,
       ...appCheckerStringsHi, ...appFamilyTreeStringsHi,
       ...appGuestAuthStringsHi, ...appSettingsStringsHi, ...appLandingNotesStringsHi,
+      ...appNotificationStringsHi, ...appCommunityStringsHi, ...appCommunityFlowStringsHi,
     },
   };
 

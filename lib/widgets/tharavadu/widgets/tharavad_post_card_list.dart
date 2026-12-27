@@ -13,6 +13,8 @@ import '../../../core/services/compatibility_filter_service.dart';
 import '../../../core/services/matching_service.dart';
 import '../../../core/services/tharavadu_likes_sync_service.dart';
 import '../../../core/services/notification_manager.dart';
+import '../../../core/localization/app_lang.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/services/tharavadu_presence_service.dart';
 import '../../../features/clan_feed/tharavadu_list.dart';
 import '../../../features/clan_feed/audio_player_widget.dart';
@@ -560,9 +562,11 @@ class _TharavadPostCardListState extends State<TharavadPostCardList> {
 
       if (topAuthorId != null && topAuthorId.isNotEmpty && maxLikes > 0) {
         NotificationManager.showNotification(
-          title: '🎉 തറവാട് ഐക്കൺ അപ്‌ഡേറ്റ്!',
-          body:
-              'അഭിനന്ദനങ്ങൾ! നിങ്ങളുടെ ഫോട്ടോ ${widget.clan.name} തറവാടിന്റെ ഔദ്യോഗിക പ്രൊഫൈൽ ചിത്രമായി മാറി ($maxLikes ലൈക്കുകൾ)!',
+          title: AppStrings.byLang(activeAppLang(), 'notifClanIconTitle'),
+          body: AppStrings.byLang(activeAppLang(), 'notifClanIconBody', args: {
+            'clan': widget.clan.name,
+            'likes': '$maxLikes',
+          }),
         );
       }
     }

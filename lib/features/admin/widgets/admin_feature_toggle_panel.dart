@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import '../../../core/services/feature_toggle_service.dart';
 import '../public_hub_memberships_page.dart';
 import 'admin_app_update_tab.dart';
+import 'admin_community_approval_queue.dart';
+import 'admin_community_composer_card.dart';
 import 'admin_data_reset_card.dart';
 import 'admin_public_site_settings_card.dart';
 import 'admin_support_contact_tab.dart';
@@ -77,6 +79,10 @@ class _AdminFeatureTogglePanelState extends State<AdminFeatureTogglePanel> {
             ),
             const SizedBox(height: 16),
             const AdminPublicSiteSettingsCard(),
+            const SizedBox(height: 16),
+            const AdminCommunityComposerCard(),
+            const SizedBox(height: 16),
+            const AdminCommunityApprovalQueue(),
             const SizedBox(height: 16),
             const AdminDataResetCard(),
           ],

@@ -9,6 +9,7 @@ import '../../features/profile_detail/profile_detail_page.dart';
 import '../../core/services/kinship_service.dart';
 import '../../core/services/profile_email_lookup_helper.dart';
 import '../../core/utils/photo_helper.dart';
+import '../../core/utils/profile_display_guard.dart';
 import '../../core/widgets/kinship_compatibility_badge.dart';
 import '../../core/widgets/clan_display_widget.dart';
 import '../../core/services/support_contact_service.dart';
@@ -38,18 +39,21 @@ class TharavaduProfileCardItem extends StatelessWidget {
     final targetEmail = (msg['email'] ?? msg['sender_email'] ?? msg['user_email'])?.toString().trim() ?? '';
     final cleanTargetEmail = ProfileEmailLookupHelper.normalizeEmail(targetEmail);
 
-    final profile = MockData().profiles.firstWhere(
+    final matchedProfile = MockData().profiles.firstWhere(
       (p) => (targetId.isNotEmpty && p.id == targetId) || (cleanTargetEmail.isNotEmpty && p.email == cleanTargetEmail),
       orElse: () {
         final currentMe = MockData().currentUser;
         if (currentMe != null && (currentMe.id == targetId || (cleanTargetEmail.isNotEmpty && currentMe.email == cleanTargetEmail))) {
           return currentMe;
         }
-        final fallbackName = (msg['sender_name'] ?? msg['name'] ?? msg['full_name'] ?? 'അംഗം').toString();
+        final fallbackName = resolveValidProfileName(
+          rawData: msg,
+          extraCandidates: [msg['sender_name']],
+        );
         return UserProfile(
           id: targetId,
           email: targetEmail,
-          name: fallbackName != 'അംഗം' ? fallbackName : clan.displayName,
+          name: fallbackName,
           age: (msg['age'] as int?) ?? 25,
           gender: Gender.female,
           photoUrl: getSafePhotoUrl(msg),
@@ -62,6 +66,13 @@ class TharavaduProfileCardItem extends StatelessWidget {
         );
       },
     );
+    final validName = resolveValidProfileName(
+      profile: matchedProfile,
+      rawData: msg,
+      extraCandidates: [msg['sender_name']],
+    );
+    if (validName.isEmpty) return const SizedBox.shrink();
+    final profile = matchedProfile;
 
     final String rawPhotoUrl = getSafePhotoUrl(msg);
     final String photoUrl = rawPhotoUrl.isNotEmpty ? rawPhotoUrl : getSafePhotoUrl(profile);

@@ -20,7 +20,7 @@ class GuestNavigationActions {
       if (!active) return false;
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) return true;
-      if (user.email?.toLowerCase() == 'kuricha8@gmail.com') return false;
+      if (user.email?.toLowerCase() == 'kurichar8@gmail.com') return false;
       final adminDoc = await FirebaseFirestore.instance
           .collection('admin_users')
           .doc(user.uid)

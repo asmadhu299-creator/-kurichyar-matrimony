@@ -7,7 +7,7 @@ const Map<String, String> appGuestAuthStringsHi = {
   'allContent': 'सभी विवरण',
   'profilesFilter': 'प्रोफ़ाइल',
   'statusUpdatesFilter': 'स्थिति सूचनाएं',
-  'directAdsFilter': 'विज्ञापन',
+  'directAdsFilter': 'समुदाय',
   'listView': 'सूची दृश्य',
   'gridView': 'खाना दृश्य',
   'moietyCompatChecker': 'गोत्र मिलान जांच',

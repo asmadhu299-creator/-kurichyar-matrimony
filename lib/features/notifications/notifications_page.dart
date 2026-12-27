@@ -92,9 +92,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
                   if (n['is_read'] != true) return true;
                   if (n['read_at'] == null) return true;
                   try {
-                    final readAt = DateTime.parse(
-                      n['read_at'].toString(),
-                    ).toUtc();
+                    final raw = n['read_at'];
+                    final readAt = (raw is Timestamp
+                        ? raw.toDate()
+                        : DateTime.parse(raw.toString())).toUtc();
                     return now.difference(readAt).inHours < 2;
                   } catch (_) {
                     return true;
@@ -151,7 +152,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
           .doc(notif['id'].toString())
           .update({
             'is_read': true,
-            'read_at': DateTime.now().toUtc().toIso8601String(),
+            'read_at': FieldValue.serverTimestamp(),
           })
           .then(
             (_) => debugPrint('Marked notification ${notif['id']} as read.'),

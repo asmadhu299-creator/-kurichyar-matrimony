@@ -982,8 +982,7 @@ class NotificationManager {
             role == 'admin' ||
             role == 'super_admin';
         final email = (data['email'] ?? '').toString().toLowerCase().trim();
-        final isKnownAdmin =
-            email == 'kuricha8@gmail.com' || email == 'support@kurichiyar.com';
+        final isKnownAdmin = email == 'kurichar8@gmail.com';
 
         if (isAdmin || isKnownAdmin) {
           if (await NotificationRecipientGuard.isSelfNotification(

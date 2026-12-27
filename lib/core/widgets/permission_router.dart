@@ -2,7 +2,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../services/main_screen_access_guard.dart';
 import '../services/registration_route_helper.dart';
 
@@ -22,17 +21,10 @@ class PermissionRouter {
   /// Evaluates initial route keeping Guest Page (`/guest`) as default entry.
   static Future<String> getInitialRoute() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final fbUid = Firebase.apps.isNotEmpty
-          ? FirebaseAuth.instance.currentUser?.uid
+      final user = Firebase.apps.isNotEmpty
+          ? FirebaseAuth.instance.currentUser
           : null;
-      final cachedUid = prefs.getString('auth_user_id') ??
-          prefs.getString('pending_user_id') ??
-          prefs.getString('pending_user_email') ??
-          prefs.getString('auth_user_email');
-      final uid = fbUid ?? cachedUid;
-
-      if (uid == null || uid.isEmpty) {
+      if (user == null || user.isAnonymous) {
         return '/guest';
       }
 

@@ -38,8 +38,8 @@ class GuestBottomNavBar extends StatelessWidget {
           label: AppStrings.of(context, 'moietyChecker'),
         ),
         BottomNavigationBarItem(
-          icon: const Icon(Icons.campaign_outlined),
-          activeIcon: const Icon(Icons.campaign),
+          icon: const Icon(Icons.groups_outlined),
+          activeIcon: const Icon(Icons.groups),
           label: AppStrings.of(context, 'directAds'),
         ),
       ],

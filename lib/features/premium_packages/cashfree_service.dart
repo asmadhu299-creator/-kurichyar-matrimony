@@ -43,6 +43,7 @@ class CashfreeService {
     required Function() onSuccess,
     required Function(String) onFailure,
     BuildContext? context,
+    bool showSuccessDialog = true,
   }) async {
     if (_checkoutInFlight) {
       onFailure('A payment is already in progress.');
@@ -63,6 +64,7 @@ class CashfreeService {
         onSuccess: onSuccess,
         onFailure: onFailure,
         context: context,
+        showSuccessDialog: showSuccessDialog,
       );
     } finally {
       _checkoutInFlight = false;
@@ -82,6 +84,7 @@ class CashfreeService {
     required Function() onSuccess,
     required Function(String) onFailure,
     BuildContext? context,
+    bool showSuccessDialog = true,
   }) async {
     // If context is available, leverage the full UI lifecycle of PaymentService
     if (context != null) {
@@ -97,6 +100,7 @@ class CashfreeService {
           orderId: orderId,
           planTier: tierName,
           durationMonths: durationMonths,
+          showSuccessDialog: showSuccessDialog,
           onSuccess: (result) => onSuccess(),
           onFailure: (errMsg) => onFailure(errMsg),
           onCancel: () => onFailure('Payment was cancelled.'),
@@ -184,6 +188,8 @@ class CashfreeService {
     required int durationMonths,
     required Function() onSuccess,
     required Function(String) onFailure,
+    BuildContext? context,
+    bool showSuccessDialog = true,
   }) async {
     return startPayment(
       orderId: orderId,
@@ -197,6 +203,8 @@ class CashfreeService {
       durationMonths: durationMonths,
       onSuccess: onSuccess,
       onFailure: onFailure,
+      context: context,
+      showSuccessDialog: showSuccessDialog,
     );
   }
 
@@ -214,6 +222,8 @@ class CashfreeService {
     required int durationMonths,
     required Function() onSuccess,
     required Function(String) onFailure,
+    BuildContext? context,
+    bool showSuccessDialog = true,
   }) async {
     return startPayment(
       orderId: orderId,
@@ -227,6 +237,8 @@ class CashfreeService {
       durationMonths: durationMonths,
       onSuccess: onSuccess,
       onFailure: onFailure,
+      context: context,
+      showSuccessDialog: showSuccessDialog,
     );
   }
 

@@ -157,7 +157,7 @@ void main() {
     test('Super admin identification remains strict and secure', () {
       expect(AdminConfig.isSuperAdmin(phone: '+918129057934'), isTrue);
       expect(AdminConfig.isSuperAdmin(phone: '8129057934'), isTrue);
-      expect(AdminConfig.isSuperAdmin(email: 'kuricha8@gmail.com'), isTrue);
+      expect(AdminConfig.isSuperAdmin(email: 'kurichar8@gmail.com'), isTrue);
 
       // Regular user cannot claim super admin
       expect(AdminConfig.isSuperAdmin(phone: '+919999999999'), isFalse);

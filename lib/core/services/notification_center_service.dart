@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'notification_match_helper.dart';
 import '../utils/mock_data.dart';
@@ -65,6 +66,7 @@ class NotificationCenterService extends ChangeNotifier {
   int _unreadCount = 0;
   List<AppNotificationItem> _currentNotifications = [];
   StreamSubscription? _firestoreSub;
+  StreamSubscription<User?>? _authSub;
 
   int get unreadCount => _unreadCount;
   List<AppNotificationItem> get currentNotifications =>
@@ -72,7 +74,14 @@ class NotificationCenterService extends ChangeNotifier {
 
   Future<void> _init() async {
     await _loadReadIds();
-    _listenToNotifications();
+    try {
+      _authSub = FirebaseAuth.instance.authStateChanges().listen(
+        (_) => _listenToNotifications(),
+        onError: (_) => _loadFallbackNotifications(),
+      );
+    } catch (_) {
+      _loadFallbackNotifications();
+    }
   }
 
   Future<void> _loadReadIds() async {
@@ -90,8 +99,21 @@ class NotificationCenterService extends ChangeNotifier {
   void _listenToNotifications() {
     try {
       _firestoreSub?.cancel();
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        _loadFallbackNotifications();
+        return;
+      }
+      final ids = <String>[user.uid, if (user.email != null) user.email!.toLowerCase()];
       _firestoreSub = FirebaseFirestore.instance
           .collection('notifications')
+          .where(Filter.or(
+            Filter('user_id', whereIn: ids),
+            Filter('userId', whereIn: ids),
+            Filter('email', whereIn: ids),
+            Filter('is_broadcast', isEqualTo: true),
+            Filter('target_ids', arrayContains: user.uid),
+          ))
           .orderBy('created_at', descending: true)
           .limit(50)
           .snapshots()
@@ -277,6 +299,7 @@ class NotificationCenterService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _authSub?.cancel();
     _firestoreSub?.cancel();
     super.dispose();
   }

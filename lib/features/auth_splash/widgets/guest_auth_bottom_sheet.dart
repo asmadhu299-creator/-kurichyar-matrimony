@@ -12,6 +12,7 @@ import '../../auth/login_page.dart';
 import '../../../core/services/registration_route_helper.dart';
 import '../../../core/services/feature_toggle_service.dart';
 import '../../family_tree/family_registration_screen.dart';
+import '../../agent_registration/agent_registration_screen.dart';
 
 class GuestAuthBottomSheet extends StatefulWidget {
   final bool isSignUpMode;
@@ -857,17 +858,23 @@ class _GuestAuthBottomSheetState extends State<GuestAuthBottomSheet> {
                 ),
               ),
             ),
-            if (FeatureToggleService.instance.isAgentRegEnabled ||
-                FeatureToggleService.instance.isFamilyTreeEnabled) ...[
+            ...[
               const SizedBox(height: 12),
               Row(
                 children: [
-                  if (FeatureToggleService.instance.isAgentRegEnabled)
-                    Expanded(
+                  Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () {
-                          Navigator.pop(context);
-                          Navigator.pushNamed(context, '/agent_register');
+                          if (!FeatureToggleService.instance.isAgentRegEnabled) {
+                            FeatureToggleService.showComingSoon(context, featureName: 'ഏജന്റ്');
+                            return;
+                          }
+                          final navigator = Navigator.of(context);
+                          navigator.pop();
+                          navigator.push(MaterialPageRoute(
+                            settings: const RouteSettings(name: '/agent_register'),
+                            builder: (_) => const AgentRegistrationScreen(),
+                          ));
                         },
                         icon: const Icon(Icons.assignment_ind, size: 16, color: Color(0xFFB45309)),
                         label: const FittedBox(
@@ -892,16 +899,17 @@ class _GuestAuthBottomSheetState extends State<GuestAuthBottomSheet> {
                         ),
                       ),
                     ),
-                  if (FeatureToggleService.instance.isAgentRegEnabled &&
-                      FeatureToggleService.instance.isFamilyTreeEnabled)
-                    const SizedBox(width: 8),
-                  if (FeatureToggleService.instance.isFamilyTreeEnabled)
-                    Expanded(
+                  const SizedBox(width: 8),
+                  Expanded(
                       child: OutlinedButton.icon(
                         onPressed: () {
-                          Navigator.pop(context);
-                          Navigator.push(
-                            context,
+                          if (!FeatureToggleService.instance.isFamilyTreeEnabled) {
+                            FeatureToggleService.showComingSoon(context, featureName: 'കുടുംബമാല');
+                            return;
+                          }
+                          final navigator = Navigator.of(context);
+                          navigator.pop();
+                          navigator.push(
                             MaterialPageRoute(
                               builder: (_) => const FamilyRegistrationScreen(),
                             ),

@@ -5,7 +5,7 @@ import 'dart:io';
 void main() async {
   final supabaseUrl = Platform.environment['SUPABASE_URL'] ?? '';
   final supabaseKey = Platform.environment['SUPABASE_ANON_KEY'] ?? '';
-  final baseUrl = 'https://kurichiyarmatrimony.app';
+  final baseUrl = 'https://kurichya-matrimony.web.app';
 
   print('Generating sitemap.xml for $baseUrl...');
 

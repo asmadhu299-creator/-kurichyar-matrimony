@@ -4,6 +4,7 @@ import '../../core/localization/app_strings.dart';
 import '../../core/services/feature_toggle_service.dart';
 import '../../core/widgets/notification_bell_icon.dart';
 import '../../features/family_tree/family_tree_disabled_view.dart';
+import '../community/community_tab_screen.dart';
 import '../moiety_checker/checker_screen.dart';
 import 'widgets/guest_bottom_nav_bar.dart';
 import 'widgets/guest_direct_ads_tab.dart';
@@ -59,7 +60,7 @@ class _GuestScreenState extends State<GuestScreen> {
         isPendingApproval: _isPendingApproval,
       ),
       const MoietyCheckerScreen(isGuest: true),
-      const GuestDirectAdsTab(),
+      const CommunityTabScreen(),
     ];
 
     return PopScope(

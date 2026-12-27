@@ -163,7 +163,9 @@ class _ReportPostSheetState extends State<ReportPostSheet> {
               const SizedBox(height: 16),
 
               // Reason radio list — uses RadioGroup ancestor (Flutter 3.32+)
-              RadioGroup<String>(
+              Material(
+                type: MaterialType.transparency,
+                child: RadioGroup<String>(
                 groupValue: _selectedReasonKey ?? '',
                 onChanged: (val) => setState(() => _selectedReasonKey = val),
                 child: Column(
@@ -181,6 +183,7 @@ class _ReportPostSheetState extends State<ReportPostSheet> {
                         ),
                       )
                       .toList(),
+                ),
                 ),
               ),
               const SizedBox(height: 8),

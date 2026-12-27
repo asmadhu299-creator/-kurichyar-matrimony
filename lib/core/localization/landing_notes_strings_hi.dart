@@ -1,6 +1,7 @@
 /// Pure Hindi strings for photo overlay, Community Notes, and Web Landing.
 const Map<String, String> appLandingNotesStringsHi = {
   'ageShort': '{age} वर्ष',
+  'unknownMember': 'सदस्य',
   'communityNotesTitle': 'समुदाय नोट्स',
   'communityNotesFallback': 'सत्यापित प्रोफ़ाइल, पारिवारिक विरासत और महत्वपूर्ण सूचनाएं।',
   'webLandingSubtitle': 'आधिकारिक समुदाय वैवाहिक मंच',

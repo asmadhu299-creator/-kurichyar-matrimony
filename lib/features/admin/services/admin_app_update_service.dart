@@ -353,6 +353,12 @@ class AdminAppUpdateService {
       final batch = _db.batch();
       batch.set(_db.collection('app_config').doc('version_control'), payload);
       batch.set(_db.collection('app_config').doc('version_info'), payload);
+      batch.set(_db.collection('app_config').doc('release'), {
+        'apkUrl': cleanUrl,
+        'versionName': cleanVersion,
+        'versionCode': versionCode,
+        'updated_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
       batch.set(_releasesRef, {
         'releases': [newHistoryEntry],
         'deleted_version_codes': updatedCodes.take(_maxBlocklistEntries).toList(),

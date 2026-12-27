@@ -168,9 +168,22 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> with RouteAware {
     }
 
     try {
-      // 1. Fetch from authoritative kurichiyar_profiles collection (with fallback query by uid/id/user_id)
+      // Public profile IDs resolve to the server-generated, contact-free view.
       DocumentSnapshot<Map<String, dynamic>>? kpDoc;
+      bool isPublicView = false;
       try {
+        final publicDoc = await FirebaseFirestore.instance
+            .collection('public_profiles')
+            .doc(widget.profileId)
+            .get(const GetOptions(source: Source.serverAndCache));
+        if (publicDoc.exists) {
+          kpDoc = publicDoc;
+          isPublicView = true;
+        }
+      } catch (e) {
+        debugPrint('Public profile fetch error: $e');
+      }
+      if (!isPublicView) try {
         kpDoc = await FirebaseFirestore.instance
             .collection('kurichiyar_profiles')
             .doc(widget.profileId)
@@ -195,7 +208,7 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> with RouteAware {
 
       // 2. Fetch from users collection to merge any additional registered data (with fallback query)
       DocumentSnapshot<Map<String, dynamic>>? userDoc;
-      try {
+      if (!isPublicView) try {
         userDoc = await FirebaseFirestore.instance
             .collection('users')
             .doc(widget.profileId)

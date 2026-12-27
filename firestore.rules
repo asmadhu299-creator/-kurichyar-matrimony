@@ -15,12 +15,21 @@ service cloud.firestore {
     // Helper function to check if user has admin privileges
     function isAppAdmin() {
       return isAuthenticated() && (
-        (request.auth.token.admin == true) ||
-        (request.auth.token.role in ['admin', 'super_admin']) ||
+        request.auth.token.get('admin', false) == true ||
+        request.auth.token.get('role', '') in ['admin', 'super_admin'] ||
+        (request.auth.token.email != null && (
+          request.auth.token.email.lower() == 'kurichar8@gmail.com' ||
+          request.auth.token.email.lower() == 'support@kurichiyar.com' ||
+          request.auth.token.email.lower() == 'kurichiyarmatrimony@gmail.com' ||
+          request.auth.token.email.lower() == 'kurichiyamatrimony@gmail.com'
+        )) ||
+        (request.auth.token.email != null &&
+         exists(/databases/$(database)/documents/kurichiyar_profiles/$(request.auth.token.email.lower())) &&
+         get(/databases/$(database)/documents/kurichiyar_profiles/$(request.auth.token.email.lower())).data.get('role', '') in ['admin', 'super_admin']) ||
         (exists(/databases/$(database)/documents/kurichiyar_profiles/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/kurichiyar_profiles/$(request.auth.uid)).data.role in ['admin', 'super_admin']) ||
+         get(/databases/$(database)/documents/kurichiyar_profiles/$(request.auth.uid)).data.get('role', '') in ['admin', 'super_admin']) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'super_admin'])
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') in ['admin', 'super_admin'])
       );
     }
 
@@ -28,27 +37,24 @@ service cloud.firestore {
     function isOwner(userId) {
       return isAuthenticated() && (
         request.auth.uid == userId ||
-        (request.auth.token.email != null && request.auth.token.email.lower() == userId.lower())
+        (request.auth.token.get('email_verified', false) == true &&
+         request.auth.token.get('email', '').lower() == userId.lower())
       );
     }
 
     function isSupportOwner(emailUid) {
-      return isAuthenticated() && request.auth.token.email != null &&
+      return isAuthenticated() && request.auth.token.get('email_verified', false) == true &&
+        request.auth.token.email != null &&
         request.auth.token.email.lower() == emailUid;
     }
 
     function isSupportAdmin() {
-      let emailUid = request.auth != null && request.auth.token.email != null
-        ? request.auth.token.email.lower() : '';
-      let profile = /databases/$(database)/documents/kurichiyar_profiles/$(emailUid);
-      return isAppAdmin() || (isAuthenticated() && emailUid != '' &&
-        exists(profile) && (get(profile).data.get('role', '') in ['admin', 'super_admin'] ||
-          get(profile).data.get('is_admin', false) == true || get(profile).data.get('isAdmin', false) == true));
+      return isAppAdmin();
     }
 
     // Canonical email UID is authoritative for Tharavadu group membership.
     function groupOwnerUid() {
-      return request.auth.token.email != null
+      return request.auth.token.get('email_verified', false) == true && request.auth.token.email != null
         ? request.auth.token.email.lower()
         : request.auth.uid;
     }
@@ -84,10 +90,7 @@ service cloud.firestore {
     }
 
     function isTharavaduGroupAdmin() {
-      let p = get(/databases/$(database)/documents/kurichiyar_profiles/$(groupOwnerUid())).data;
-      return isAppAdmin() || (groupProfileExists() &&
-        (p.get('role', '') in ['admin', 'super_admin'] ||
-         p.get('is_admin', false) == true || p.get('isAdmin', false) == true));
+      return isAppAdmin();
     }
 
     // Helper function to verify if user is the valid Tharavadu Admin for this clan
@@ -113,7 +116,7 @@ service cloud.firestore {
     
     // 🔒 Member profiles - Protected against client privilege escalation & payment tampering
     match /kurichiyar_profiles/{profileId} {
-      allow read: if true;
+      allow read: if isOwner(profileId) || isAppAdmin();
 
       // Users can update their general profile info, but CANNOT self-grant premium, lifetime paid, or admin roles
       allow update: if isAuthenticated() && (
@@ -139,6 +142,7 @@ service cloud.firestore {
          (!('subscription_tier' in request.resource.data) || request.resource.data.subscription_tier == 'free') &&
          (!('subscription_status' in request.resource.data) || request.resource.data.subscription_status in ['none', 'free', 'pending']) &&
          (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == false) &&
+         (!('is_admin' in request.resource.data) || request.resource.data.is_admin == false) &&
          (!('is_approved' in request.resource.data) || request.resource.data.is_approved == false) &&
          (!('isApproved' in request.resource.data) || request.resource.data.isApproved == false) &&
          (!('admin_approved' in request.resource.data) || request.resource.data.admin_approved == false) &&
@@ -149,7 +153,7 @@ service cloud.firestore {
     }
 
     match /profiles/{profileId} {
-      allow read: if isAuthenticated() || isAppAdmin();
+      allow read: if isOwner(profileId) || isAppAdmin();
       allow create: if isAuthenticated() && (
         isAppAdmin() ||
         (isOwner(profileId) &&
@@ -159,6 +163,7 @@ service cloud.firestore {
          (!('subscription_tier' in request.resource.data) || request.resource.data.subscription_tier == 'free') &&
          (!('subscription_status' in request.resource.data) || request.resource.data.subscription_status in ['none', 'free', 'pending']) &&
          (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == false) &&
+         (!('is_admin' in request.resource.data) || request.resource.data.is_admin == false) &&
          (!('is_approved' in request.resource.data) || request.resource.data.is_approved == false) &&
          (!('isApproved' in request.resource.data) || request.resource.data.isApproved == false) &&
          (!('admin_approved' in request.resource.data) || request.resource.data.admin_approved == false) &&
@@ -215,6 +220,7 @@ service cloud.firestore {
         (isOwner(userId) &&
          (!('role' in request.resource.data) || request.resource.data.role == 'member') &&
          (!('isAdmin' in request.resource.data) || request.resource.data.isAdmin == false) &&
+         (!('is_admin' in request.resource.data) || request.resource.data.is_admin == false) &&
          (!('is_lifetime_paid' in request.resource.data) || request.resource.data.is_lifetime_paid == false) &&
          (!('is_premium' in request.resource.data) || request.resource.data.is_premium == false) &&
          (!('premium_tier' in request.resource.data) || request.resource.data.premium_tier == 'free') &&
@@ -594,21 +600,42 @@ service cloud.firestore {
         (request.auth.token.email != null && resource.data.email == request.auth.token.email.lower()) ||
         isAppAdmin()
       );
-      allow create, update: if isAuthenticated() || isAppAdmin();
-      allow delete: if isAppAdmin();
+      allow create, update, delete: if isAppAdmin();
     }
 
     match /notifications/{notifId} {
       allow read: if isAuthenticated() && (
-        resource.data.user_id == request.auth.uid ||
-        resource.data.userId == request.auth.uid ||
-        resource.data.is_broadcast == true ||
-        (resource.data.target_ids is list && request.auth.uid in resource.data.target_ids) ||
-        (request.auth.token.email != null && resource.data.email == request.auth.token.email.lower()) ||
+        (resource.data.get('user_id', '') != '' && isOwner(resource.data.user_id)) ||
+        (resource.data.get('userId', '') != '' && isOwner(resource.data.userId)) ||
+        resource.data.get('is_broadcast', false) == true ||
+        (resource.data.get('target_ids', []) is list && request.auth.uid in resource.data.get('target_ids', [])) ||
+        (request.auth.token.get('email_verified', false) == true &&
+         resource.data.get('email', '') == request.auth.token.get('email', '').lower()) ||
         isAppAdmin()
       );
-      allow create, update: if isAuthenticated() || isAppAdmin();
+      allow create: if isAppAdmin();
+      allow update: if isAppAdmin() || (isAuthenticated() &&
+        ((resource.data.get('user_id', '') != '' && isOwner(resource.data.user_id)) ||
+         (resource.data.get('userId', '') != '' && isOwner(resource.data.userId)) ||
+         (request.auth.token.get('email_verified', false) == true &&
+          resource.data.get('email', '') == request.auth.token.get('email', '').lower())) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['is_read', 'read_at']) &&
+        request.resource.data.get('is_read', false) == true &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['read_at']) ||
+         request.resource.data.read_at == request.time));
       allow delete: if isAppAdmin();
+    }
+
+    // Server-generated, allowlisted public profile data only.
+    match /public_profiles/{profileId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /public_profile_links/{linkId} {
+      allow read, write: if false;
+    }
+    match /notification_rate_limits/{limitId} {
+      allow read, write: if false;
     }
 
     match /incoming_call_signals/{signalId} {
@@ -848,10 +875,174 @@ service cloud.firestore {
       allow update, delete: if isAppAdmin();
     }
 
+    // Public website ads & YouTube videos (public read; admin-only write).
+    match /site_ads/{adId} {
+      allow read: if true;
+      allow write: if isSupportAdmin();
+    }
+
     // Public landing page settings (read by web & app; admin-only write).
     match /site_config/public_settings {
       allow read: if true;
       allow write: if isSupportAdmin();
+    }
+
+    // Community tab posts (public reads approved+active; private phone lives separately).
+    match /community_posts/{postId} {
+      allow read: if isSupportAdmin() ||
+        (resource.data.get('status', 'approved') == 'approved' &&
+         resource.data.get('is_active', true) == true);
+      function publicSubmissionFieldsOnly() {
+        return request.resource.data.keys().hasOnly([
+          'category', 'title', 'body', 'venue', 'photo_url', 'photo_urls',
+          'start_at', 'end_at', 'tharavad', 'status', 'is_pinned',
+          'is_active', 'created_at'
+        ]);
+      }
+      function isPublishedObituary() {
+        return request.resource.data.category == 'obituary' &&
+          request.resource.data.status == 'approved' &&
+          request.resource.data.is_active == true &&
+          request.resource.data.is_pinned == false &&
+          request.resource.data.tharavad is string &&
+          request.resource.data.tharavad.size() > 0 &&
+          request.resource.data.tharavad.size() <= 200 &&
+          request.resource.data.start_at is timestamp &&
+          request.resource.data.end_at is timestamp &&
+          request.resource.data.end_at >= request.resource.data.start_at &&
+          existsAfter(/databases/$(database)/documents/community_post_private/$(postId));
+      }
+      function noPrivatePhone() {
+        return !request.resource.data.keys().hasAny([
+          'submitter_phone', 'notifier_phone', 'phone', 'phone_number', 'contact_phone'
+        ]);
+      }
+      allow create: if noPrivatePhone() && (isSupportAdmin() || (
+        publicSubmissionFieldsOnly() && (
+          request.resource.data.status == 'pending' ||
+          isPublishedObituary()
+        )
+      ));
+      allow update: if isSupportAdmin() && noPrivatePhone();
+      allow delete: if isSupportAdmin();
+    }
+
+    // Admin-only private submitter phone storage (NEVER readable by public/guests).
+    match /community_post_private/{postId} {
+      allow create: if request.resource.data.keys().hasOnly([
+          'submitter_phone', 'created_at'
+        ]) &&
+        request.resource.data.submitter_phone is string &&
+        request.resource.data.submitter_phone.size() >= 10 &&
+        request.resource.data.submitter_phone.size() <= 20;
+      allow read, update, delete: if isSupportAdmin();
+    }
+
+    // New tharavadu / correction requests submitted from the Community tab.
+    match /tharavadu_correction_requests/{reqId} {
+      allow create: if request.resource.data.keys().hasOnly([
+          'tharavadu_name', 'details', 'contact', 'status', 'created_at'
+        ]) &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.tharavadu_name is string &&
+        request.resource.data.tharavadu_name.size() > 0 &&
+        request.resource.data.tharavadu_name.size() <= 120;
+      allow read, update, delete: if isSupportAdmin();
+    }
+
+    // Public read-only / admin-write non-sensitive collections.
+    match /community_history/{docId} {
+      allow read: if true;
+      allow write: if isSupportAdmin();
+    }
+    match /admin_popups/{docId} {
+      allow read: if true;
+      allow write: if isSupportAdmin();
+    }
+    match /coin_ad_slots/{docId} {
+      allow read: if true;
+      allow write: if isSupportAdmin();
+    }
+    match /admin_custom_ads/{docId} {
+      allow read: if true;
+      allow write: if isSupportAdmin();
+    }
+    match /thug_dialogues/{docId} {
+      allow read: if true;
+      allow write: if isSupportAdmin();
+    }
+    match /moiety_voice_prompts/{docId} {
+      allow read: if true;
+      allow write: if isSupportAdmin();
+    }
+    match /moiety_dialogues/{docId} {
+      allow read: if true;
+      allow write: if isSupportAdmin();
+    }
+
+    // Public announcements:
+    // - Read is public so existing community_service/auth_wrapper queries (without status filters) keep working.
+    // - Obituary ("മരണവാർത്ത / അനുശോചനം") auto-publishes for both Guest Mode and logged-in users
+    //   only when notifier phone is stored privately in announcement_private/{docId} in the same batch.
+    // - All other categories must be submitted as pending + inactive for admin approval.
+    match /announcements/{docId} {
+      allow read: if true;
+      function hasNoAnnouncementPhoneFields() {
+        return !request.resource.data.keys().hasAny([
+          'phone', 'submitter_phone', 'notifier_phone', 'contact_phone', 'mobile', 'contact'
+        ]);
+      }
+      function hasAnnouncementText() {
+        return (request.resource.data.get('title', '') is string &&
+          request.resource.data.get('title', '').size() > 0 &&
+          request.resource.data.get('title', '').size() <= 200) ||
+          (request.resource.data.get('message', '') is string &&
+          request.resource.data.get('message', '').size() > 0 &&
+          request.resource.data.get('message', '').size() <= 2000);
+      }
+      function isPublishedObituaryAnnouncement() {
+        return hasNoAnnouncementPhoneFields() &&
+          hasAnnouncementText() &&
+          request.resource.data.get('category', '') == 'obituary' &&
+          request.resource.data.get('status', '') == 'approved' &&
+          request.resource.data.get('is_active', false) == true &&
+          request.resource.data.get('is_pinned', false) == false &&
+          request.resource.data.get('tharavad', '') is string &&
+          request.resource.data.get('tharavad', '').size() > 0 &&
+          request.resource.data.get('tharavad', '').size() <= 200 &&
+          request.resource.data.get('start_at', null) is timestamp &&
+          request.resource.data.get('end_at', null) is timestamp &&
+          request.resource.data.end_at >= request.resource.data.start_at &&
+          existsAfter(/databases/$(database)/documents/announcement_private/$(docId));
+      }
+      function isPendingAnnouncementSubmission() {
+        return hasNoAnnouncementPhoneFields() &&
+          hasAnnouncementText() &&
+          request.resource.data.get('category', '') != 'obituary' &&
+          request.resource.data.get('status', '') == 'pending' &&
+          request.resource.data.get('is_active', false) == false &&
+          request.resource.data.get('is_pinned', false) == false;
+      }
+      allow create: if isSupportAdmin() ||
+        isPublishedObituaryAnnouncement() ||
+        isPendingAnnouncementSubmission();
+      allow update, delete: if isSupportAdmin();
+    }
+
+    // Admin-only private notifier phone storage for announcements (NEVER readable by public/guests).
+    match /announcement_private/{docId} {
+      allow create: if request.resource.data.keys().hasOnly([
+          'notifier_phone', 'submitter_phone', 'created_at'
+        ]) &&
+        (('notifier_phone' in request.resource.data &&
+          request.resource.data.notifier_phone is string &&
+          request.resource.data.notifier_phone.size() >= 10 &&
+          request.resource.data.notifier_phone.size() <= 20) ||
+         ('submitter_phone' in request.resource.data &&
+          request.resource.data.submitter_phone is string &&
+          request.resource.data.submitter_phone.size() >= 10 &&
+          request.resource.data.submitter_phone.size() <= 20));
+      allow read, update, delete: if isSupportAdmin();
     }
 
     // ========================================================================

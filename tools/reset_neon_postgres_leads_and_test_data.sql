@@ -44,7 +44,7 @@ BEGIN
     DELETE FROM public.kurichiyar_profiles
     WHERE NOT (
       LOWER(COALESCE(role, '')) IN ('admin', 'super_admin', 'administrator')
-      OR LOWER(COALESCE(email, '')) = 'kuricha8@gmail.com'
+      OR LOWER(COALESCE(email, '')) = 'kurichar8@gmail.com'
       OR RIGHT(REGEXP_REPLACE(COALESCE(phone, ''), '[^0-9]', '', 'g'), 10) IN ('8129057934', '8606415174')
       OR RIGHT(REGEXP_REPLACE(COALESCE(guardian_phone, ''), '[^0-9]', '', 'g'), 10) IN ('8129057934', '8606415174')
     );

@@ -50,12 +50,17 @@ class ProfileReviewDetailsSection extends StatelessWidget {
 
   Widget _row(String l, String v) => Padding(
         padding: const EdgeInsets.only(bottom: 6),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(width: 130, child: Text(l, style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.black54))),
-            Expanded(child: Text(v, style: const TextStyle(fontWeight: FontWeight.w500))),
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final label = Text(l, style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.black54));
+            final value = Text(v, style: const TextStyle(fontWeight: FontWeight.w500));
+            if (constraints.maxWidth < 360) {
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [label, value]);
+            }
+            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 130, child: label), Expanded(child: value),
+            ]);
+          },
         ),
       );
 }

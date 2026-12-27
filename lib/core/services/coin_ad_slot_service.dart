@@ -204,6 +204,8 @@ class CoinAdSlotService extends ChangeNotifier {
         .snapshots()
         .listen((_) {
       fetchActiveSlots();
+    }, onError: (err) {
+      debugPrint('[CoinAdSlotService] Slot stream error: $err');
     });
   }
 

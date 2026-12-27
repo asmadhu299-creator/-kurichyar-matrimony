@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:share_plus/share_plus.dart';
 import '../services/kinship_service.dart';
+import '../core/services/cashfree_payment_helper.dart';
 import '../services/cashfree_payment_service.dart';
 import '../core/backend/canonical_identity.dart';
 import '../features/family_tree/realtime_family_tree_screen.dart';
@@ -760,18 +761,17 @@ ${r.detailedReason}
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 8,
+                          runSpacing: 2,
                           children: [
-                            Expanded(
-                              child: Text(
+                              Text(
                                 rule.title,
                                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                            ),
-                            const SizedBox(width: 8),
                             Text(
                               rule.statusText,
                               style: TextStyle(
@@ -1038,7 +1038,7 @@ class _ScanResultCardState extends State<ScanResultCard> {
           orderId: sessionData['order_id']?.toString() ?? '',
           paymentSessionId: sessionData['payment_session_id'].toString(),
           paymentLink: paymentLink,
-          isProduction: false, // ടെസ്റ്റിംഗ് കഴിഞ്ഞാൽ true ആക്കുക
+          isProduction: CashfreePaymentHelper.resolveOrderIsProduction(sessionData),
         );
       } else {
         if (mounted) {

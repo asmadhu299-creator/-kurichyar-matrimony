@@ -365,6 +365,9 @@ class LocalCacheService {
   Future<void> clearAllProfileCaches() async {
     try {
       for (final b in [HiveBoxHelper.profilesBox, HiveBoxHelper.statusCacheBox, HiveBoxHelper.clanFeedBox]) {
+        if (!HiveBoxHelper.isInitialized && HiveBoxHelper.getBoxSync(b) == null) {
+          continue;
+        }
         final box = await HiveBoxHelper.ensureBoxOpen(b);
         await box.clear();
       }

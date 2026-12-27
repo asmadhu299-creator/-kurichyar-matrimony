@@ -90,6 +90,8 @@ class _GlobalPopupInterceptorState extends State<GlobalPopupInterceptor> {
         if (activeDocs.isNotEmpty) {
           _processAnnouncement(activeDocs.first);
         }
+      }, onError: (err) {
+        debugPrint('[GlobalPopupInterceptor] Announcement stream error: $err');
       });
     } catch (_) {}
   }

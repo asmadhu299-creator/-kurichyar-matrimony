@@ -11,6 +11,7 @@ import 'package:kurichiyar_matrimony/features/dashboard/home_tab.dart';
 import 'package:kurichiyar_matrimony/features/matching/matches_page.dart';
 import 'package:kurichiyar_matrimony/features/chat/chat_tab.dart';
 import 'package:kurichiyar_matrimony/features/settings/settings_page.dart';
+import 'package:kurichiyar_matrimony/app/kurichiyar_matrimony_app.dart';
 
 class _TestHttpOverrides extends HttpOverrides {
   @override
@@ -84,6 +85,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    // This test exercises tab layout after the approval gate.
+    KurichiyarMatrimonyApp.isTesting = true;
     HttpOverrides.global = _TestHttpOverrides();
     SharedPreferences.setMockInitialValues({
       'app_lock_enabled': false,
@@ -119,6 +122,7 @@ void main() {
       FlutterError.presentError(details);
     };
   });
+  tearDown(() => KurichiyarMatrimonyApp.isTesting = false);
 
   group('DashboardShell Tab Navigation Order Alignment Tests', () {
     testWidgets('Dashboard bottom navigation strictly follows 5 core data structure tabs in exact order',

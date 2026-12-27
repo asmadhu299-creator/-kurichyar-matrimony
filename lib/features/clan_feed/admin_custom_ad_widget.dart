@@ -2,7 +2,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../admin/services/admin_website_ads_service.dart';
+import '../../core/services/website_ads_reader_service.dart';
 
 class AdminCustomAdWidget extends StatefulWidget {
   const AdminCustomAdWidget({super.key});
@@ -25,7 +25,7 @@ class _AdminCustomAdWidgetState extends State<AdminCustomAdWidget> {
 
   Future<void> _fetchRandomAd() async {
     try {
-      final allAds = await AdminWebsiteAdsService.instance.loadAds(
+      final allAds = await WebsiteAdsReaderService.instance.loadAds(
         activeOnly: true,
       );
       final candidates =

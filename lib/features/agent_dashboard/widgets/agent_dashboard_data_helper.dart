@@ -38,7 +38,7 @@ class AgentDashboardDataHelper {
     return (user?.isAdmin == true && userApproved) ||
         ((role == 'admin' || role == 'super_admin') && userApproved) ||
         AdminConfig.isSuperAdmin(phone: authPhone, email: authEmail) ||
-        authEmail == 'kuricha8@gmail.com';
+        authEmail == 'kurichar8@gmail.com';
   }
 
   static Future<AdminVerificationResult> verifyAdminOrAgentAccess([UserProfile? existingUser]) async {
@@ -68,14 +68,13 @@ class AgentDashboardDataHelper {
           phone: verifiedAuthPhone,
           email: verifiedAuthEmail,
         ) ||
-        verifiedAuthEmail == 'kuricha8@gmail.com' ||
-        verifiedAuthEmail == 'support@kurichiyar.com';
+        verifiedAuthEmail == 'kurichar8@gmail.com';
 
     if (isSuperAdmin) {
       final user = resolvedUser ?? UserProfile.fromMap({
         'id': effectiveUid ?? 'admin_super',
         'name': 'റിനീഷ് (Super Admin)',
-        'email': cleanEmail.isNotEmpty ? cleanEmail : 'kuricha8@gmail.com',
+        'email': cleanEmail.isNotEmpty ? cleanEmail : 'kurichar8@gmail.com',
         'guardian_phone': verifiedAuthPhone ?? '+918129057934',
         'phone': verifiedAuthPhone ?? '+918129057934',
         'isAdmin': true,

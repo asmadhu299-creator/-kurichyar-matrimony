@@ -7,7 +7,7 @@ const Map<String, String> appGuestAuthStringsEn = {
   'allContent': 'All Content',
   'profilesFilter': 'Profiles',
   'statusUpdatesFilter': 'Status Updates',
-  'directAdsFilter': 'Direct Ads',
+  'directAdsFilter': 'Community',
   'listView': 'List View',
   'gridView': 'Grid View',
   'moietyCompatChecker': 'Moiety Compatibility Checker',

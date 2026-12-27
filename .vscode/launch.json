@@ -8,7 +8,31 @@
       "args": [
         "--android-skip-build-dependency-validation"
       ]
+    },
+    {
+      "name": "Web: Full App (Edge Release - No Debug Timeout)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "edge",
+      "flutterMode": "release"
+    },
+    {
+      "name": "Web: Full App (web-server :8080)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "web-server",
+      "args": [
+        "--web-port=8080"
+      ]
+    },
+    {
+      "name": "Web Portal (main_web.dart - Edge)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main_web.dart",
+      "deviceId": "edge"
     }
   ]
 }
-

@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kurichiyar_matrimony/core/services/in_app_update/in_app_update_models.dart';
-import 'package:kurichiyar_matrimony/features/admin/admin_web_portal_screen.dart';
 import 'package:kurichiyar_matrimony/features/admin/services/admin_website_ads_service.dart';
 import 'package:kurichiyar_matrimony/features/admin/services/cloud_storage_apk_service.dart';
 import 'package:kurichiyar_matrimony/features/registration/widgets/post_registration_platform_prompt_card.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('AppVersionInfo APK metadata extraction', () {
@@ -124,22 +122,5 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('AdminWebPortalScreen renders unauthorized prompt at 320px cleanly', (
-      tester,
-    ) async {
-      SharedPreferences.setMockInitialValues({});
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: MediaQuery(
-            data: MediaQueryData(size: Size(320, 640)),
-            child: AdminWebPortalScreen(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle(const Duration(seconds: 2));
-      expect(tester.takeException(), isNull);
-      expect(find.text('Kurichiyar Admin Web'), findsOneWidget);
-      expect(find.text('അഡ്മിൻ ലോഗിൻ ആവശ്യമാണ്'), findsOneWidget);
-    });
   });
 }

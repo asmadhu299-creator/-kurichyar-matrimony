@@ -79,7 +79,7 @@ class _GuestPublicHubFeedTabState extends State<GuestPublicHubFeedTab> {
       if (Firebase.apps.isNotEmpty) {
         _guestProfilesSub?.cancel();
         _guestProfilesSub = FirebaseFirestore.instance
-            .collection('kurichiyar_profiles')
+            .collection('public_profiles')
             .limit(50)
             .snapshots()
             .listen((snap) {

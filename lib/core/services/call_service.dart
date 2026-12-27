@@ -20,6 +20,7 @@ import 'notification_recipient_guard.dart';
 import 'incoming_call_listener_helper.dart';
 import 'notification_manager.dart';
 import 'profile_email_lookup_helper.dart';
+import 'cloud_functions_service.dart';
 
 /// Centralized In-App Audio & Video Call Service for Mediated Safe Call.
 /// Manages WebRTC signaling, `call_sessions` database records, and High-Priority VoIP/Push alerts.
@@ -141,24 +142,9 @@ class CallService {
         return callId;
       }
       try {
-        await _firestore.collection('notifications').add({
-          'user_id': targetUserId,
-          'type': 'incoming_call',
-          'title': callType == 'video'
-              ? '📹 ഇൻകമിംഗ് വീഡിയോ കോൾ'
-              : '📞 ഇൻകമിംഗ് ഓഡിയോ കോൾ',
-          'body': '$safeCallerName നിങ്ങളെ $callType കോൾ ചെയ്യുന്നു...',
-          'data': {
-            'call_id': callId,
-            'caller_id': callerId,
-            'caller_name': safeCallerName,
-            'call_type': callType,
-            'channel_name': generatedRoomId,
-            'status': 'ringing',
-            'priority': 'high',
-          },
-          'created_at': FieldValue.serverTimestamp(),
-        });
+        await CloudFunctionsService.instance.sendMemberNotification(
+          type: 'incoming_call', targetId: targetUserId, callId: callId,
+        );
       } catch (notifErr) {
         debugPrint('[CALL_SERVICE] Notification insert notice: $notifErr');
       }

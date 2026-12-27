@@ -117,4 +117,58 @@ describe('Cloud Functions Security & Business Logic Unit Tests', () => {
     assert.equal(forbiddenRes.type, 'pair');
     assert.equal(forbiddenRes.verdict, 'വിലക്കപ്പെട്ടത് / ഒരേ കൂട്ടം');
   });
+
+  test('Cashfree Cloud Functions use valid Bearer regex, webhook products, and admin refund endpoint', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const src = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+
+    // Must not contain double-escaped Bearer regex anywhere
+    assert.equal(src.includes('/^Bearer\\\\s+/i'), false);
+    assert.match(src, /function extractBearerToken\(authorizationHeader\)[\s\S]*replace\(\/\^Bearer\\s\+\/i/);
+    assert.match(src, /exports\.verifyCashfreeOrder[\s\S]*extractBearerToken\(req\.headers\.authorization\)/);
+
+    // Webhook must persist user_payments for all required one-time products
+    for (const product of ['contact_unlock', 'registration_fee', 'coin_slot', 'membership']) {
+      assert.match(src, new RegExp(`USER_PAYMENT_WEBHOOK_PRODUCTS[\\s\\S]*"${product}"`));
+    }
+
+    // Refund endpoint must be server-side and admin-gated
+    assert.match(src, /exports\.refundCashfreeOrder\s*=/);
+    assert.match(src, /exports\.refundCashfreeOrder[\s\S]*verifyAdminPrivileges/);
+
+    // Environment normalization defaults safely to SANDBOX
+    const normalizeEnv = (val) => {
+      const raw = String(val || 'SANDBOX').trim().toUpperCase();
+      return raw === 'PRODUCTION' || raw === 'PROD' ? 'PRODUCTION' : 'SANDBOX';
+    };
+    assert.equal(normalizeEnv(''), 'SANDBOX');
+    assert.equal(normalizeEnv('test'), 'SANDBOX');
+    assert.equal(normalizeEnv('sandbox'), 'SANDBOX');
+    assert.equal(normalizeEnv('prod'), 'PRODUCTION');
+    assert.equal(normalizeEnv('PRODUCTION'), 'PRODUCTION');
+
+    // Verify extractBearerToken behavior matches real Authorization headers
+    const extract = (h) => String(h || '').replace(/^Bearer\s+/i, '').trim();
+    assert.equal(extract('Bearer abc.def.ghi'), 'abc.def.ghi');
+    assert.equal(extract('bearer   token123 '), 'token123');
+    assert.equal(extract(''), '');
+  });
+
+  test('Email OTP handlers contain no hardcoded SMTP credentials and fail closed with HTTP 500', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const idxSrc = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+    const apiSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'api', 'send-otp.js'), 'utf8');
+
+    assert.equal(/GMAIL_APP_PASS\s*\|\|\s*["'][^"']+["']/.test(idxSrc), false);
+    assert.equal(/GMAIL_USER\s*\|\|\s*["'][^"']+["']/.test(idxSrc), false);
+    assert.equal(/GMAIL_APP_PASS\s*\|\|\s*["'][^"']+["']/.test(apiSrc), false);
+    assert.equal(/GMAIL_USER\s*\|\|\s*["'][^"']+["']/.test(apiSrc), false);
+
+    assert.match(idxSrc, /const GMAIL_APP_PASS = defineSecret\("GMAIL_APP_PASS"\);/);
+    assert.match(idxSrc, /exports\.sendEmailOtp = functions\s*\.runWith\(\{ secrets: \[GMAIL_APP_PASS\] \}\)/);
+    assert.equal(idxSrc.includes('fallback: true'), false);
+    assert.match(idxSrc, /if \(!otpMailer\)[\s\S]*res\.status\(500\)/);
+  });
 });

@@ -15,7 +15,28 @@ void main() {
     await dotenv.load(fileName: '.env');
   });
 
-  group('CashfreePaymentHelper & Clean User Error Tests', () {
+  setUp(() {
+    final service = PaymentService.instance;
+    service.authTokenProvider = () async => 'mock_firebase_id_token';
+    service.projectIdOverride = 'kurichya-matrimony';
+    service.authUidOverride = 'reg_user_001';
+    service.authEmailOverride = 'reg@example.com';
+    service.lastError = null;
+    service.lastDebugDetail = null;
+  });
+
+  tearDown(() {
+    final service = PaymentService.instance;
+    service.httpClient = null;
+    service.authTokenProvider = null;
+    service.projectIdOverride = null;
+    service.authUidOverride = null;
+    service.authEmailOverride = null;
+    service.lastError = null;
+    service.lastDebugDetail = null;
+  });
+
+  group('CashfreePaymentHelper & Firebase Function Error Tests', () {
     test('resolveIsProduction detects TEST vs PROD prefix mismatches safely', () {
       expect(
         CashfreePaymentHelper.resolveIsProduction(
@@ -85,30 +106,25 @@ void main() {
       expect(msg.toLowerCase(), isNot(contains('authentication failed')));
     });
 
-    test('createOrder keeps secretKey/appId out of proxy payload & logs diagnostics internally', () async {
+    test('createOrder keeps secretKey/appId out of Firebase function payload & never falls back client-side', () async {
       final service = PaymentService.instance;
-      Map<String, dynamic>? sentProxyBody;
+      Map<String, dynamic>? sentBody;
+      int callCount = 0;
 
       service.httpClient = MockClient((request) async {
-        if (request.url.path.contains('create-cashfree-order')) {
-          sentProxyBody = jsonDecode(request.body) as Map<String, dynamic>;
-          return http.Response(
-            jsonEncode({
-              'message': 'authentication Failed',
-              'code': 'request_failed',
-              'type': 'authentication_error',
-            }),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
-        }
+        callCount++;
+        expect(
+          request.url.toString(),
+          'https://us-central1-kurichya-matrimony.cloudfunctions.net/createCashfreeOrder',
+        );
+        sentBody = jsonDecode(request.body) as Map<String, dynamic>;
         return http.Response(
           jsonEncode({
+            'error': 'ORDER_CREATION_FAILED',
+            'status_code': 401,
             'message': 'authentication Failed',
-            'code': 'request_failed',
-            'type': 'authentication_error',
           }),
-          401,
+          502,
           headers: {'content-type': 'application/json'},
         );
       });
@@ -118,54 +134,39 @@ void main() {
         customerPhone: '9876543210',
         orderAmount: 100.0,
         orderId: 'REG_FEE_TEST',
+        planName: 'Kurichiyar Matrimony Registration Fee',
       );
 
       expect(res, isNull);
-      expect(sentProxyBody, isNotNull);
-      expect(sentProxyBody!.containsKey('secretKey'), isFalse);
-      expect(sentProxyBody!.containsKey('appId'), isFalse);
-      expect(sentProxyBody!.containsKey('environment'), isFalse);
-      expect(service.lastError, equals('authentication Failed'));
-      expect(service.lastDebugDetail, contains('Direct SANDBOX | HTTP 401'));
+      expect(callCount, 1);
+      expect(sentBody, isNotNull);
+      expect(sentBody!['product_id'], 'registration_fee');
+      expect(sentBody!.containsKey('secretKey'), isFalse);
+      expect(sentBody!.containsKey('appId'), isFalse);
+      expect(sentBody!.containsKey('environment'), isFalse);
+      expect(service.lastError, contains('authentication Failed'));
+      expect(service.lastDebugDetail, contains('HTTP 502'));
     });
 
-    test('createOrder succeeds via direct fallback when proxy returns auth error and clears lastError', () async {
+    test('createOrder reports PAYMENTS_NOT_CONFIGURED clearly', () async {
       final service = PaymentService.instance;
       service.httpClient = MockClient((request) async {
-        if (request.url.path.contains('create-cashfree-order')) {
-          return http.Response(
-            jsonEncode({
-              'message': 'authentication Failed',
-              'code': 'request_failed',
-              'type': 'authentication_error',
-            }),
-            200,
-            headers: {'content-type': 'application/json'},
-          );
-        }
         return http.Response(
-          jsonEncode({
-            'payment_session_id': 'session_sandbox_fallback_ok',
-            'order_id': 'REG_FEE_FALLBACK',
-            'order_status': 'ACTIVE',
-          }),
-          200,
+          jsonEncode({'error': 'PAYMENTS_NOT_CONFIGURED'}),
+          503,
           headers: {'content-type': 'application/json'},
         );
       });
 
       final res = await service.createOrder(
-        customerId: 'reg_user_fallback',
+        customerId: 'reg_user_001',
         customerPhone: '9876543210',
         orderAmount: 100.0,
-        orderId: 'REG_FEE_FALLBACK',
+        planName: 'Kurichiyar Matrimony Registration Fee',
       );
 
-      expect(res, isNotNull);
-      expect(res!['payment_session_id'], equals('session_sandbox_fallback_ok'));
-      expect(res['environment'], equals('SANDBOX'));
-      expect(service.lastError, isNull);
-      expect(service.lastDebugDetail, isNull);
+      expect(res, isNull);
+      expect(service.lastError, contains('API Keys missing on backend'));
     });
 
     testWidgets('startPayment shows clean Malayalam user banner without [Debug: ...] or raw HTTP codes', (tester) async {
@@ -173,11 +174,10 @@ void main() {
       service.httpClient = MockClient((request) async {
         return http.Response(
           jsonEncode({
+            'error': 'ORDER_CREATION_FAILED',
             'message': 'authentication Failed',
-            'code': 'request_failed',
-            'type': 'authentication_error',
           }),
-          401,
+          502,
           headers: {'content-type': 'application/json'},
         );
       });
@@ -211,7 +211,7 @@ void main() {
       expect(find.textContaining('ഓൺലൈൻ പേയ്‌മെന്റ് സേവനം ഇപ്പോൾ ലഭ്യമല്ല'), findsOneWidget);
       expect(find.textContaining('[Debug:'), findsNothing);
       expect(find.textContaining('authentication_error'), findsNothing);
-      expect(find.textContaining('HTTP 401'), findsNothing);
+      expect(find.textContaining('HTTP 502'), findsNothing);
       expect(find.text('authentication Failed'), findsNothing);
     });
 

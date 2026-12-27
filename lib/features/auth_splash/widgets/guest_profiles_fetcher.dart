@@ -38,7 +38,7 @@ class GuestProfilesFetcher {
     final deletedIds = LocalCacheService.instance.getDeletedProfileIds();
     final results = <Map<String, dynamic>>[];
 
-    for (final col in ['kurichiyar_profiles', 'users', 'profiles']) {
+    for (final col in ['public_profiles']) {
       try {
         QuerySnapshot<Map<String, dynamic>>? snap;
         if (!refresh) {

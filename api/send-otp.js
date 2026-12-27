@@ -1,15 +1,20 @@
 const nodemailer = require("nodemailer");
 
 // 1. Gmail SMTP ട്രാൻസ്പോർട്ടർ
-const transporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
-  port: 465,
-  secure: true,
-  auth: {
-    user: process.env.GMAIL_USER || "kurichiyarmatrimony@gmail.com",
-    pass: process.env.GMAIL_APP_PASS || "pokfhfyuejkbmmbl",
-  },
-});
+function createTransporter() {
+  const user = String(process.env.GMAIL_USER || "").trim();
+  const pass = String(process.env.GMAIL_APP_PASS || "").trim();
+  if (!user || !pass) return null;
+  return {
+    user,
+    transporter: nodemailer.createTransport({
+      host: "smtp.gmail.com",
+      port: 465,
+      secure: true,
+      auth: { user, pass },
+    }),
+  };
+}
 
 /**
  * OTP ഇമെയിൽ അയക്കാനുള്ള ഫങ്ഷൻ
@@ -17,8 +22,12 @@ const transporter = nodemailer.createTransport({
  * @param {string} otpCode - അയക്കേണ്ട OTP കോഡ്
  */
 async function sendOtpEmail(recipientEmail, otpCode) {
+  const mailer = createTransporter();
+  if (!mailer) {
+    return { success: false, error: "Email service is not configured (missing GMAIL_USER or GMAIL_APP_PASS)" };
+  }
   const mailOptions = {
-    from: '"Kurichiyar Matrimony" <kurichiyarmatrimony@gmail.com>',
+    from: `"Kurichiyar Matrimony" <${mailer.user}>`,
     to: recipientEmail,
     subject: "Your OTP Code for Kurichiyar Matrimony",
     text: `Your OTP code is: ${otpCode}. Please use this to verify your account.`,
@@ -41,7 +50,7 @@ async function sendOtpEmail(recipientEmail, otpCode) {
   };
 
   try {
-    const info = await transporter.sendMail(mailOptions);
+    const info = await mailer.transporter.sendMail(mailOptions);
     console.log("✅ Email sent successfully:", info.response);
     return { success: true, messageId: info.messageId, response: info.response };
   } catch (error) {
@@ -88,4 +97,4 @@ module.exports = async function handler(req, res) {
 
 // Reusable exports for Node scripts
 module.exports.sendOtpEmail = sendOtpEmail;
-module.exports.transporter = transporter;
+module.exports.createTransporter = createTransporter;

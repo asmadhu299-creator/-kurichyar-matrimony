@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/data/tharavadu_data.dart';
 import '../../core/services/first_use_helper_service.dart';
 import '../../core/widgets/one_time_malayalam_helper_card.dart';
+import '../../core/widgets/tharavadu_speaker_button.dart';
 
 /// Interactive, swipeable and searchable deck of all 57 Kurichiyar Tharavadu Cards
 /// designed for in-chat family matching and lineage exploration.
@@ -201,7 +202,7 @@ class _TharavaduCardsDeckWidgetState extends State<TharavaduCardsDeckWidget> {
                           : Colors.teal.shade800;
 
                       return Container(
-                        width: 140,
+                        width: 168,
                         margin: const EdgeInsets.only(right: 8),
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
@@ -255,27 +256,40 @@ class _TharavaduCardsDeckWidgetState extends State<TharavaduCardsDeckWidget> {
                                 ),
                               ],
                             ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
-                                Text(
-                                  nameMl,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                    color: Color(0xFF1E293B),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        nameMl,
+                                        style: const TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF0F172A),
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      Text(
+                                        nameEn,
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          color: Color(0xFF334155),
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ],
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                Text(
-                                  nameEn,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: Colors.grey.shade600,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                TharavaduSpeakerButton(
+                                  speakKey: 'deck_$id',
+                                  textMl: nameMl.isNotEmpty ? nameMl : nameEn,
+                                  iconSize: 18,
                                 ),
                               ],
                             ),

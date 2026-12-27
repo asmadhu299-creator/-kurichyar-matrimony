@@ -43,6 +43,7 @@ class FirebaseAuthService {
   static String formatE164(String input) {
     String clean = input.replaceAll(RegExp(r'\D'), '');
     if (clean.isEmpty) return '';
+    if (input.trimLeft().startsWith('+')) return '+$clean';
 
     // Strip leading 91 if full 12 digits
     if (clean.startsWith('91') && clean.length == 12) {

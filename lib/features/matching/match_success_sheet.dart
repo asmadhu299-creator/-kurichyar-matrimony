@@ -4,7 +4,9 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'match_audio_service.dart';
+import '../../core/localization/app_strings.dart';
 import '../../core/models/models.dart';
+import '../../core/utils/profile_display_guard.dart';
 import '../clan_feed/tharavadu_list.dart';
 
 // ---------------------------------------------------------------------------
@@ -23,7 +25,6 @@ const _kChat = 'ചാറ്റ് ആരംഭിക്കുക';
 const _kClose = 'അടയ്ക്കുക';
 const _kFatherClan = 'പിതാവ്';
 const _kMotherClan = 'മാതാവ്';
-const _kAge = 'വയസ്സ്';
 const _kRegion = 'പ്രദേശം';
 
 // ---------------------------------------------------------------------------
@@ -405,7 +406,15 @@ class _MatchSuccessSheetState extends State<MatchSuccessSheet>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${widget.profile.name}, ${widget.profile.age} $_kAge',
+                              () {
+                                final validName = resolveValidProfileName(profile: widget.profile);
+                                final displayName = validName.isNotEmpty
+                                    ? validName
+                                    : AppStrings.of(context, 'unknownMember');
+                                return widget.profile.age > 0
+                                    ? '$displayName, ${AppStrings.of(context, 'ageShort', args: {'age': '${widget.profile.age}'})}'
+                                    : displayName;
+                              }(),
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,

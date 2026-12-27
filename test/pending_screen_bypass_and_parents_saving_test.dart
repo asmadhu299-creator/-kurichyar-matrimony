@@ -142,7 +142,7 @@ void main() {
   });
 
   group('Critical Fix 1: Pending Screen Bypass for Agent and Family Tree', () {
-    test('PermissionRouter.getInitialRoute sends Family Tree users to /family_tree directly', () async {
+    test('Cached Family Tree approval cannot bypass authentication', () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('auth_user_id', 'test_ft_user_123');
       await prefs.setBool('ft_is_registered', true);
@@ -150,17 +150,17 @@ void main() {
       await prefs.setString('approval_status', 'approved');
 
       final initialRoute = await PermissionRouter.getInitialRoute();
-      expect(initialRoute, '/family_tree');
+      expect(initialRoute, '/guest');
     });
 
-    test('PermissionRouter.getInitialRoute sends Agent users to /agent_dashboard directly', () async {
+    test('Cached Agent approval cannot bypass authentication', () async {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('auth_user_id', 'test_agent_user_123');
       await prefs.setString('registered_category', 'agent');
       await prefs.setString('approval_status', 'approved');
 
       final initialRoute = await PermissionRouter.getInitialRoute();
-      expect(initialRoute, '/agent_dashboard');
+      expect(initialRoute, '/guest');
     });
   });
 }

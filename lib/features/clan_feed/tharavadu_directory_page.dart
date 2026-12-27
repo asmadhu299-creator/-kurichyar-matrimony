@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
+import '../../core/widgets/tharavadu_speaker_button.dart';
 import 'tharavadu_list.dart';
 import 'tharavadu_details_page.dart';
 
@@ -124,19 +125,32 @@ class _TharavaduDirectoryPageState extends State<TharavaduDirectoryPage> {
                         child: Container(
                           color: Colors.white,
                           padding: const EdgeInsets.symmetric(
-                            vertical: 12,
+                            vertical: 10,
                             horizontal: 16,
                           ),
-                          child: Text(
-                            clan.displayName,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF1E1E1E),
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.visible,
-                            softWrap: true,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  clan.displayName,
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF1E1E1E),
+                                  ),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.visible,
+                                  softWrap: true,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              TharavaduSpeakerButton(
+                                speakKey: 'dir_${clan.id}',
+                                textMl: clan.nameMl.isNotEmpty
+                                    ? clan.nameMl
+                                    : clan.displayName,
+                              ),
+                            ],
                           ),
                         ),
                       );

@@ -7,6 +7,7 @@ import '../security/guest_security_service.dart';
 import '../services/guest_favorites_service.dart';
 import '../utils/mock_data.dart';
 import '../utils/photo_helper.dart';
+import '../utils/profile_display_guard.dart';
 import '../../features/profile_detail/profile_detail_page.dart';
 import 'watermarked_image.dart';
 import 'clan_display_widget.dart';
@@ -97,45 +98,18 @@ class UniversalProfileCard extends StatelessWidget {
   }
 
   String get _name {
-    final List<dynamic> candidates = [
-      profile?.fullName,
-      profile?.name,
-      rawProfileData?['full_name'],
-      rawProfileData?['fullName'],
-      rawProfileData?['display_name'],
-      rawProfileData?['displayName'],
-      rawProfileData?['name'],
-      rawProfileData?['candidate_name'],
-      rawProfileData?['candidateName'],
-      rawProfileData?['user_name'],
-      rawProfileData?['userName'],
-      rawProfileData?['member_name'],
-      rawProfileData?['memberName'],
-      rawProfileData?['first_name'],
-      rawProfileData?['firstName'],
-    ];
-
-    for (final c in candidates) {
-      if (c == null) continue;
-      final s = c.toString().trim();
-      final lower = s.toLowerCase();
-      if (s.isNotEmpty &&
-          lower != 'unknown' &&
-          lower != 'null' &&
-          lower != 'അംഗം' &&
-          lower != 'undefined' &&
-          lower != 'guest' &&
-          lower != 'guest user') {
-        return s;
-      }
-    }
+    final valid = resolveValidProfileName(
+      profile: profile,
+      rawData: rawProfileData,
+    );
+    if (valid.isNotEmpty) return valid;
 
     final sub = _subName;
     if (sub != null && sub.isNotEmpty) {
       return sub;
     }
 
-    return 'അംഗം';
+    return '';
   }
 
   String get _age {
@@ -420,6 +394,9 @@ class UniversalProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (_name.isEmpty) {
+      return const SizedBox.shrink();
+    }
     if (kDebugMode &&
         (_name.toLowerCase().contains('maya') ||
             _profileId.toLowerCase().contains('maya'))) {

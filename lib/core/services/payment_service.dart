@@ -201,6 +201,59 @@ class PaymentService {
   @visibleForTesting
   http.Client? httpClient;
 
+  /// Optional test auth token provider (returns Firebase ID token + uid + email).
+  @visibleForTesting
+  Future<String?> Function()? authTokenProvider;
+
+  /// Optional test Firebase project ID override.
+  @visibleForTesting
+  String? projectIdOverride;
+
+  /// Optional test Firebase auth UID override when [authTokenProvider] is set.
+  @visibleForTesting
+  String? authUidOverride;
+
+  /// Optional test Firebase auth email override when [authTokenProvider] is set.
+  @visibleForTesting
+  String? authEmailOverride;
+
+  /// Resolves canonical backend product ID from explicit ID, purpose, or tier name.
+  /// Ordering matters: `guest_pass` must match before `moiety` because Guest Pass copy mentions Moiety Checker.
+  static String resolveProductId({
+    String? productId,
+    String? planName,
+    String? tierName,
+  }) {
+    final explicit = (productId ?? '').trim().toLowerCase();
+    if (explicit.isNotEmpty) return explicit;
+    final purpose = (planName ?? '').trim().toLowerCase();
+    final tier = (tierName ?? '').trim().toLowerCase();
+    if (purpose.contains('kinship scan')) return 'kinship_scan';
+    if (purpose.contains('family tree')) return 'family_tree';
+    if (purpose.contains('till marriage') || purpose.contains('lifetime plan')) {
+      return 'lifetime';
+    }
+    if (purpose.contains('lifetime access')) return 'lifetime_access';
+    if (purpose.contains('registration')) return 'registration_fee';
+    if (purpose.contains('contact')) return 'contact_unlock';
+    if (purpose.contains('guest') || tier.startsWith('guest')) return 'guest_pass';
+    if (purpose.contains('coin') || tier == 'coin_slot' || tier == 'coinslot') {
+      return 'coin_slot';
+    }
+    if (purpose.contains('membership') || tier == 'membership') return 'membership';
+    if (purpose.contains('compatibility') ||
+        purpose.contains('moiety') ||
+        tier == 'moietypass' ||
+        tier == 'moiety_pass') {
+      return 'compatibility_pass';
+    }
+    if (tier == 'gold' || tier == 'tier1') return 'gold';
+    if (tier == 'diamond' || tier == 'tier2') return 'diamond';
+    if (tier == 'platinum' || tier == 'tier3') return 'platinum';
+    if (tier == 'stealth') return 'stealth';
+    return '';
+  }
+
   /// Stores the most recent error message for troubleshooting.
   String? lastError;
 
@@ -624,7 +677,6 @@ class PaymentService {
     );
   }
 
-  /// Creates a Cashfree order via Backend Proxy (CORS-safe for Web) or direct Cashfree API (Mobile).
   /// Creates a Cashfree order only through the authenticated Firebase backend.
   Future<Map<String, dynamic>?> createOrder({
     required String customerId,
@@ -643,61 +695,41 @@ class PaymentService {
     lastError = null;
     lastDebugDetail = null;
     final user = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser;
-    if (user == null) {
+    final token = authTokenProvider != null
+        ? await authTokenProvider!.call()
+        : await user?.getIdToken();
+    final effectiveUid = authUidOverride ?? user?.uid;
+    final effectiveEmail = authEmailOverride ?? user?.email;
+    if (token == null || token.trim().isEmpty || (user == null && authTokenProvider == null)) {
       lastError = 'Sign in before starting checkout.';
       return null;
     }
-    final purpose = (planName ?? '').trim().toLowerCase();
-    final tier = (tierName ?? '').trim().toLowerCase();
-    final product = (productId ?? '').trim().toLowerCase().isNotEmpty
-        ? productId!.trim().toLowerCase()
-        : purpose.contains('kinship scan')
-            ? 'kinship_scan'
-            : purpose.contains('till marriage') || purpose.contains('lifetime plan')
-            ? 'lifetime'
-            : purpose.contains('lifetime access')
-                ? 'lifetime_access'
-                : purpose.contains('registration')
-                    ? 'registration_fee'
-            : purpose.contains('contact')
-                ? 'contact_unlock'
-                : purpose.contains('family tree')
-                    ? 'family_tree'
-                    : purpose.contains('compatibility')
-                        ? 'compatibility_pass'
-                : purpose.contains('moiety') || tier == 'moietypass' || tier == 'moiety_pass'
-                    ? 'compatibility_pass'
-                        : purpose.contains('guest')
-                            ? 'guest_pass'
-                            : tier == 'gold' || tier == 'tier1'
-                                ? 'gold'
-                                : tier == 'diamond' || tier == 'tier2'
-                                    ? 'diamond'
-                                    : tier == 'platinum' || tier == 'tier3'
-                                        ? 'platinum'
-                                        : tier == 'stealth'
-                                            ? 'stealth'
-                                            : '';
+    final product = resolveProductId(
+      productId: productId,
+      planName: planName,
+      tierName: tierName,
+    );
     if (product.isEmpty) {
       lastError = 'This payment option is not available for secure checkout.';
       return null;
     }
     try {
-      final token = await user.getIdToken();
-      final projectId = Firebase.app().options.projectId;
-      if (projectId.trim().isEmpty || token == null) {
+      final projectId = (projectIdOverride ??
+              (Firebase.apps.isEmpty ? '' : Firebase.app().options.projectId))
+          .trim();
+      if (projectId.isEmpty) {
         lastError = 'Secure payment service is unavailable.';
         return null;
       }
       final safeCustomerId = PaymentRequestSanitizer.sanitizeCustomerId(
         customerId,
-        email: customerEmail ?? user.email,
-        authUid: user.uid,
+        email: customerEmail ?? effectiveEmail,
+        authUid: effectiveUid,
       );
       final safePhone = PaymentRequestSanitizer.sanitizePhone(customerPhone);
       final safeEmail = PaymentRequestSanitizer.sanitizeEmail(
-        customerEmail ?? user.email,
-        fallbackUid: user.uid,
+        customerEmail ?? effectiveEmail,
+        fallbackUid: effectiveUid,
       );
 
       final response = await (httpClient ?? http.Client()).post(
@@ -708,7 +740,7 @@ class PaymentService {
           'customer_id': safeCustomerId,
           'customer_phone': safePhone,
           'customer_email': safeEmail,
-          'customer_name': customerName ?? user.displayName ?? 'Community Member',
+          'customer_name': customerName ?? user?.displayName ?? 'Community Member',
           'order_amount': orderAmount,
         }),
       ).timeout(const Duration(seconds: 20));
@@ -774,11 +806,17 @@ class PaymentService {
   ]) async {
     final user = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser;
     final cleanOrderId = orderId.trim();
-    if (user == null || cleanOrderId.isEmpty) return false;
+    if ((user == null && authTokenProvider == null) || cleanOrderId.isEmpty) {
+      return false;
+    }
     try {
-      final token = await user.getIdToken();
-      final projectId = Firebase.app().options.projectId;
-      if (token == null || projectId.trim().isEmpty) {
+      final token = authTokenProvider != null
+          ? await authTokenProvider!.call()
+          : await user?.getIdToken();
+      final projectId = (projectIdOverride ??
+              (Firebase.apps.isEmpty ? '' : Firebase.app().options.projectId))
+          .trim();
+      if (token == null || token.trim().isEmpty || projectId.isEmpty) {
         return false;
       }
       final response = await (httpClient ?? http.Client()).post(
@@ -1362,52 +1400,65 @@ class PaymentService {
     }
   }
 
-  /// Initiates a refund for an existing order via Cashfree API.
+  /// Initiates a refund for an existing order via the admin-only Firebase Cloud Function.
+  /// Never reads Cashfree API credentials on the client.
   Future<bool> issueRefund({
     required String orderId,
     required double refundAmount,
     String? refundNote,
   }) async {
-    final appId = (_getEnv('CASHFREE_APP_ID') ?? '').trim();
-    final secretKey = (_getEnv('CASHFREE_SECRET_KEY') ?? '').trim();
-    final environment = _getEnv('CASHFREE_ENVIRONMENT') ?? 'SANDBOX';
-
-    if (appId.isEmpty || secretKey.isEmpty) {
-      debugPrint('[PaymentService] Cashfree credentials not found in .env for refund');
+    lastError = null;
+    final cleanOrderId = orderId.trim();
+    if (cleanOrderId.isEmpty || refundAmount <= 0) {
+      lastError = 'Invalid refund request.';
       return false;
     }
-
-    final isProd = CashfreePaymentHelper.resolveIsProduction(
-      envSetting: environment,
-      appId: appId,
-      secretKey: secretKey,
-    );
-    final baseUrl = isProd
-        ? 'https://api.cashfree.com/pg/orders/$orderId/refunds'
-        : 'https://sandbox.cashfree.com/pg/orders/$orderId/refunds';
-
-    final refundId = 'refund_${orderId}_${DateTime.now().millisecondsSinceEpoch}';
-
+    final user = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser;
+    if (user == null && authTokenProvider == null) {
+      lastError = 'Admin sign-in is required to issue refunds.';
+      return false;
+    }
     try {
+      final token = authTokenProvider != null
+          ? await authTokenProvider!.call()
+          : await user?.getIdToken();
+      final projectId = (projectIdOverride ??
+              (Firebase.apps.isEmpty ? '' : Firebase.app().options.projectId))
+          .trim();
+      if (token == null || token.trim().isEmpty || projectId.isEmpty) {
+        lastError = 'Secure refund service is unavailable.';
+        return false;
+      }
+
       final client = httpClient ?? http.Client();
       final response = await client.post(
-        Uri.parse(baseUrl),
+        Uri.parse('https://us-central1-$projectId.cloudfunctions.net/refundCashfreeOrder'),
         headers: {
           'Content-Type': 'application/json',
-          'x-client-id': appId,
-          'x-client-secret': secretKey,
-          'x-api-version': '2023-08-01',
+          'Authorization': 'Bearer $token',
         },
         body: jsonEncode({
+          'order_id': cleanOrderId,
           'refund_amount': refundAmount,
-          'refund_id': refundId,
           'refund_note': refundNote ?? 'Admin requested refund',
         }),
-      ).timeout(const Duration(seconds: 15));
+      ).timeout(const Duration(seconds: 20));
 
-      return (response.statusCode == 200 || response.statusCode == 201);
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final decoded = jsonDecode(response.body);
+        return decoded is Map && decoded['success'] == true;
+      }
+      try {
+        final decoded = jsonDecode(response.body);
+        lastError = decoded is Map
+            ? (decoded['message'] ?? decoded['error'])?.toString()
+            : null;
+      } catch (_) {}
+      lastError ??= 'Refund failed (HTTP ${response.statusCode}).';
+      return false;
     } catch (e) {
       debugPrint('[PaymentService] Refund error: $e');
+      lastError = 'Unable to reach the secure refund service.';
       return false;
     }
   }

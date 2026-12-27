@@ -4,282 +4,137 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>കുറിച്യർ മാട്രിമോണി</title>
-  <link rel="icon" type="image/png" href="./favicon.png" />
-  <style>
-    :root { --bg: #0f3d8a; --card: #ffffff; --accent: #f4b400; --text: #10203a; --muted: #475569; }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { min-height: 100vh; background: var(--bg); color: #fff; display: flex; justify-content: center; padding: 24px 16px 40px; }
-    .wrap { width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: 14px; }
-    .lang-bar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
-    .lang-bar button { padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35); background: transparent; color: #fff; cursor: pointer; font-weight: 600; font-size: 13px; }
-    .lang-bar button.active { background: #fff; color: var(--bg); }
-    .hero { text-align: center; padding: 8px 0 4px; }
-    .logo { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; border: 3px solid #fff; background: #111; }
-    h1 { font-size: 24px; margin-top: 10px; line-height: 1.3; }
-    .card { background: var(--card); color: var(--text); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.18); }
-    .btn { display: block; text-align: center; text-decoration: none; padding: 12px 14px; border-radius: 10px; font-weight: 700; font-size: 15px; border: 0; cursor: pointer; }
-    .btn-primary { background: var(--accent); color: #111; }
-    .btn-dark { background: var(--bg); color: #fff; }
-    .btn-disabled { background: #cbd5e1; color: #475569; pointer-events: none; cursor: default; }
-    .section-title { font-weight: 700; font-size: 15px; }
-    .field-label { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-top: 2px; }
-    .yt-card { display: none; }
-    .yt-frame { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 10px; background: #000; display: none; }
-    select, button.check-btn { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 14px; background: #fff; color: var(--text); }
-    .check-btn { background: var(--bg); color: #fff; font-weight: 700; border: 0; margin-top: 4px; cursor: pointer; }
-    .result { font-size: 14px; font-weight: 600; padding: 10px 12px; border-radius: 8px; display: none; text-align: center; }
-    .result.ok { display: block; background: #dcfce7; color: #166534; }
-    .result.bad { display: block; background: #fee2e2; color: #991b1b; }
-  </style>
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="stylesheet" href="/krm.css" />
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
 </head>
 <body>
-  <main class="wrap">
-    <nav class="lang-bar" aria-label="Language">
-      <button type="button" data-lang="ml" class="active">മലയാളം</button>
-      <button type="button" data-lang="en">English</button>
-      <button type="button" data-lang="hi">हिन्दी</button>
-    </nav>
+  <header>
+    <div class="nav">
+      <div class="brand">
+        <div class="logo-wrap" aria-label="Kurichiyar Matrimony Logo">
+          <img id="customLogoImg" src="/assets/kurichiyar_logo.png" alt="കുറിച്യർ മാട്രിമോണി" />
+          <svg id="defaultLogoSvg" width="34" height="34" viewBox="0 0 64 64" fill="none" style="display:none;">
+            <circle cx="32" cy="32" r="28" stroke="#d4af6a" stroke-width="2.5" />
+            <path d="M20 44V20M34 20L22 32L35 44M40 44V20L47 33L54 20V44"
+                  stroke="#ebd5a7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title" data-i18n="brandTitle">കുറിച്യർ മാട്രിമോണി</div>
+          <div class="brand-sub" data-i18n="brandSub">കുറിച്യർ സമുദായ പ്ലാറ്റ്‌ഫോം</div>
+        </div>
+      </div>
 
-    <section class="hero">
-      <img id="brand-logo" class="logo" src="./assets/kurichiyar_logo.png" alt="കുറിച്യർ മാട്രിമോണി" />
-      <h1 id="t-title">കുറിച്യർ മാട്രിമോണി</h1>
+      <nav class="nav-links">
+        <a href="#adsSection" data-i18n="navAds">പരസ്യങ്ങൾ</a>
+        <a href="#checkerSection" data-i18n="navChecker">പൊരുത്ത ചെക്കർ</a>
+        <a href="#adminSection" id="navAdminLink" data-i18n="navAdmin">അഡ്മിൻ</a>
+      </nav>
+
+      <div class="lang-bar">
+        <button class="lang-btn" type="button" data-lang="en">EN</button>
+        <button class="lang-btn active" type="button" data-lang="ml">മലയാളം</button>
+        <button class="lang-btn" type="button" data-lang="hi">हिन्दी</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="hero-inner">
+      <div>
+        <h1 data-i18n="heroTitle">കുറിച്യർ മാട്രിമോണി — വിശ്വാസ്യതയും പാരമ്പര്യവും</h1>
+        <p data-i18n="heroDesc">രജിസ്ട്രേഷൻ, ലോഗിൻ, സമുദായ പരസ്യങ്ങൾ, ആപ്പ് ഡൗൺലോഡ് എന്നിവയ്ക്കുള്ള ഔദ്യോഗിക കേന്ദ്രം.</p>
+        <div class="actions">
+          <a class="btn-gold" href="/app/#/registration_type_selection" data-i18n="btnRegister">രജിസ്റ്റർ</a>
+          <a class="btn-outline" href="#checkerSection" data-i18n="navChecker">പൊരുത്ത ചെക്കർ</a>
+          <button class="btn-outline" type="button" id="btnToggleAdmin" data-i18n="btnAdminPanel">അഡ്മിൻ പരസ്യ പാനൽ</button>
+        </div>
+      </div>
+
+      <div class="qr-box">
+        <strong data-i18n="qrHeading">ആപ്പും ക്യുആറും</strong>
+        <div class="qr-slot" id="qrSlot"></div>
+        <div class="qr-url">kurichya-matrimony.web.app</div>
+        <a class="btn-gold" id="apkLink" href="https://kurichya-matrimony.web.app/#/download" data-i18n="btnApk">ആൻഡ്രോയിഡ് ആപ്പ്</a>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <section class="panel" id="adsSection">
+      <h2 data-i18n="adsTitle">സമുദായ പരസ്യങ്ങളും വീഡിയോകളും</h2>
+      <div class="ads-grid" id="adsList"></div>
     </section>
 
-    <section class="card">
-      <a id="btn-register" class="btn btn-primary" href="/app/#/registration_type_selection">രജിസ്റ്റർ ചെയ്യുക</a>
+    <section class="panel" id="checkerSection">
+      <h2 id="chk-heading">പൊരുത്ത ചെക്കർ</h2>
+      <div class="two-col">
+        <div>
+          <label id="chk-lbl-a" for="chk-a">വരന്റെ തറവാട്</label>
+          <select id="chk-a"></select>
+        </div>
+        <div>
+          <label id="chk-lbl-b" for="chk-b">വധുവിന്റെ തറവാട്</label>
+          <select id="chk-b"></select>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn-gold" type="button" id="chk-btn">പരിശോധിക്കുക</button>
+      </div>
+      <div id="chk-result" style="display:none;margin-top:12px;padding:10px 12px;border-radius:10px;font-weight:700;text-align:center;"></div>
     </section>
 
-    <section class="card">
-      <a id="btn-install" class="btn btn-disabled" href="#" aria-disabled="true">ആപ്പ് ലിങ്ക് ഉടൻ ലഭ്യമാകും</a>
-    </section>
-
-    <section id="yt-card" class="card yt-card">
-      <div id="yt-label" class="section-title">യൂട്യൂബ് പരസ്യം</div>
-      <iframe id="yt-frame" class="yt-frame" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="promo"></iframe>
-      <a id="yt-link" class="btn btn-dark" href="#" target="_blank" rel="noopener" style="display:none;">വീഡിയോ കാണുക</a>
-    </section>
-
-    <section class="card">
-      <div id="chk-title" class="section-title">ഗോത്ര പൊരുത്ത പരിശോധന</div>
-      <label id="lbl-a" class="field-label" for="tharavadu-a">വരന്റെ തറവാട്</label>
-      <select id="tharavadu-a"></select>
-      <label id="lbl-b" class="field-label" for="tharavadu-b">വധുവിന്റെ തറവാട്</label>
-      <select id="tharavadu-b"></select>
-      <button id="chk-btn" class="check-btn" type="button">പരിശോധിക്കുക</button>
-      <div id="chk-result" class="result" role="status"></div>
+    <section class="panel hidden" id="adminSection">
+      <h2 data-i18n="adminTitle">അഡ്മിൻ പരസ്യം ചേർക്കുക</h2>
+      <div class="admin-auth-bar">
+        <span id="adminAuthStatus">പരസ്യം ചേർക്കാൻ അഡ്മിൻ ലോഗിൻ ചെയ്യുക.</span>
+        <button class="btn-gold" type="button" id="btnAdminSignIn" data-i18n="btnSignIn">അഡ്മിൻ ലോഗിൻ</button>
+        <button class="btn-outline-dark hidden" type="button" id="btnAdminSignOut" data-i18n="btnSignOut">ലോഗ് ഔട്ട്</button>
+      </div>
+      <form id="adForm">
+        <div class="two-col">
+          <div>
+            <label for="adTitle" data-i18n="lblTitle">പരസ്യ തലക്കെട്ട്</label>
+            <input id="adTitle" type="text" required />
+          </div>
+          <div>
+            <label for="adYoutube" data-i18n="lblYoutube">വീഡിയോ ലിങ്ക്</label>
+            <input id="adYoutube" type="url" placeholder="https://youtu.be/..." />
+          </div>
+        </div>
+        <div class="two-col" style="margin-top:12px;">
+          <div>
+            <label for="adLink" data-i18n="lblLink">വെബ് ലിങ്ക്</label>
+            <input id="adLink" type="url" placeholder="https://..." />
+          </div>
+          <div>
+            <label for="adActive" data-i18n="lblActive">നില</label>
+            <select id="adActive">
+              <option value="true" data-i18n="optActive">സജീവം</option>
+              <option value="false" data-i18n="optHidden">മറച്ചത്</option>
+            </select>
+          </div>
+        </div>
+        <div style="margin-top:12px;">
+          <label for="adDesc" data-i18n="lblDesc">വിവരണം</label>
+          <textarea id="adDesc" rows="3"></textarea>
+        </div>
+        <div class="row">
+          <button class="btn-gold" type="submit" data-i18n="btnPublish">പ്രസിദ്ധീകരിക്കുക</button>
+          <span class="msg" id="adminMsg"></span>
+        </div>
+      </form>
     </section>
   </main>
 
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import { getFirestore, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-    import { THARAVADU_57 } from "./tharavadu_57.js";
+  <footer>
+    Alakkamuttam, Kurichar ·
+    <a href="tel:+918129057934">+91 81290 57934</a> ·
+    <a href="mailto:kurichar8@gmail.com">kurichar8@gmail.com</a> ·
+    <a href="https://kurichya-matrimony.web.app">kurichya-matrimony.web.app</a>
+  </footer>
 
-    const i18n = {
-      ml: {
-        title: "കുറിച്യർ മാട്രിമോണി",
-        reg: "രജിസ്റ്റർ ചെയ്യുക",
-        inst: "ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യുക",
-        instSoon: "ആപ്പ് ലിങ്ക് ഉടൻ ലഭ്യമാകും",
-        yt: "യൂട്യൂബ് പരസ്യം",
-        ytWatch: "വീഡിയോ കാണുക",
-        chk: "ഗോത്ര പൊരുത്ത പരിശോധന",
-        labelA: "വരന്റെ തറവാട്",
-        labelB: "വധുവിന്റെ തറവാട്",
-        run: "പരിശോധിക്കുക",
-        same: "ഒരേ ഗോത്രം — പൊരുത്തമില്ല",
-        diff: "വ്യത്യസ്ത ഗോത്രം — പരിശോധനയ്ക്ക് അനുയോജ്യം",
-        pandi: "പന്തി",
-        bandhu: "ബന്ധു"
-      },
-      en: {
-        title: "Kurichiyar Matrimony",
-        reg: "Register",
-        inst: "Install App",
-        instSoon: "App link coming soon",
-        yt: "YouTube Promo",
-        ytWatch: "Watch Video",
-        chk: "Moiety Compatibility Check",
-        labelA: "Groom's Tharavadu",
-        labelB: "Bride's Tharavadu",
-        run: "Check",
-        same: "Same moiety — not compatible",
-        diff: "Different moiety — eligible to proceed",
-        pandi: "Panthi",
-        bandhu: "Bandhu"
-      },
-      hi: {
-        title: "कुरिचियार मैट्रिमोनी",
-        reg: "पंजीकरण करें",
-        inst: "ऐप इंस्टॉल करें",
-        instSoon: "ऐप लिंक जल्द उपलब्ध होगा",
-        yt: "यूट्यूब विज्ञापन",
-        ytWatch: "वीडियो देखें",
-        chk: "गोत्र मिलान जांच",
-        labelA: "वर का थरवाडु",
-        labelB: "वधू का थरवाडु",
-        run: "जांचें",
-        same: "समान गोत्र — उपयुक्त नहीं",
-        diff: "भिन्न गोत्र — आगे बढ़ सकते हैं",
-        pandi: "पंथी",
-        bandhu: "बंधु"
-      }
-    };
-
-    const ML_RE = /[\u0D00-\u0D7F]/g;
-    const HI_RE = /[\u0900-\u097F]/g;
-    const EN_RE = /[A-Za-z]/g;
-    function enforceScriptPurity(raw, targetLang, fallback) {
-      let s = String(raw || "").trim();
-      if (!s) return fallback;
-      if (targetLang === "en") s = s.replace(ML_RE, "").replace(HI_RE, "");
-      else if (targetLang === "ml") s = s.replace(EN_RE, "").replace(HI_RE, "");
-      else if (targetLang === "hi") s = s.replace(EN_RE, "").replace(ML_RE, "");
-      s = s.replace(/\(\s*\)|\[\s*\]/g, "").replace(/\s{2,}/g, " ").trim();
-      return s.length > 0 ? s : fallback;
-    }
-
-    function extractYouTubeId(raw) {
-      const value = String(raw || "").trim();
-      if (!value) return "";
-      if (/^[A-Za-z0-9_-]{11}$/.test(value)) return value;
-      const m = value.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{11})/);
-      return m ? m[1] : "";
-    }
-
-    let lang = "ml";
-    let lastConfig = null;
-    const selA = document.getElementById("tharavadu-a");
-    const selB = document.getElementById("tharavadu-b");
-    const resEl = document.getElementById("chk-result");
-
-    function safeHttpUrl(raw) {
-      const s = String(raw || "").trim();
-      return /^https?:\/\//i.test(s) ? s : "";
-    }
-
-    function populateDropdowns() {
-      const prevA = selA.value || "0";
-      const prevB = selB.value || "27";
-      selA.innerHTML = "";
-      selB.innerHTML = "";
-      THARAVADU_57.forEach((item, idx) => {
-        // tharavadu_data.dart provides ml and en clan names (no Devanagari field).
-        const label = lang === "ml" ? `${item.id}. ${item.name_ml}` : `${item.id}. ${item.name}`;
-        selA.add(new Option(label, String(idx)));
-        selB.add(new Option(label, String(idx)));
-      });
-      selA.value = prevA;
-      selB.value = prevB;
-    }
-
-    function renderConfig(cfg) {
-      const d = i18n[lang];
-      const regBtn = document.getElementById("btn-register");
-      const instBtn = document.getElementById("btn-install");
-      const ytCard = document.getElementById("yt-card");
-      const ytLabel = document.getElementById("yt-label");
-      const ytFrame = document.getElementById("yt-frame");
-      const ytLink = document.getElementById("yt-link");
-
-      const regRaw = String(cfg?.registration_url || cfg?.registrationUrl || "").trim();
-      regBtn.href = (regRaw.startsWith("/") || safeHttpUrl(regRaw)) ? regRaw : "/app/#/registration_type_selection";
-
-      const installUrl = safeHttpUrl(cfg?.apk_url || cfg?.apkUrl) || safeHttpUrl(cfg?.play_store_url || cfg?.playStoreUrl);
-      if (installUrl) {
-        instBtn.href = installUrl;
-        instBtn.target = "_blank";
-        instBtn.rel = "noopener";
-        instBtn.className = "btn btn-dark";
-        instBtn.removeAttribute("aria-disabled");
-        instBtn.textContent = d.inst;
-      } else {
-        instBtn.href = "#";
-        instBtn.removeAttribute("target");
-        instBtn.removeAttribute("rel");
-        instBtn.className = "btn btn-disabled";
-        instBtn.setAttribute("aria-disabled", "true");
-        instBtn.textContent = d.instSoon;
-      }
-
-      const rawYtUrl = String(cfg?.youtube_url || cfg?.youtubeUrl || "").trim();
-      const rawYtId = String(cfg?.youtube_video_id || cfg?.youtubeVideoId || "").trim();
-      const videoId = extractYouTubeId(rawYtId) || extractYouTubeId(rawYtUrl);
-      const validYtUrl = safeHttpUrl(rawYtUrl) || (videoId ? `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}` : "");
-      const pureTitle = enforceScriptPurity(cfg?.youtube_title || cfg?.youtubeTitle, lang, d.yt);
-
-      if (videoId || validYtUrl) {
-        ytCard.style.display = "flex";
-        ytLabel.textContent = pureTitle;
-        if (videoId) {
-          ytFrame.src = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}`;
-          ytFrame.title = pureTitle;
-          ytFrame.style.display = "block";
-        } else {
-          ytFrame.src = "";
-          ytFrame.style.display = "none";
-        }
-        if (validYtUrl) {
-          ytLink.href = validYtUrl;
-          ytLink.textContent = d.ytWatch;
-          ytLink.style.display = "block";
-        } else {
-          ytLink.style.display = "none";
-        }
-      } else {
-        ytCard.style.display = "none";
-      }
-    }
-
-    function runCheck() {
-      const a = THARAVADU_57[Number(selA.value)];
-      const b = THARAVADU_57[Number(selB.value)];
-      if (!a || !b) return;
-      const d = i18n[lang];
-      const grpA = a.type === "PANDI" ? d.pandi : d.bandhu;
-      const grpB = b.type === "PANDI" ? d.pandi : d.bandhu;
-      const compatible = a.type !== b.type;
-      resEl.className = compatible ? "result ok" : "result bad";
-      resEl.textContent = `${grpA} × ${grpB}: ${compatible ? d.diff : d.same}`;
-    }
-
-    function applyLang(next) {
-      lang = next;
-      document.documentElement.lang = next;
-      document.title = i18n[next].title;
-      document.querySelectorAll(".lang-bar button").forEach(b => b.classList.toggle("active", b.dataset.lang === next));
-      const d = i18n[next];
-      document.getElementById("brand-logo").alt = d.title;
-      document.getElementById("t-title").textContent = d.title;
-      document.getElementById("btn-register").textContent = d.reg;
-      document.getElementById("chk-title").textContent = d.chk;
-      document.getElementById("lbl-a").textContent = d.labelA;
-      document.getElementById("lbl-b").textContent = d.labelB;
-      document.getElementById("chk-btn").textContent = d.run;
-      populateDropdowns();
-      renderConfig(lastConfig);
-      if (resEl.className.includes("ok") || resEl.className.includes("bad")) runCheck();
-    }
-
-    document.querySelectorAll(".lang-bar button").forEach(b => b.addEventListener("click", () => applyLang(b.dataset.lang)));
-    document.getElementById("chk-btn").addEventListener("click", runCheck);
-    applyLang("ml");
-
-    // Live Firebase Firestore config sync (matches lib/firebase_options.dart).
-    const firebaseConfig = {
-      apiKey: "AIzaSyBFLKV01T-XGVmHEV6QlBRHkVcaHejs0hc",
-      authDomain: "kurichya-matrimony.firebaseapp.com",
-      projectId: "kurichya-matrimony",
-      storageBucket: "kurichya-matrimony.firebasestorage.app",
-      messagingSenderId: "224732363568"
-    };
-    const db = getFirestore(initializeApp(firebaseConfig));
-    onSnapshot(doc(db, "site_config", "public_settings"), (snap) => {
-      lastConfig = snap.exists() ? snap.data() : null;
-      renderConfig(lastConfig);
-    }, () => {
-      renderConfig(null);
-    });
-  </script>
+  <script type="module" src="/krm.js"></script>
 </body>
 </html>

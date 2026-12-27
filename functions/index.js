@@ -12,29 +12,51 @@ if (!admin.apps.length) {
 
 const db = admin.firestore();
 const auth = admin.auth();
-const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
-const { createAskKurichiyarAi } = require("./ask_kurichiyar_ai");
-exports.askKurichiyarAi = createAskKurichiyarAi({
-  admin,
-  db,
-  auth,
-  onRequest: onRequestV2,
-  secret: GEMINI_API_KEY,
-});
+const { syncPublicProfile, resolveSourceId } = require("./public_profiles");
+exports.syncPublicProfile = functions.firestore.document("kurichiyar_profiles/{profileId}")
+  .onWrite((change, context) => syncPublicProfile(db, context.params.profileId));
+const { sendMemberNotification } = require("./member_notifications");
+exports.sendMemberNotification = functions.https.onRequest((req, res) =>
+  cors(req, res, () => sendMemberNotification({ db, auth, admin }, req, res)));
+if (process.env.SKIP_ASK_KURICHIYAR_AI !== "true") {
+  const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
+  const { createAskKurichiyarAi } = require("./ask_kurichiyar_ai");
+  exports.askKurichiyarAi = createAskKurichiyarAi({
+    admin,
+    db,
+    auth,
+    onRequest: onRequestV2,
+    secret: GEMINI_API_KEY,
+  });
+}
 
-const otpTransporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
-  port: 465,
-  secure: true,
-  auth: {
-    user: process.env.GMAIL_USER || "kurichiyarmatrimony@gmail.com",
-    pass: process.env.GMAIL_APP_PASS || "pokfhfyuejkbmmbl",
-  },
-});
+const GMAIL_APP_PASS = defineSecret("GMAIL_APP_PASS");
 
-// Authoritative Super Admin identifiers
-const SUPER_ADMIN_PHONES = ["8606415174", "8129057934", "+918606415174", "+918129057934"];
-const SUPER_ADMIN_EMAILS = ["kuricha8@gmail.com", "support@kurichiyar.com"];
+function createOtpTransporter() {
+  const user = String(process.env.GMAIL_USER || "").trim();
+  let pass = "";
+  try {
+    const secretVal = GMAIL_APP_PASS.value();
+    if (secretVal && String(secretVal).trim()) {
+      pass = String(secretVal).trim();
+    }
+  } catch (_) {}
+  if (!pass) {
+    pass = String(process.env.GMAIL_APP_PASS || "").trim();
+  }
+  if (!user || !pass) {
+    return null;
+  }
+  return {
+    user,
+    transporter: nodemailer.createTransport({
+      host: "smtp.gmail.com",
+      port: 465,
+      secure: true,
+      auth: { user, pass },
+    }),
+  };
+}
 
 // Official Pricing Catalog (Authoritative Backend Source of Truth)
 const OFFICIAL_PRICE_CATALOG = {
@@ -105,8 +127,20 @@ function maskPhoneNumber(phone) {
 }
 
 function cashfreeEnvironment() {
-  return String(process.env.CASHFREE_ENVIRONMENT || "SANDBOX").trim().toUpperCase();
+  const raw = String(process.env.CASHFREE_ENVIRONMENT || "SANDBOX").trim().toUpperCase();
+  return raw === "PRODUCTION" || raw === "PROD" ? "PRODUCTION" : "SANDBOX";
 }
+
+function extractBearerToken(authorizationHeader) {
+  return String(authorizationHeader || "").replace(/^Bearer\s+/i, "").trim();
+}
+
+const USER_PAYMENT_WEBHOOK_PRODUCTS = new Set([
+  "contact_unlock",
+  "registration_fee",
+  "coin_slot",
+  "membership",
+]);
 
 function cashfreeApiBase() {
   return cashfreeEnvironment() === "PRODUCTION"
@@ -164,7 +198,7 @@ exports.createCashfreeOrder = functions.https.onRequest(async (req, res) => {
   return cors(req, res, async () => {
     try {
       if (req.method !== "POST") return res.status(405).json({ error: "METHOD_NOT_ALLOWED" });
-      const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+      const token = extractBearerToken(req.headers.authorization);
       if (!token) return res.status(401).json({ error: "AUTH_REQUIRED" });
       const decoded = await auth.verifyIdToken(token);
       const callerUid = decoded.uid;
@@ -406,7 +440,7 @@ exports.verifyCashfreeOrder = functions.https.onRequest(async (req, res) => {
   return cors(req, res, async () => {
     try {
       if (req.method !== "POST") return res.status(405).json({ error: "METHOD_NOT_ALLOWED" });
-      const token = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+      const token = extractBearerToken(req.headers.authorization);
       if (!token) return res.status(401).json({ error: "AUTH_REQUIRED" });
       const decoded = await auth.verifyIdToken(token);
       const orderId = String(req.body?.order_id || "").trim();
@@ -506,13 +540,13 @@ exports.cashfreeWebhook = functions.https.onRequest(async (req, res) => {
         return terminal ? "PAYMENT_FAILED" : "PAYMENT_PENDING";
       }
 
-      if (expectedOrder.product_id === "contact_unlock") {
+      if (USER_PAYMENT_WEBHOOK_PRODUCTS.has(expectedOrder.product_id)) {
         transaction.set(db.collection("user_payments").doc(orderId), {
           user_id: expectedOrder.caller_uid,
           email_uid: expectedOrder.email_uid,
           order_id: orderId,
           payment_id: paymentId,
-          purpose: "contact_unlock",
+          purpose: expectedOrder.product_id,
           amount: expectedOrder.amount_inr,
           currency: "INR",
           status: "PAID",
@@ -520,7 +554,7 @@ exports.cashfreeWebhook = functions.https.onRequest(async (req, res) => {
           webhook_verified: true,
           verified_by: "SERVER_WEBHOOK",
           paid_at: admin.firestore.FieldValue.serverTimestamp(),
-        });
+        }, { merge: true });
       }
 
       if (expectedOrder.tier_id) {
@@ -590,37 +624,114 @@ exports.cashfreeWebhook = functions.https.onRequest(async (req, res) => {
   }
 });
 
+// Admin-only Cashfree refund endpoint. Keeps API credentials strictly server-side.
+exports.refundCashfreeOrder = functions.https.onRequest(async (req, res) => {
+  return cors(req, res, async () => {
+    try {
+      if (req.method !== "POST") return res.status(405).json({ error: "METHOD_NOT_ALLOWED" });
+      const token = extractBearerToken(req.headers.authorization);
+      if (!token) return res.status(401).json({ error: "AUTH_REQUIRED" });
+      let decoded;
+      try {
+        decoded = await auth.verifyIdToken(token);
+      } catch (_) {
+        return res.status(401).json({ error: "AUTH_REQUIRED" });
+      }
+      const userRecord = await auth.getUser(decoded.uid);
+      const isAdmin = await verifyAdminPrivileges(userRecord, decoded.uid);
+      if (!isAdmin) return res.status(403).json({ error: "ADMIN_REQUIRED" });
+
+      const appId = String(process.env.CASHFREE_APP_ID || "").trim();
+      const secret = String(process.env.CASHFREE_SECRET_KEY || "").trim();
+      if (!appId || !secret) return res.status(503).json({ error: "PAYMENTS_NOT_CONFIGURED" });
+
+      const orderId = String(req.body?.order_id || "").trim();
+      const refundAmount = Number(req.body?.refund_amount);
+      const refundNote = String(req.body?.refund_note || "Admin requested refund").trim().slice(0, 200);
+      if (!orderId) return res.status(400).json({ error: "ORDER_ID_REQUIRED" });
+      if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
+        return res.status(400).json({ error: "INVALID_REFUND_AMOUNT" });
+      }
+
+      const orderSnap = await db.collection("cashfree_orders").doc(orderId).get();
+      if (orderSnap.exists) {
+        const orderAmount = Number(orderSnap.data()?.amount_inr);
+        if (Number.isFinite(orderAmount) && refundAmount > orderAmount) {
+          return res.status(400).json({ error: "REFUND_EXCEEDS_ORDER_AMOUNT" });
+        }
+      }
+
+      const refundId = `refund_${orderId}_${Date.now()}`
+        .replace(/[^a-zA-Z0-9_-]/g, "_")
+        .slice(0, 40);
+      const response = await fetch(`${cashfreeApiBase()}/orders/${encodeURIComponent(orderId)}/refunds`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-version": "2023-08-01",
+          "x-client-id": appId,
+          "x-client-secret": secret,
+          "x-idempotency-key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({
+          refund_amount: refundAmount,
+          refund_id: refundId,
+          refund_note: refundNote,
+        }),
+      });
+      const cashfree = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        console.error(
+          "[refundCashfreeOrder] Cashfree refund failed",
+          "HTTP Status:", response.status,
+          "Cashfree Error:", JSON.stringify(cashfree)
+        );
+        return res.status(502).json({
+          error: "REFUND_FAILED",
+          status_code: response.status,
+          message: cashfree?.message || "Refund rejected by gateway",
+        });
+      }
+
+      await db.collection("cashfree_refunds").doc(refundId).set({
+        refund_id: refundId,
+        order_id: orderId,
+        refund_amount: refundAmount,
+        refund_note: refundNote,
+        requested_by_uid: decoded.uid,
+        cashfree_status: cashfree?.refund_status || "PENDING",
+        cf_refund_id: cashfree?.cf_refund_id || null,
+        environment: cashfreeEnvironment(),
+        created_at: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      return res.status(200).json({
+        success: true,
+        refund_id: refundId,
+        order_id: orderId,
+        refund_amount: refundAmount,
+        refund_status: cashfree?.refund_status || "PENDING",
+        environment: cashfreeEnvironment(),
+      });
+    } catch (error) {
+      console.error("[refundCashfreeOrder] Request failed", error?.message || "unknown");
+      return res.status(500).json({ error: "REFUND_FAILED" });
+    }
+  });
+});
+
 /**
  * Validates if the authenticated user has App Admin privileges.
  */
 async function verifyAdminPrivileges(userRecord, uid) {
-  // 1. Check custom claims
-  if (userRecord?.customClaims?.admin === true || userRecord?.admin === true) {
-    return true;
+  if (userRecord?.customClaims?.admin === true) return true;
+  const email = userRecord?.emailVerified === true
+    ? String(userRecord.email || "").trim().toLowerCase() : "";
+  if (email === "kurichar8@gmail.com") return true;
+  for (const id of [...new Set([uid, email].filter(Boolean))]) {
+    const profile = await db.collection("kurichiyar_profiles").doc(id).get();
+    if (profile.exists && ["admin", "super_admin"].includes(profile.data().role)) return true;
   }
-
-  // 2. Check known super admin phone or email
-  const phone = (userRecord?.phoneNumber || "").replace(/\D/g, "");
-  const email = (userRecord?.email || "").toLowerCase().trim();
-
-  if (SUPER_ADMIN_PHONES.some(p => p.replace(/\D/g, "") === phone)) {
-    return true;
-  }
-  if (SUPER_ADMIN_EMAILS.includes(email)) {
-    return true;
-  }
-
-  // 3. Check Firestore kurichiyar_profiles role
-  if (uid) {
-    const profileSnap = await db.collection("kurichiyar_profiles").doc(uid).get();
-    if (profileSnap.exists) {
-      const data = profileSnap.data();
-      if (data?.role === "admin" || data?.role === "super_admin") {
-        return true;
-      }
-    }
-  }
-
   return false;
 }
 
@@ -723,6 +834,9 @@ exports.unlockContact = functions.https.onRequest(async (req, res) => {
 
       const idToken = authHeader.split("Bearer ")[1];
       const decodedToken = await auth.verifyIdToken(idToken);
+      if (decodedToken.email && decodedToken.email_verified !== true) {
+        return res.status(401).json({ success: false, error: "EMAIL_NOT_VERIFIED" });
+      }
       const callerUid = decodedToken.uid;
       const canonicalUid = typeof decodedToken.email === "string"
         ? decodedToken.email.trim().toLowerCase()
@@ -737,12 +851,14 @@ exports.unlockContact = functions.https.onRequest(async (req, res) => {
       if (!callerProfile.exists || !hasStrictApprovedConsent(callerProfile.data())) {
         return res.status(403).json({ success: false, error: "APPROVAL_AND_CONSENT_REQUIRED" });
       }
-      const requestedTarget = await db.collection("kurichiyar_profiles").doc(String(targetUserId)).get();
+      const targetSourceId = await resolveSourceId(db, targetUserId);
+      if (!targetSourceId) return res.status(400).json({ success: false, error: "INVALID_TARGET" });
+      const requestedTarget = await db.collection("kurichiyar_profiles").doc(targetSourceId).get();
       if (!requestedTarget.exists || !hasStrictApprovedConsent(requestedTarget.data())) {
         return res.status(404).json({ success: false, error: "CONTACT_NOT_AVAILABLE" });
       }
 
-      if (callerUid === targetUserId || canonicalUid === targetUserId) {
+      if (callerUid === targetSourceId || canonicalUid === targetSourceId) {
         const phone = requestedTarget.data()?.phone || requestedTarget.data()?.contactNumber || "";
         return res.status(200).json({
           success: true,
@@ -755,7 +871,9 @@ exports.unlockContact = functions.https.onRequest(async (req, res) => {
       // 1. Check if caller already unlocked this target
       const unlockDocId = `${callerUid}_${targetUserId}`;
       const existingUnlock = await db.collection("unlocked_contacts").doc(unlockDocId).get();
-      if (existingUnlock.exists) {
+      const legacyUnlock = targetSourceId !== targetUserId
+        ? await db.collection("unlocked_contacts").doc(`${callerUid}_${targetSourceId}`).get() : null;
+      if (existingUnlock.exists || legacyUnlock?.exists) {
         const realPhone = requestedTarget.data()?.phone || requestedTarget.data()?.contactNumber || "";
         return res.status(200).json({
           success: true,
@@ -841,7 +959,7 @@ exports.unlockContact = functions.https.onRequest(async (req, res) => {
       }, { merge: true });
 
       // 4. Retrieve real target phone number
-      const targetSnap = await db.collection("kurichiyar_profiles").doc(targetUserId).get();
+      const targetSnap = await db.collection("kurichiyar_profiles").doc(targetSourceId).get();
       if (!targetSnap.exists || !hasStrictApprovedConsent(targetSnap.data())) {
         return res.status(404).json({ success: false, error: "CONTACT_NOT_AVAILABLE" });
       }
@@ -868,6 +986,7 @@ exports.getMaskedOrUnlockedContact = functions.https.onRequest(async (req, res) 
     try {
       const authHeader = req.headers.authorization || "";
       let callerUid = null;
+      let callerEmail = null;
       let isAdmin = false;
 
       if (authHeader.startsWith("Bearer ")) {
@@ -875,6 +994,7 @@ exports.getMaskedOrUnlockedContact = functions.https.onRequest(async (req, res) 
           const idToken = authHeader.split("Bearer ")[1];
           const decoded = await auth.verifyIdToken(idToken);
           callerUid = decoded.uid;
+          callerEmail = decoded.email_verified === true ? decoded.email?.toLowerCase() : null;
           isAdmin = decoded.admin === true;
         } catch (_) {
           // Token invalid or expired
@@ -886,7 +1006,10 @@ exports.getMaskedOrUnlockedContact = functions.https.onRequest(async (req, res) 
         return res.status(400).json({ success: false, error: "targetUserId is required" });
       }
 
-      const targetSnap = await db.collection("kurichiyar_profiles").doc(targetUserId).get();
+      if (!callerUid) return res.status(401).json({ success: false, error: "AUTH_REQUIRED" });
+      const targetSourceId = await resolveSourceId(db, targetUserId);
+      if (!targetSourceId) return res.status(400).json({ success: false, error: "INVALID_TARGET" });
+      const targetSnap = await db.collection("kurichiyar_profiles").doc(targetSourceId).get();
       if (!targetSnap.exists) {
         return res.status(404).json({ success: false, error: "Profile not found" });
       }
@@ -896,7 +1019,7 @@ exports.getMaskedOrUnlockedContact = functions.https.onRequest(async (req, res) 
       const maskedPhone = maskPhoneNumber(realPhone);
 
       // Rule 1: Viewing own profile
-      if (callerUid && callerUid === targetUserId) {
+      if (callerUid === targetSourceId || callerEmail === targetSourceId) {
         return res.status(200).json({
           success: true,
           isUnlocked: true,
@@ -925,7 +1048,9 @@ exports.getMaskedOrUnlockedContact = functions.https.onRequest(async (req, res) 
       if (callerUid) {
         const unlockDocId = `${callerUid}_${targetUserId}`;
         const unlockSnap = await db.collection("unlocked_contacts").doc(unlockDocId).get();
-        if (unlockSnap.exists) {
+        const legacyUnlock = targetSourceId !== targetUserId
+          ? await db.collection("unlocked_contacts").doc(`${callerUid}_${targetSourceId}`).get() : null;
+        if (unlockSnap.exists || legacyUnlock?.exists) {
           return res.status(200).json({
             success: true,
             isUnlocked: true,
@@ -1268,7 +1393,9 @@ exports.calculateHoroscopeCompatibility = functions.https.onRequest(async (req, 
 // ============================================================================
 // 7. SECURE EMAIL OTP DISPATCHER CLOUD FUNCTION
 // ============================================================================
-exports.sendEmailOtp = functions.https.onRequest(async (req, res) => {
+exports.sendEmailOtp = functions
+  .runWith({ secrets: [GMAIL_APP_PASS] })
+  .https.onRequest(async (req, res) => {
   return cors(req, res, async () => {
     try {
       if (req.method !== "POST") {
@@ -1280,33 +1407,21 @@ exports.sendEmailOtp = functions.https.onRequest(async (req, res) => {
         return res.status(400).json({ success: false, error: "email and otp are required" });
       }
 
+      const otpMailer = createOtpTransporter();
+      if (!otpMailer) {
+        console.error("[sendEmailOtp] Missing GMAIL_USER or GMAIL_APP_PASS configuration");
+        return res.status(500).json({
+          success: false,
+          error: "Email OTP service is not configured (missing GMAIL_USER or GMAIL_APP_PASS)",
+        });
+      }
+
       const cleanEmail = String(email).trim().toLowerCase();
       const cleanOtp = String(otp).trim();
 
-      // 1. Store in email_otps collection with 15-min expiry
-      await db.collection("email_otps").doc(cleanEmail).set({
-        otp: cleanOtp,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-        expiresAt: Date.now() + (15 * 60 * 1000),
-      });
-
-      // 2. Queue in mail collection for Firebase Trigger Email extension
-      try {
-        await db.collection("mail").add({
-          to: [cleanEmail],
-          message: {
-            subject: "Your OTP Code for Kurichiyar Matrimony",
-            text: `Your OTP code is: ${cleanOtp}. Please use this to verify your account.`,
-            html: `<p>Your OTP code is: <b>${cleanOtp}</b></p>`,
-          },
-        });
-      } catch (e) {
-        console.warn("[sendEmailOtp] Failed to queue in mail collection:", e);
-      }
-
-      // 3. Attempt direct SMTP email dispatch via Nodemailer
+      // Send direct SMTP email via Nodemailer (fail with HTTP 500 if delivery fails)
       const mailOptions = {
-        from: '"Kurichiyar Matrimony" <kurichiyarmatrimony@gmail.com>',
+        from: `"Kurichiyar Matrimony" <${otpMailer.user}>`,
         to: cleanEmail,
         subject: "Your OTP Code for Kurichiyar Matrimony",
         text: `Your OTP code is: ${cleanOtp}. Please use this to verify your account.`,
@@ -1328,25 +1443,33 @@ exports.sendEmailOtp = functions.https.onRequest(async (req, res) => {
         `,
       };
 
+      let info;
       try {
-        const info = await otpTransporter.sendMail(mailOptions);
-        console.log("✅ [sendEmailOtp] Email sent successfully via Nodemailer:", info.response);
-        return res.status(200).json({
-          success: true,
-          messageId: info.messageId,
-          message: `OTP email successfully sent to ${cleanEmail}`
-        });
+        info = await otpMailer.transporter.sendMail(mailOptions);
+        console.log("[sendEmailOtp] Email sent successfully via Nodemailer:", info.response);
       } catch (smtpErr) {
-        console.error("❌ [sendEmailOtp] Direct Nodemailer SMTP delivery error:", smtpErr);
-        return res.status(200).json({
-          success: true,
-          fallback: true,
-          message: `OTP queued for delivery to ${cleanEmail}`
+        console.error("[sendEmailOtp] Direct Nodemailer SMTP delivery error:", smtpErr && smtpErr.message ? smtpErr.message : smtpErr);
+        return res.status(500).json({
+          success: false,
+          error: "Failed to send OTP email via SMTP",
         });
       }
+
+      // Store in email_otps collection with 15-min expiry after successful send
+      await db.collection("email_otps").doc(cleanEmail).set({
+        otp: cleanOtp,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        expiresAt: Date.now() + (15 * 60 * 1000),
+      });
+
+      return res.status(200).json({
+        success: true,
+        messageId: info.messageId,
+        message: `OTP email successfully sent to ${cleanEmail}`,
+      });
     } catch (error) {
-      console.error("[sendEmailOtp] Fatal Error:", error);
-      return res.status(500).json({ success: false, error: error.message });
+      console.error("[sendEmailOtp] Fatal Error:", error && error.message ? error.message : error);
+      return res.status(500).json({ success: false, error: "Internal server error while sending OTP email" });
     }
   });
 });
@@ -1361,26 +1484,23 @@ exports.dispatchAiToolCall = functions.https.onRequest(async (req, res) => {
         return res.status(405).json({ success: false, error: "Only POST method allowed" });
       }
 
-      // Optional Auth Token Verification
-      let decodedToken = null;
-      const authHeader = req.headers.authorization || "";
-      if (authHeader.startsWith("Bearer ")) {
-        const idToken = authHeader.split("Bearer ")[1].trim();
-        try {
-          decodedToken = await auth.verifyIdToken(idToken);
-        } catch (e) {
-          console.warn("[dispatchAiToolCall] Token verification notice:", e.message);
-        }
+      const idToken = extractBearerToken(req.headers.authorization);
+      if (!idToken) return res.status(401).json({ success: false, error: "AUTH_REQUIRED" });
+      let decodedToken;
+      try {
+        decodedToken = await auth.verifyIdToken(idToken);
+      } catch (_) {
+        return res.status(401).json({ success: false, error: "INVALID_TOKEN" });
       }
-
-      const { action, params = {}, emailUid: reqEmailUid } = req.body || {};
+      if (decodedToken.email && decodedToken.email_verified !== true) {
+        return res.status(401).json({ success: false, error: "EMAIL_NOT_VERIFIED" });
+      }
+      const { action, params = {} } = req.body || {};
       if (!action) {
         return res.status(400).json({ success: false, error: "action is required" });
       }
 
-      const activeEmailUid = decodedToken
-        ? normalizedEmailUid(decodedToken)
-        : (reqEmailUid || params.emailUid || params.userId || "").trim().toLowerCase();
+      const activeEmailUid = normalizedEmailUid(decodedToken);
 
       switch (action) {
         // 1. getUserProfile

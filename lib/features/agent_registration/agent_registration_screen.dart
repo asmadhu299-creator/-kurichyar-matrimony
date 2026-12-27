@@ -1195,10 +1195,12 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Gender and Age Row
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      // Allow the age indicator to wrap on narrow screens.
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 12,
+                        runSpacing: 8,
                         children: [
                           // Gender Section (Left Side)
                           Column(
@@ -1215,8 +1217,9 @@ class _AgentRegistrationScreenState extends State<AgentRegistrationScreen> {
                               RadioGroup<Gender>(
                                 groupValue: _gender,
                                 onChanged: (v) => setState(() => _gender = v!),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
+                                child: Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 4,
                                   children: [
                                     Radio<Gender>(value: Gender.male),
                                     Text(

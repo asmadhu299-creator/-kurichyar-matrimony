@@ -276,26 +276,21 @@ class ProfileReviewCard extends StatelessWidget {
   Widget _buildDetailRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8.0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 120,
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                color: Colors.black54,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final labelText = Text(label, style: const TextStyle(
+            fontWeight: FontWeight.w600, color: Colors.black54));
+          final valueText = Text(value,
+            style: const TextStyle(fontWeight: FontWeight.w500));
+          if (constraints.maxWidth < 360) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.start,
+              children: [labelText, valueText]);
+          }
+          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 120, child: labelText),
+            Expanded(child: valueText),
+          ]);
+        },
       ),
     );
   }

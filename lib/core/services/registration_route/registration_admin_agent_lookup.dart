@@ -20,7 +20,7 @@ Future<UserRegistrationResult?> lookupAdminOrAgentRegistration({
         phone: authPhone,
         email: verifiedAuthEmail.isNotEmpty ? verifiedAuthEmail : null,
       ) ||
-      verifiedAuthEmail == 'kuricha8@gmail.com';
+      verifiedAuthEmail == 'kurichar8@gmail.com';
   if (isSuperAdmin) {
     return UserRegistrationResult(
       isRegistered: true,

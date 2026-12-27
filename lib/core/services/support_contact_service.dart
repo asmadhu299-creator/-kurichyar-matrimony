@@ -51,7 +51,7 @@ class SupportContactInfo {
     return trimmed;
   }
 
-  /// Normalizes website for display (e.g. `kurichiyarmatrimony.app`).
+  /// Normalizes website for display (e.g. `kurichya-matrimony.web.app`).
   static String normalizeWebsiteDisplay(String? raw) {
     var trimmed = (raw ?? '').trim();
     if (trimmed.isEmpty) return AdminConfig.websiteDomain;
@@ -93,7 +93,10 @@ class SupportContactInfo {
   static bool _isLegacyDummyWebsite(String value) {
     final clean = normalizeWebsiteDisplay(value).toLowerCase();
     return clean.isEmpty ||
+        clean == 'kurichiyarmatrimony.app' ||
         clean == 'kurichiyamatrimony.app' ||
+        clean == 'kuricharmatrimony.vercel.app' ||
+        clean == 'kurichiyar-matrimony.vercel.app' ||
         clean == 'pcmwayanad.com' ||
         clean == 'pcm-wayanad-portal.surge.sh' ||
         clean == 'kurichiyarmatrimony.web.app';

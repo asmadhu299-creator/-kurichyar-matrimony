@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../../../core/localization/app_strings.dart';
+import '../../core/localization/app_strings.dart';
 import 'theme/registration_theme.dart';
 import '../../core/utils/email_helper.dart';
 import 'widgets/registration_type_selection_body.dart';

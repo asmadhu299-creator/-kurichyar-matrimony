@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../core/models/models.dart';
 import '../../core/services/status_view_tracking_service.dart';
 import '../../core/services/notification_recipient_guard.dart';
+import '../../core/services/cloud_functions_service.dart';
 import '../../core/utils/mock_data.dart';
 import '../tharavadu_status/ui/widgets/status_viewers_bottom_sheet.dart';
 
@@ -155,14 +156,10 @@ class _TharavaduStoryViewerState extends State<TharavaduStoryViewer>
       }
 
       // Insert notification for status creator
-      await FirebaseFirestore.instance.collection('notifications').add({
-        'user_id': story.creatorId,
-        'title': 'സ്റ്റാറ്റസ് മറുപടി',
-        'body': '${currentUser.name} replied to your status: "$trimmed"',
-        'type': 'new_message',
-        'is_read': false,
-        'created_at': FieldValue.serverTimestamp(),
-      });
+      await CloudFunctionsService.instance.sendMemberNotification(
+        type: 'new_message', targetId: story.creatorId,
+        storyId: story.id, reply: trimmed,
+      );
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

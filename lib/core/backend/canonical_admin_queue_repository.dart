@@ -26,8 +26,7 @@ class CanonicalAdminQueueRepository {
     return user?.isAdmin == true ||
         role == 'admin' ||
         role == 'super_admin' ||
-        cleanEmail == 'kuricha8@gmail.com' ||
-        cleanEmail == 'support@kurichiyar.com' ||
+        cleanEmail == 'kurichar8@gmail.com' ||
         AdminConfig.isSuperAdmin(phone: phone, email: cleanEmail);
   }
 

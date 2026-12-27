@@ -4,7 +4,7 @@
   "description": "Secure Firebase Cloud Functions for Kurichiyar Matrimony Backend Business Logic",
   "main": "index.js",
   "engines": {
-    "node": ">=18"
+    "node": "22"
   },
   "scripts": {
     "lint": "eslint .",

@@ -169,7 +169,7 @@ class MatchingController extends ChangeNotifier {
       if (Firebase.apps.isNotEmpty) {
         _firestoreMatchesSub?.cancel();
         _firestoreMatchesSub = FirebaseFirestore.instance
-            .collection('kurichiyar_profiles')
+            .collection('public_profiles')
             .limit(100)
             .snapshots()
             .listen((snapshot) {
@@ -496,7 +496,7 @@ class MatchingController extends ChangeNotifier {
       // 1. Fetch from Firestore kurichiyar_profiles collection
       try {
         final kSnap = await FirebaseFirestore.instance
-            .collection('kurichiyar_profiles')
+            .collection('public_profiles')
             .limit(50)
             .get(const GetOptions(source: Source.serverAndCache));
         if (_disposed) return;
@@ -747,7 +747,7 @@ class MatchingController extends ChangeNotifier {
 
     try {
       final snapshot = await FirebaseFirestore.instance
-          .collection('kurichiyar_profiles')
+          .collection('public_profiles')
           .startAfterDocument(_lastFirestoreDoc!)
           .limit(20)
           .get(const GetOptions(source: Source.serverAndCache));

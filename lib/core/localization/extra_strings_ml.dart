@@ -1,7 +1,8 @@
 /// Extended pure Malayalam UI strings (zero English, zero Devanagari).
 const Map<String, String> appExtraStringsMl = {
   'publicHub': 'പൊതു പേജ്',
-  'directAds': 'പരസ്യങ്ങൾ',
+  'directAds': 'സമുദായം',
+  'samudayam': 'സമുദായം',
   'matchesRequireCompleteProfile': 'മാട്രിമോണി പ്രൊഫൈൽ പൂർത്തിയാക്കിയവർക്ക് മാത്രമേ പൊരുത്തങ്ങൾ കാണാൻ കഴിയൂ.',
   'findPartner': 'പങ്കാളിയെ കണ്ടെത്തുക',
   'chatLocked': 'സന്ദേശങ്ങൾ പൂട്ടിയിരിക്കുന്നു',

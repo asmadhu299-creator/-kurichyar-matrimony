@@ -1,5 +1,5 @@
 const ADMIN_PHONES = ['8129057934', '8606415174'];
-const ADMIN_EMAILS = ['kuricha8@gmail.com', 'story_user@kurichiyarmatrimony.in'];
+const ADMIN_EMAILS = ['kurichar8@gmail.com', 'story_user@kurichiyarmatrimony.in'];
 const PROTECTED_USER_COLS = new Set(['users', 'kurichiyar_profiles', 'profiles', 'users_core', 'agents']);
 
 const TEST_COLLECTIONS = [

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../core/localization/app_strings.dart';
 import '../../../core/models/models.dart';
 import '../../../core/utils/photo_helper.dart';
+import '../../../core/utils/profile_display_guard.dart';
 import '../../../core/widgets/watermarked_image.dart';
 import '../../../core/widgets/navigate_to_house_button.dart';
 import '../../../core/widgets/clan_display_widget.dart';
@@ -22,6 +24,11 @@ class AcceptedProposalCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final name = resolveValidProfileName(profile: profile);
+    if (name.isEmpty) return const SizedBox.shrink();
+    final headerText = profile.age > 0
+        ? '$name, ${AppStrings.of(context, 'ageShort', args: {'age': '${profile.age}'})}'
+        : name;
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       elevation: 4,
@@ -99,7 +106,7 @@ class AcceptedProposalCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${profile.name}, ${profile.age} വയസ്സ്',
+                            headerText,
                             style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 17,

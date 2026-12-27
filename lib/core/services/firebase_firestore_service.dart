@@ -317,7 +317,7 @@ class FirestoreService {
             String senderName = 'കുറിച്ച്യർ ചാറ്റ് സന്ദേശം';
             try {
               final senderDoc = await _db
-                  .collection('kurichiyar_profiles')
+                  .collection('public_profiles')
                   .doc(senderId)
                   .get();
               if (senderDoc.exists && senderDoc.data() != null) {

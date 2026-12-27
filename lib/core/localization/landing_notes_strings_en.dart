@@ -1,6 +1,7 @@
 /// Pure English strings for photo overlay, Community Notes, and Web Landing.
 const Map<String, String> appLandingNotesStringsEn = {
   'ageShort': '{age} yrs',
+  'unknownMember': 'Member',
   'communityNotesTitle': 'Community Notes',
   'communityNotesFallback': 'Verified profiles, family heritage, and important updates.',
   'webLandingSubtitle': 'Official community matrimony platform',

@@ -4,6 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 import '../models/tharavadu_election_model.dart';
 import 'notification_manager.dart';
+import '../localization/app_lang.dart';
+import '../localization/app_strings.dart';
 
 /// Service managing Tharavadu automated voting, 24-hour tie-breaker run-off elections,
 /// and seniority / incumbent fallback admin selection.
@@ -197,8 +199,9 @@ class TharavaduElectionService {
 
       // 4. Trigger push/local notification
       NotificationManager.showNotification(
-        title: '⚖️ 24-മണിക്കൂർ ടൈ-ബ്രേക്കർ റൺ-ഓഫ്!',
-        body: '${currentElection.clanName} അഡ്മിൻ തെരഞ്ഞെടുപ്പിൽ തുല്യ വോട്ടുകൾ! റൺ-ഓഫ് വോട്ടെടുപ്പിൽ പങ്കെടുക്കുക.',
+        title: AppStrings.byLang(activeAppLang(), 'notifElectionRunoffTitle'),
+        body: AppStrings.byLang(activeAppLang(), 'notifElectionRunoffBody',
+            args: {'clan': currentElection.clanName}),
       );
       return;
     }
@@ -293,8 +296,9 @@ class TharavaduElectionService {
 
     // 5. Trigger notification
     NotificationManager.showNotification(
-      title: '$headerEmoji പുതിയ തറവാട് അഡ്മിൻ!',
-      body: '${election.clanName} തറവാട് അഡ്മിനായി ${winner.name} തെരഞ്ഞെടുക്കപ്പെട്ടു ($reason).',
+      title: AppStrings.byLang(activeAppLang(), 'notifElectionWinnerTitle'),
+      body: AppStrings.byLang(activeAppLang(), 'notifElectionWinnerBody',
+          args: {'clan': election.clanName, 'winner': winner.name}),
     );
   }
 

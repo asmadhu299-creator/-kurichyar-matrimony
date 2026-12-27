@@ -86,108 +86,93 @@ class _PromoteCoinSlotSheetState extends State<PromoteCoinSlotSheet> {
     final amount = 200.00;
 
     try {
-      await CashfreeService()
-          .startPayment(
-            orderId: orderId,
-            orderAmount: amount,
-            customerId: me.id,
-            customerPhone: '9876543210',
-            customerName: me.name.isNotEmpty ? me.name : 'Community Member',
-            customerEmail: me.email.isNotEmpty
-                ? me.email
-                : 'user@matrimony.com',
-            planName:
-                '3D Coin ${_selectedPosition.toUpperCase()} Slot (7 Days)',
-            tierName: 'COIN_SLOT',
-            durationMonths: 1,
-            onSuccess: () async {
-              try {
-                // 1. Upload photo to Firebase storage
-                final imageUrl = await CoinAdSlotService.instance
-                    .uploadSlotImage(_selectedImage!, me.id);
+      await CashfreeService().startPayment(
+        context: context,
+        showSuccessDialog: false,
+        orderId: orderId,
+        orderAmount: amount,
+        customerId: me.id,
+        customerPhone: '9876543210',
+        customerName: me.name.isNotEmpty ? me.name : 'Community Member',
+        customerEmail: me.email.isNotEmpty
+            ? me.email
+            : 'user@matrimony.com',
+        planName:
+            '3D Coin ${_selectedPosition.toUpperCase()} Slot (7 Days)',
+        tierName: 'COIN_SLOT',
+        durationMonths: 1,
+        onSuccess: () async {
+          try {
+            // 1. Upload photo to Firebase storage
+            final imageUrl = await CoinAdSlotService.instance
+                .uploadSlotImage(_selectedImage!, me.id);
 
-                // 2. Activate or queue slot in database
-                final result = await CoinAdSlotService.instance
-                    .activateOrQueueCoinSlot(
-                      slotPosition: _selectedPosition,
-                      userId: me.id,
-                      imageUrl: imageUrl,
-                      amountPaid: amount,
-                      paymentId: orderId,
-                      durationDays: 7,
-                    );
+            // 2. Activate or queue slot in database
+            final result = await CoinAdSlotService.instance
+                .activateOrQueueCoinSlot(
+                  slotPosition: _selectedPosition,
+                  userId: me.id,
+                  imageUrl: imageUrl,
+                  amountPaid: amount,
+                  paymentId: orderId,
+                  durationDays: 7,
+                );
 
-                if (mounted) {
-                  setState(() => _isProcessing = false);
+            if (mounted) {
+              setState(() => _isProcessing = false);
 
-                  // 1. Close bottom sheet
-                  if (context.mounted && Navigator.canPop(context)) {
-                    Navigator.pop(context);
-                  }
-
-                  // 2. Show full celebration dialog
-                  if (context.mounted) {
-                    await showDialog(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (ctx) => PaymentCelebrationDialog(
-                        title: 'അഭിനന്ദനങ്ങൾ! 🎉',
-                        customSubtitle: result.isQueued
-                            ? 'താങ്കളുടെ 3D കോയിൻ വെയ്റ്റിംഗ് സ്ലോട്ട് വിജയകരമായി ബുക്ക് ചെയ്തിരിക്കുന്നു.'
-                            : 'താങ്കളുടെ 3D കോയിൻ പ്രൊമോഷൻ വിജയകരമായി ബുക്ക് ചെയ്തിരിക്കുന്നു.',
-                        badgeText: result.isQueued
-                            ? 'അടുത്ത ആഴ്ചയിലെ സ്ലോട്ടിൽ നിങ്ങളുടെ ഫോട്ടോ പ്രദർശിപ്പിക്കും.'
-                            : 'അടുത്ത 7 ദിവസത്തേക്ക് കോയിനിൽ നിങ്ങളുടെ ഫോട്ടോ പ്രദർശിപ്പിക്കും.',
-                        buttonText: 'തുടങ്ങാം',
-                        onDone: () async {
-                          Navigator.of(ctx, rootNavigator: true).pop();
-                          await CoinAdSlotService.instance.fetchActiveSlots();
-                        },
-                      ),
-                    );
-                  }
-                }
-              } catch (e) {
-                debugPrint('Error finalizing coin slot: $e');
-                if (mounted) {
-                  setState(() => _isProcessing = false);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('ആക്റ്റിവേഷൻ പരാജയപ്പെട്ടു: $e'),
-                      backgroundColor: Colors.red,
-                    ),
-                  );
-                }
+              // 1. Close bottom sheet
+              if (context.mounted && Navigator.canPop(context)) {
+                Navigator.pop(context);
               }
-            },
-            onFailure: (errorMsg) {
-              if (mounted) {
-                setState(() => _isProcessing = false);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('പേയ്‌മെന്റ് പരാജയപ്പെട്ടു: $errorMsg'),
-                    backgroundColor: Colors.red,
+
+              // 2. Show full celebration dialog
+              if (context.mounted) {
+                await showDialog(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (ctx) => PaymentCelebrationDialog(
+                    title: 'അഭിനന്ദനങ്ങൾ! 🎉',
+                    customSubtitle: result.isQueued
+                        ? 'താങ്കളുടെ 3D കോയിൻ വെയ്റ്റിംഗ് സ്ലോട്ട് വിജയകരമായി ബുക്ക് ചെയ്തിരിക്കുന്നു.'
+                        : 'താങ്കളുടെ 3D കോയിൻ പ്രൊമോഷൻ വിജയകരമായി ബുക്ക് ചെയ്തിരിക്കുന്നു.',
+                    badgeText: result.isQueued
+                        ? 'അടുത്ത ആഴ്ചയിലെ സ്ലോട്ടിൽ നിങ്ങളുടെ ഫോട്ടോ പ്രദർശിപ്പിക്കും.'
+                        : 'അടുത്ത 7 ദിവസത്തേക്ക് കോയിനിൽ നിങ്ങളുടെ ഫോട്ടോ പ്രദർശിപ്പിക്കും.',
+                    buttonText: 'തുടങ്ങാം',
+                    onDone: () async {
+                      Navigator.of(ctx, rootNavigator: true).pop();
+                      await CoinAdSlotService.instance.fetchActiveSlots();
+                    },
                   ),
                 );
               }
-            },
-          )
-          .timeout(
-            const Duration(seconds: 15),
-            onTimeout: () {
-              if (mounted) {
-                setState(() => _isProcessing = false);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'പേയ്‌മെന്റ് സെർവർ പ്രതികരിച്ചില്ല (Timeout). ദയവായി വീണ്ടും ശ്രമിക്കുക.',
-                    ),
-                    backgroundColor: Colors.red,
-                  ),
-                );
-              }
-            },
-          );
+            }
+          } catch (e) {
+            debugPrint('Error finalizing coin slot: $e');
+            if (mounted) {
+              setState(() => _isProcessing = false);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('ആക്റ്റിവേഷൻ പരാജയപ്പെട്ടു: $e'),
+                  backgroundColor: Colors.red,
+                ),
+              );
+            }
+          }
+        },
+        onFailure: (errorMsg) {
+          if (mounted) {
+            setState(() => _isProcessing = false);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('പേയ്‌മെന്റ് പരാജയപ്പെട്ടു: $errorMsg'),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
+        },
+      );
     } catch (e) {
       debugPrint('Cashfree startPayment error: $e');
       if (mounted) {

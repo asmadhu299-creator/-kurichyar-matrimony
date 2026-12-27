@@ -58,7 +58,7 @@ class MalayalamSpeechService {
     required double maxRecordedAmplitude,
     required int byteLength,
   }) {
-    if (byteLength >= 100) return true;
-    return maxRecordedAmplitude > audioEnergySensitivityThreshold;
+    return byteLength >= minAudioBufferBytes &&
+        maxRecordedAmplitude > audioEnergySensitivityThreshold;
   }
 }

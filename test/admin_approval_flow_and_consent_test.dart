@@ -181,11 +181,11 @@ void main() {
           isA<WaitingScreen>());
       final ctx = _DummyBuildContext();
       expect(routes['/dashboard']!(ctx), isA<AuthWrapper>());
-      expect(routes['/waiting']!(ctx), isA<WaitingScreen>());
-      expect(routes['/verification_pending']!(ctx), isA<WaitingScreen>());
+      expect(routes['/waiting']!(ctx), isA<AuthWrapper>());
+      expect(routes['/verification_pending']!(ctx), isA<AuthWrapper>());
       expect(legacyRoutes['/dashboard']!(ctx), isA<AuthWrapper>());
-      expect(legacyRoutes['/waiting']!(ctx), isA<WaitingScreen>());
-      expect(legacyRoutes['/verification_pending']!(ctx), isA<WaitingScreen>());
+      expect(legacyRoutes['/waiting']!(ctx), isA<AuthWrapper>());
+      expect(legacyRoutes['/verification_pending']!(ctx), isA<AuthWrapper>());
     });
 
     test('Approval status alone cannot unlock Main Screen', () {

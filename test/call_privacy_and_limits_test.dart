@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kurichiyar_matrimony/core/services/verified_entitlement_registry.dart';
 import 'package:kurichiyar_matrimony/core/models/models.dart';
 import 'package:kurichiyar_matrimony/core/services/call_privacy_guard_service.dart';
 import 'package:kurichiyar_matrimony/core/services/call_session_signaling_helper.dart';
@@ -97,6 +98,7 @@ void main() {
     final freeUser = UserProfile.guest().copyWith(id: 'u_free', planTier: 'free', subscriptionTier: SubscriptionTier.free);
     final paidUser = UserProfile.guest().copyWith(
       id: 'u_paid',
+      email: 'paid@example.com',
       planTier: 'tier2',
       subscriptionTier: SubscriptionTier.tier2,
       subscriptionEndDate: DateTime.now().add(const Duration(days: 15)),
@@ -104,8 +106,16 @@ void main() {
     final expiredUser = paidUser.copyWith(subscriptionEndDate: DateTime.now().subtract(const Duration(days: 1)));
 
     expect(CallEntitlementService.isPaidProfile(freeUser), isFalse);
+    // Local plan fields cannot grant paid access without server verification.
+    VerifiedEntitlementRegistry.clearAll();
+    expect(CallEntitlementService.isPaidProfile(paidUser), isFalse);
+    VerifiedEntitlementRegistry.setVerifiedActive(
+      paidUser.email, DateTime.now().add(const Duration(days: 15)));
     expect(CallEntitlementService.isPaidProfile(paidUser), isTrue);
+    VerifiedEntitlementRegistry.setVerifiedActive(
+      expiredUser.email, DateTime.now().subtract(const Duration(days: 1)));
     expect(CallEntitlementService.isPaidProfile(expiredUser), isFalse);
+    VerifiedEntitlementRegistry.clearAll();
   });
 
   test('DailyCallLimitService enforces 300s daily cap and resets across calendar dates', () async {

@@ -1,7 +1,8 @@
 /// Extended pure English UI strings (guest, tabs, shortlist, chat lock, checker).
 const Map<String, String> appExtraStringsEn = {
   'publicHub': 'Public Hub',
-  'directAds': 'Direct Ads',
+  'directAds': 'Community',
+  'samudayam': 'Community',
   'matchesRequireCompleteProfile': 'Only completed matrimony profiles can view matches.',
   'findPartner': 'Find Partner',
   'chatLocked': 'Chat Locked',

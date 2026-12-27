@@ -1,7 +1,8 @@
 /// Extended pure Hindi UI strings (zero English, zero Malayalam).
 const Map<String, String> appExtraStringsHi = {
   'publicHub': 'सार्वजनिक पृष्ठ',
-  'directAds': 'विज्ञापन',
+  'directAds': 'समुदाय',
+  'samudayam': 'समुदाय',
   'matchesRequireCompleteProfile': 'केवल पूर्ण मैट्रिमोनी प्रोफ़ाइल वाले सदस्य ही मिलान देख सकते हैं।',
   'findPartner': 'जीवनसाथी खोजें',
   'chatLocked': 'संदेश बंद हैं',

@@ -31,6 +31,8 @@ class AdminSupportUnreadService {
       final raw = snapshot.data()?['unread_by_user'];
       final count = raw is num ? raw.toInt() : 0;
       if (unreadCount.value != count) unreadCount.value = count;
+    }, onError: (err) {
+      debugPrint('[AdminSupportUnreadService] Stream error: $err');
     });
   }
 }

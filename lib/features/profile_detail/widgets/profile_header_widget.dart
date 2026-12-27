@@ -231,16 +231,17 @@ class ProfileHeaderWidget extends StatelessWidget {
                     horizontal: 20,
                     vertical: 12,
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
                       const Icon(
                         Icons.cake,
                         size: 20,
                         color: Color(0xFF5C3E00),
                       ),
-                      const SizedBox(width: 8),
                       Text(
                         AppStrings.of(context, 'ageYears', args: {'age': '${profile.age}'}),
                         style: const TextStyle(
@@ -249,23 +250,20 @@ class ProfileHeaderWidget extends StatelessWidget {
                           color: Color(0xFF5C3E00),
                         ),
                       ),
-                      const SizedBox(width: 16),
                       const Icon(
                         Icons.work,
                         size: 20,
                         color: Color(0xFF5C3E00),
                       ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
+                      Text(
                           profile.job.isNotEmpty ? profile.job : AppStrings.of(context, 'noJob'),
+                          maxLines: 2,
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
                             color: Color(0xFF5C3E00),
                           ),
                           overflow: TextOverflow.ellipsis,
-                        ),
                       ),
                     ],
                   ),

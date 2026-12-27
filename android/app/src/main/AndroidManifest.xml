@@ -74,11 +74,7 @@
                 
                 <data android:scheme="http" />
                 <data android:scheme="https" />
-                <data android:host="kurichiyarmatrimony.app" />
-                <data android:host="kurichiyamatrimony.app" />
                 <data android:host="kurichya-matrimony.web.app" />
-                <data android:host="kuricharmatrimony.vercel.app" />
-                <data android:host="pcm-wayanad-portal.surge.sh" />
                 <data android:pathPrefix="/profile" />
                 <data android:pathPrefix="/p" />
             </intent-filter>

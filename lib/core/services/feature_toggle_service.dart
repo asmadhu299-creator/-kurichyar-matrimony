@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
-import '../config/family_tree_feature_config.dart';
 
 /// 🎛️ ഫീച്ചർ ടോഗിൾ സർവീസ് (Feature Toggle & Remote Config Service)
 /// ആപ്പ് ഫീച്ചറുകൾ അഡ്മിൻ പാനലിൽ നിന്ന് തത്സമയം പ്രവർത്തനക്ഷമമാക്കാനും
@@ -37,7 +36,7 @@ class FeatureToggleService extends ChangeNotifier {
   static const bool kMasterFamilyTreeEnabled = true;
   static const bool kMasterAgentRegEnabled = true;
 
-  // In-memory state (defaults to false while feature is undergoing maintenance)
+  // Defaults remain disabled until enabled by remote settings.
   bool _isAgentRegEnabled = false;
   bool _isFamilyTreeEnabled = false;
 
@@ -70,7 +69,7 @@ class FeatureToggleService extends ChangeNotifier {
     if (_testOverrides.containsKey(keyFamilyTreeEnabled)) {
       return _testOverrides[keyFamilyTreeEnabled]!;
     }
-    if (!FamilyTreeFeatureConfig.isEnabled) {
+    if (!kMasterFamilyTreeEnabled) {
       return false;
     }
     return _isFamilyTreeEnabled;

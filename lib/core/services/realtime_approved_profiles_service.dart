@@ -23,7 +23,7 @@ class RealtimeApprovedProfilesService extends ChangeNotifier {
 
     try {
       _profilesSubscription = FirebaseFirestore.instance
-          .collection('kurichiyar_profiles')
+          .collection('public_profiles')
           .limit(limit)
           .snapshots()
           .listen(

@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/services/in_app_update/in_app_update_models.dart';
 import '../../core/services/in_app_update/remote_update_resolver.dart';
 import '../../core/widgets/logo_widget.dart';
+import 'widgets/portal_qr_badge.dart';
 
 class PublicDownloadPage extends StatefulWidget {
   const PublicDownloadPage({super.key});
@@ -199,6 +200,8 @@ class _PublicDownloadPageState extends State<PublicDownloadPage> {
                       ),
                     ),
                   ],
+                  const SizedBox(height: 24),
+                  const PortalQrBadge(size: 112),
                 ],
               ),
             ),

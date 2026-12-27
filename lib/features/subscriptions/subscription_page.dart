@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/models/models.dart';
 import '../../core/utils/mock_data.dart';
+import '../../core/services/cashfree_payment_helper.dart';
 import '../../services/cashfree_payment_service.dart';
 import '../premium_packages/cashfree_service.dart';
 import '../premium_packages/payment_success_celebration_screen.dart';
@@ -1006,12 +1007,6 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
   ) {
     final orderId = 'order_${DateTime.now().millisecondsSinceEpoch}';
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
-    );
-
     final double amount = tier == SubscriptionTier.stealth ? 200.0 : rawPrice;
 
     final int durationMonths =
@@ -1024,6 +1019,8 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
         : 3;
 
     CashfreeService().startPayment(
+      context: context,
+      showSuccessDialog: false,
       orderId: orderId,
       orderAmount: amount,
       customerId: widget.currentUser.id,
@@ -1057,10 +1054,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
           debugPrint('Failed to activate mock subscription: $e');
         }
 
-        if (context.mounted) {
-          if (Navigator.canPop(context)) {
-            Navigator.pop(context); // Dismiss loader
-          }
+        if (mounted) {
           await PaymentSuccessCelebrationScreen.show(
             context,
             tier: tier,
@@ -1074,10 +1068,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
       },
       onFailure: (errorMsg) {
         debugPrint("Payment Failed: $errorMsg");
-        if (context.mounted) {
-          if (Navigator.canPop(context)) {
-            Navigator.pop(context); // Dismiss loader
-          }
+        if (mounted) {
           ScaffoldMessenger.of(
             context,
           ).showSnackBar(SnackBar(content: Text('Payment Failed: $errorMsg')));
@@ -1099,13 +1090,9 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
   ) {
     final orderId = 'order_${DateTime.now().millisecondsSinceEpoch}';
 
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator()),
-    );
-
     CashfreeService().startCardPayment(
+      context: context,
+      showSuccessDialog: false,
       orderId: orderId,
       orderAmount: rawPrice,
       customerId: widget.currentUser.id,
@@ -1134,10 +1121,6 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
           ? 6
           : 1,
       onSuccess: () async {
-        if (context.mounted && Navigator.canPop(context)) {
-          Navigator.pop(context); // Dismiss loader
-        }
-
         try {
           MockData().activateSubscription(tier); // Fallback for UI updates
         } catch (e) {
@@ -1163,9 +1146,6 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
       },
       onFailure: (errorMsg) {
         if (mounted) {
-          if (context.mounted && Navigator.canPop(context)) {
-            Navigator.pop(context); // Dismiss loader
-          }
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
@@ -1597,7 +1577,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
           orderId: orderId,
           paymentSessionId: sessionId,
           paymentLink: paymentLink,
-          isProduction: false,
+          isProduction: CashfreePaymentHelper.resolveOrderIsProduction(sessionData),
         );
 
         if (mounted) {

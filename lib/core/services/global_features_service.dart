@@ -54,7 +54,7 @@ class GlobalFeaturesService extends ChangeNotifier {
   static final GlobalFeaturesService _instance = GlobalFeaturesService._();
   static GlobalFeaturesService get instance => _instance;
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
   StreamSubscription? _settingsSub;
 
   List<FeatureConfigItem> _features = [];

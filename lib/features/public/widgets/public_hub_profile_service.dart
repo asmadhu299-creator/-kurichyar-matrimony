@@ -20,7 +20,7 @@ Future<PublicHubPageResult> fetchPublicProfilesPage({
 
   try {
     Query q = FirebaseFirestore.instance
-        .collection('profiles')
+        .collection('public_profiles')
         .where('is_approved', isEqualTo: true)
         .limit(pageSize);
     if (nextLastDoc != null) q = q.startAfterDocument(nextLastDoc);
@@ -33,25 +33,7 @@ Future<PublicHubPageResult> fetchPublicProfilesPage({
     debugPrint('Firestore profiles page notice: $e');
   }
 
-  if (newItems.isEmpty) {
-    try {
-      Query kp = FirebaseFirestore.instance
-          .collection('kurichiyar_profiles')
-          .where('status', isEqualTo: 'approved')
-          .limit(pageSize);
-      if (nextLastDoc != null) kp = kp.startAfterDocument(nextLastDoc);
-      final snap = await kp.get();
-      if (snap.docs.isNotEmpty) {
-        nextLastDoc = snap.docs.last;
-        _collectApproved(snap.docs, newItems);
-      }
-      hasMore = snap.docs.length >= pageSize;
-    } catch (e) {
-      debugPrint('kurichiyar_profiles page notice: $e');
-    }
-  } else {
-    hasMore = newItems.length >= pageSize;
-  }
+  hasMore = newItems.length >= pageSize;
 
   final sorted = PersonalizedFeedService.instance.sortFeed(newItems);
   return PublicHubPageResult(sorted, nextLastDoc, hasMore);

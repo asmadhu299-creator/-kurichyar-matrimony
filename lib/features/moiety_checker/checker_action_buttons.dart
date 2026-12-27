@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../core/localization/app_strings.dart';
 import '../../core/utils/mock_data.dart';
 import '../../core/utils/photo_helper.dart';
+import '../../core/utils/profile_display_guard.dart';
 import '../profile_detail/profile_detail_page.dart';
 
 /// Daily Spotlight Profile card displayed on the Compatibility/Moiety Checker screen.
@@ -20,6 +21,14 @@ class CheckerActionButtons extends StatelessWidget {
         : null;
 
     if (dailyProfile == null) return const SizedBox.shrink();
+    final dailyName = resolveValidProfileName(profile: dailyProfile);
+    if (dailyName.isEmpty) return const SizedBox.shrink();
+    final ageLabel = dailyProfile.age > 0
+        ? AppStrings.of(context, 'ageShort', args: {'age': '${dailyProfile.age}'})
+        : '';
+    final dailySubtitle = ageLabel.isNotEmpty && dailyProfile.job.isNotEmpty
+        ? '$ageLabel • ${dailyProfile.job}'
+        : (ageLabel.isNotEmpty ? ageLabel : dailyProfile.job);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -104,7 +113,7 @@ class CheckerActionButtons extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            dailyProfile.name,
+                            dailyName,
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -113,7 +122,7 @@ class CheckerActionButtons extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${dailyProfile.age} വയസ്സ് • ${dailyProfile.job}',
+                            dailySubtitle,
                             style: const TextStyle(
                               fontSize: 13,
                               color: Colors.white70,

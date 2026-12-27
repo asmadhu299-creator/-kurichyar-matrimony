@@ -31,6 +31,7 @@ class CashfreePaymentHelper {
   }
 
   /// Resolves `PRODUCTION` (`true`) vs `SANDBOX` (`false`), guarding key prefix mismatches.
+  /// Never reads `CASHFREE_SECRET_KEY` from client `.env` assets; server responses determine mode.
   static bool resolveIsProduction({
     bool? explicitIsProduction,
     String? envSetting,
@@ -38,7 +39,7 @@ class CashfreePaymentHelper {
     String? secretKey,
   }) {
     if (explicitIsProduction != null) return explicitIsProduction;
-    final cleanSecret = (secretKey ?? safeGetEnv('CASHFREE_SECRET_KEY') ?? '').trim();
+    final cleanSecret = (secretKey ?? '').trim();
     final cleanId = (appId ?? safeGetEnv('CASHFREE_APP_ID') ?? '').trim();
     if (cleanSecret.startsWith('cfsk_ma_prod_')) return true;
     if (cleanSecret.startsWith('cfsk_ma_test_') || cleanId.toUpperCase().startsWith('TEST')) {

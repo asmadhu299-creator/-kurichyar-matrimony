@@ -81,6 +81,8 @@ class SecurityTickerService extends ChangeNotifier {
         .snapshots()
         .listen((snapshot) {
       _applyDocs(snapshot.docs);
+    }, onError: (err) {
+      debugPrint('[SecurityTickerService] Stream error: $err');
     });
   }
 

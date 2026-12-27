@@ -45,7 +45,7 @@ BEGIN
         where_parts := array_append(where_parts, 'COALESCE(is_admin, FALSE) = TRUE');
       END IF;
       IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name=user_tbl AND column_name='email') THEN
-        where_parts := array_append(where_parts, 'LOWER(COALESCE(email, '''')) IN (''kuricha8@gmail.com'', ''story_user@kurichiyarmatrimony.in'')');
+        where_parts := array_append(where_parts, 'LOWER(COALESCE(email, '''')) IN (''kurichar8@gmail.com'', ''story_user@kurichiyarmatrimony.in'')');
       END IF;
       IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name=user_tbl AND column_name='phone') THEN
         where_parts := array_append(where_parts, 'RIGHT(REGEXP_REPLACE(COALESCE(phone, ''''), ''[^0-9]'', '''', ''g''), 10) IN (''8129057934'', ''8606415174'')');
