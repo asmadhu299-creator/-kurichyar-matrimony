@@ -1,6 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore, collection, query, where, onSnapshot, addDoc, deleteDoc, doc, getDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, collection, query, where, onSnapshot, addDoc, deleteDoc, doc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { initInlineChecker } from "./krm_checker.js";
 
 const firebaseConfig = {
@@ -179,6 +179,7 @@ function applyLang(next) {
   byId("customLogoImg").alt = d.brandTitle;
   byId("adminAuthStatus").textContent = currentUser ? `${d.authSignedIn}${currentUser.email || ""}` : d.authNeeded;
   renderAds();
+  renderApkRelease();
   if (checkerApi) checkerApi.refresh();
 }
 
@@ -191,13 +192,115 @@ function initLogo() {
   });
 }
 
-async function loadApkLink() {
-  try {
-    const snap = await getDoc(doc(db, "site_config", "public_settings"));
-    const cfg = snap.exists() ? snap.data() : null;
-    const apk = safeUrl(cfg?.apk_url || cfg?.apkUrl);
-    if (apk) byId("apkLink").href = apk;
-  } catch (_) {}
+let versionControlData = null;
+let publicSettingsData = null;
+let unsubPublicSettingsFallback = null;
+
+function ensureApkMetaElements(anchor) {
+  if (!anchor || !anchor.parentElement) return { badge: null, notes: null };
+  let badge = byId("apkVersionBadge");
+  if (!badge) {
+    badge = document.createElement("div");
+    badge.id = "apkVersionBadge";
+    badge.style.cssText = "display:none;margin-top:8px;padding:3px 10px;border-radius:999px;background:#f1f5f9;color:#0a1628;font-size:0.76rem;font-weight:700;word-break:break-word;";
+    anchor.insertAdjacentElement("afterend", badge);
+  }
+  let notes = byId("apkReleaseNotes");
+  if (!notes) {
+    notes = document.createElement("div");
+    notes.id = "apkReleaseNotes";
+    notes.style.cssText = "display:none;margin-top:6px;padding:8px 10px;border-radius:8px;background:#f8f4ec;border:1px solid rgba(212,175,106,0.35);color:#334155;font-size:0.76rem;line-height:1.45;text-align:left;white-space:pre-line;max-height:110px;overflow-y:auto;";
+    badge.insertAdjacentElement("afterend", notes);
+  }
+  return { badge, notes };
+}
+
+function getApkButtons() {
+  const nodes = document.querySelectorAll('#apkLink, [data-apk-download], a[href*="#/download"], a[href*="/download/app.apk"]');
+  return Array.from(new Set(nodes));
+}
+
+function formatVersionBadge(vc) {
+  const versionName = String(vc?.latestVersionName ?? vc?.versionName ?? "").trim();
+  const rawCode = vc?.latestVersionCode ?? vc?.versionCode;
+  const versionCode = rawCode !== undefined && rawCode !== null && String(rawCode).trim() !== ""
+    ? String(rawCode).trim()
+    : "";
+  if (versionName && versionCode) return `v${versionName} (Build ${versionCode})`;
+  if (versionName) return `v${versionName}`;
+  if (versionCode) return `Build ${versionCode}`;
+  return "";
+}
+
+function renderApkRelease() {
+  const primaryApk = safeUrl(versionControlData?.apkDownloadUrl) || safeUrl(versionControlData?.apk_url);
+  const fallbackApk = safeUrl(publicSettingsData?.apk_url || publicSettingsData?.apkUrl);
+  const apk = primaryApk || fallbackApk;
+  const buttons = getApkButtons();
+
+  buttons.forEach((btn) => {
+    if (!btn.dataset.defaultHref) {
+      btn.dataset.defaultHref = btn.getAttribute("href") || "";
+    }
+    if (apk) {
+      btn.href = apk;
+      btn.target = "_blank";
+      btn.rel = "noopener noreferrer";
+      btn.setAttribute("download", "");
+    } else if (btn.dataset.defaultHref) {
+      btn.href = btn.dataset.defaultHref;
+      btn.removeAttribute("target");
+      btn.removeAttribute("rel");
+      btn.removeAttribute("download");
+    }
+  });
+
+  const primaryBtn = byId("apkLink") || buttons[0] || null;
+  const { badge, notes } = ensureApkMetaElements(primaryBtn);
+  const versionText = formatVersionBadge(versionControlData);
+  const releaseNotes = String(versionControlData?.releaseNotes ?? versionControlData?.release_notes ?? "").trim();
+
+  if (badge) {
+    badge.textContent = versionText;
+    badge.style.display = versionText ? "inline-block" : "none";
+  }
+  if (notes) {
+    notes.textContent = releaseNotes;
+    notes.style.display = releaseNotes ? "block" : "none";
+  }
+}
+
+function syncPublicSettingsFallback() {
+  const hasPrimaryApk = Boolean(
+    safeUrl(versionControlData?.apkDownloadUrl) || safeUrl(versionControlData?.apk_url)
+  );
+  if (hasPrimaryApk) {
+    if (unsubPublicSettingsFallback) {
+      unsubPublicSettingsFallback();
+      unsubPublicSettingsFallback = null;
+    }
+    return;
+  }
+  if (unsubPublicSettingsFallback) return;
+  unsubPublicSettingsFallback = onSnapshot(doc(db, "site_config", "public_settings"), (snap) => {
+    publicSettingsData = snap.exists() ? snap.data() : null;
+    renderApkRelease();
+  }, () => {
+    publicSettingsData = null;
+    renderApkRelease();
+  });
+}
+
+function subscribeApkRelease() {
+  onSnapshot(doc(db, "app_config", "version_control"), (snap) => {
+    versionControlData = snap.exists() ? snap.data() : null;
+    syncPublicSettingsFallback();
+    renderApkRelease();
+  }, () => {
+    versionControlData = null;
+    syncPublicSettingsFallback();
+    renderApkRelease();
+  });
 }
 
 onAuthStateChanged(auth, (user) => {
@@ -246,7 +349,7 @@ initLogo();
 renderQr();
 checkerApi = initInlineChecker(() => lang);
 applyLang("ml");
-loadApkLink();
+subscribeApkRelease();
 
 const q = query(collection(db, "site_ads"), where("is_active", "==", true));
 onSnapshot(q, (snap) => {

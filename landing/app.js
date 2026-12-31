@@ -18,7 +18,9 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 let lang = "ml";
-let lastConfig = null;
+let versionControlData = null;
+let publicSettingsData = null;
+let unsubPublicSettingsFallback = null;
 let localApkAvailable = false;
 
 const LOCAL_APK_PATH = "./downloads/kurichiyar-matrimony.apk";
@@ -50,17 +52,71 @@ function populateClanSelect(el, defaultIdx) {
   el.value = prev;
 }
 
-function renderInstallSection(cfg) {
+function ensureInstallMetaElements(anchor) {
+  if (!anchor || !anchor.parentElement) return { badge: null, notes: null };
+  let badge = byId("apk-version-badge");
+  if (!badge) {
+    badge = document.createElement("div");
+    badge.id = "apk-version-badge";
+    badge.style.cssText = "display:none;margin-top:6px;padding:3px 10px;border-radius:999px;background:#e2e8f0;color:#0f3d8a;font-size:12px;font-weight:700;align-self:center;word-break:break-word;";
+    anchor.insertAdjacentElement("afterend", badge);
+  }
+  let notes = byId("apk-release-notes");
+  if (!notes) {
+    notes = document.createElement("div");
+    notes.id = "apk-release-notes";
+    notes.style.cssText = "display:none;margin-top:4px;padding:8px 10px;border-radius:8px;background:#f8fafc;border:1px solid #cbd5e1;color:#334155;font-size:12.5px;line-height:1.45;text-align:left;white-space:pre-line;max-height:120px;overflow-y:auto;";
+    badge.insertAdjacentElement("afterend", notes);
+  }
+  return { badge, notes };
+}
+
+function formatVersionBadge(vc) {
+  const versionName = String(vc?.latestVersionName ?? vc?.versionName ?? "").trim();
+  const rawCode = vc?.latestVersionCode ?? vc?.versionCode;
+  const versionCode = rawCode !== undefined && rawCode !== null && String(rawCode).trim() !== ""
+    ? String(rawCode).trim()
+    : "";
+  if (versionName && versionCode) return `v${versionName} (Build ${versionCode})`;
+  if (versionName) return `v${versionName}`;
+  if (versionCode) return `Build ${versionCode}`;
+  return "";
+}
+
+function renderInstallSection() {
   const d = I18N[lang];
   const apkBtn = byId("btn-install-apk");
-  const remoteApk = safeHttpUrl(cfg?.apk_url || cfg?.apkUrl);
+  const primaryApk = safeHttpUrl(versionControlData?.apkDownloadUrl) || safeHttpUrl(versionControlData?.apk_url);
+  const fallbackApk = safeHttpUrl(publicSettingsData?.apk_url || publicSettingsData?.apkUrl);
+  const remoteApk = primaryApk || fallbackApk;
   const href = remoteApk || (localApkAvailable ? LOCAL_APK_PATH : "");
+
+  const extraButtons = document.querySelectorAll('[data-apk-download], a[href*="#/download"], a[href*="/download/app.apk"]');
+  extraButtons.forEach((btn) => {
+    if (btn === apkBtn) return;
+    if (!btn.dataset.defaultHref) {
+      btn.dataset.defaultHref = btn.getAttribute("href") || "";
+    }
+    if (remoteApk) {
+      btn.href = remoteApk;
+      btn.target = "_blank";
+      btn.rel = "noopener noreferrer";
+      btn.setAttribute("download", "");
+    } else if (btn.dataset.defaultHref) {
+      btn.href = btn.dataset.defaultHref;
+      btn.removeAttribute("target");
+      btn.removeAttribute("rel");
+      btn.removeAttribute("download");
+    }
+  });
+
+  if (!apkBtn) return;
 
   if (href) {
     apkBtn.href = href;
     if (remoteApk) {
       apkBtn.target = "_blank";
-      apkBtn.rel = "noopener";
+      apkBtn.rel = "noopener noreferrer";
     } else {
       apkBtn.removeAttribute("target");
       apkBtn.removeAttribute("rel");
@@ -73,10 +129,45 @@ function renderInstallSection(cfg) {
     apkBtn.href = LOCAL_APK_PATH;
     apkBtn.removeAttribute("target");
     apkBtn.removeAttribute("rel");
+    apkBtn.removeAttribute("download");
     apkBtn.className = "btn btn-disabled";
     apkBtn.setAttribute("aria-disabled", "true");
     apkBtn.textContent = d.installSoon;
   }
+
+  const { badge, notes } = ensureInstallMetaElements(apkBtn);
+  const versionText = formatVersionBadge(versionControlData);
+  const releaseNotes = String(versionControlData?.releaseNotes ?? versionControlData?.release_notes ?? "").trim();
+
+  if (badge) {
+    badge.textContent = versionText;
+    badge.style.display = versionText ? "inline-block" : "none";
+  }
+  if (notes) {
+    notes.textContent = releaseNotes;
+    notes.style.display = releaseNotes ? "block" : "none";
+  }
+}
+
+function syncPublicSettingsFallback() {
+  const hasPrimaryApk = Boolean(
+    safeHttpUrl(versionControlData?.apkDownloadUrl) || safeHttpUrl(versionControlData?.apk_url)
+  );
+  if (hasPrimaryApk) {
+    if (unsubPublicSettingsFallback) {
+      unsubPublicSettingsFallback();
+      unsubPublicSettingsFallback = null;
+    }
+    return;
+  }
+  if (unsubPublicSettingsFallback) return;
+  unsubPublicSettingsFallback = onSnapshot(doc(db, "site_config", "public_settings"), (snap) => {
+    publicSettingsData = snap.exists() ? snap.data() : null;
+    renderInstallSection();
+  }, () => {
+    publicSettingsData = null;
+    renderInstallSection();
+  });
 }
 
 async function detectLocalApk() {
@@ -88,7 +179,7 @@ async function detectLocalApk() {
   } catch (_) {
     localApkAvailable = false;
   }
-  renderInstallSection(lastConfig);
+  renderInstallSection();
 }
 
 function runCheck() {
@@ -194,7 +285,7 @@ function applyLang(next) {
   populateClanSelect(byId("chk-b"), 27);
   populateClanSelect(byId("reg-mother-clan"), 27);
   populateClanSelect(byId("reg-father-clan"), 0);
-  renderInstallSection(lastConfig);
+  renderInstallSection();
   if (byId("chk-result").className.includes("status ")) runCheck();
 }
 
@@ -208,9 +299,12 @@ byId("reg-form").addEventListener("submit", handleRegister);
 applyLang("ml");
 detectLocalApk();
 
-onSnapshot(doc(db, "site_config", "public_settings"), (snap) => {
-  lastConfig = snap.exists() ? snap.data() : null;
-  renderInstallSection(lastConfig);
+onSnapshot(doc(db, "app_config", "version_control"), (snap) => {
+  versionControlData = snap.exists() ? snap.data() : null;
+  syncPublicSettingsFallback();
+  renderInstallSection();
 }, () => {
-  renderInstallSection(null);
+  versionControlData = null;
+  syncPublicSettingsFallback();
+  renderInstallSection();
 });

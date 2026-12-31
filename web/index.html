@@ -205,9 +205,10 @@
               <div>
                 <div style="font-weight: bold; font-size: 13px;">കുറിച്ച്യർ മാട്രിമോണി ആപ്പ്</div>
                 <div style="font-size: 11px; opacity: 0.85;">ആപ്പിൽ കാണാൻ ഇൻസ്റ്റാൾ ചെയ്യുക</div>
+                <div id="smart-banner-version" style="display: none; font-size: 10px; opacity: 0.8; margin-top: 1px;"></div>
               </div>
             </div>
-            <a href="https://kurichya-matrimony.web.app/" target="_blank" style="
+            <a id="smart-banner-download-link" href="https://kurichya-matrimony.web.app/#/download" target="_blank" rel="noopener noreferrer" style="
               background: #FFD700;
               color: #000B4F;
               padding: 6px 14px;
@@ -219,6 +220,52 @@
             ">Download App</a>
           `;
           document.body.prepend(smartBanner);
+
+          (async () => {
+            const safeHttp = (u) => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
+            const strField = (fields, key) => {
+              const f = fields && fields[key];
+              if (!f) return '';
+              if (typeof f.stringValue === 'string') return f.stringValue.trim();
+              if (f.integerValue !== undefined) return String(f.integerValue).trim();
+              if (f.doubleValue !== undefined) return String(f.doubleValue).trim();
+              return '';
+            };
+            const fetchDocFields = async (docPath) => {
+              const res = await fetch(
+                `https://firestore.googleapis.com/v1/projects/kurichya-matrimony/databases/(default)/documents/${docPath}`,
+                { cache: 'no-store' }
+              );
+              if (!res.ok) return null;
+              const json = await res.json();
+              return json && json.fields ? json.fields : null;
+            };
+            try {
+              const vcFields = await fetchDocFields('app_config/version_control');
+              let apkUrl = safeHttp(strField(vcFields, 'apkDownloadUrl')) || safeHttp(strField(vcFields, 'apk_url'));
+              const versionName = strField(vcFields, 'latestVersionName') || strField(vcFields, 'versionName');
+              const versionCode = strField(vcFields, 'latestVersionCode') || strField(vcFields, 'versionCode');
+              const verEl = document.getElementById('smart-banner-version');
+              if (verEl) {
+                const verText = versionName && versionCode
+                  ? `v${versionName} (Build ${versionCode})`
+                  : (versionName ? `v${versionName}` : (versionCode ? `Build ${versionCode}` : ''));
+                if (verText) {
+                  verEl.textContent = verText;
+                  verEl.style.display = 'block';
+                }
+              }
+              if (!apkUrl) {
+                const pubFields = await fetchDocFields('site_config/public_settings');
+                apkUrl = safeHttp(strField(pubFields, 'apk_url')) || safeHttp(strField(pubFields, 'apkUrl'));
+              }
+              const linkEl = document.getElementById('smart-banner-download-link');
+              if (linkEl && apkUrl) {
+                linkEl.href = apkUrl;
+                linkEl.setAttribute('download', '');
+              }
+            } catch (_) {}
+          })();
         }
       });
     })();
