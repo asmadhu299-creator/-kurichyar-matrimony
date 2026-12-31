@@ -405,6 +405,8 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _refreshPhotoReviewListeners();
+    _emailController.addListener(_refreshPhotoReviewListeners);
 
     // Load saved draft sequentially BEFORE recovering any killed camera result
     unawaited(_initDraftAndRecoverLostData());
@@ -703,6 +705,9 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       'aboutMe': _aboutMeController.text,
       'profilePhotoUrl': _profilePhotoUrl,
       'photoReviewStatus': _photoReviewStatus,
+      'photoRejectionReason': _photoRejectionReason,
+      'photoRejectionCount': _photoRejectionCount,
+      'photoAdminCustomNote': _photoAdminCustomNote,
       'agentCode': _agentCodeController.text,
       'acceptChildrenStatus': _acceptChildrenStatus,
       'adoptionPreference': _adoptionPreference,
@@ -937,6 +942,14 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
                     _profilePhotoBytes != null
                 ? 'pending_review'
                 : null);
+        _photoRejectionReason = d['photoRejectionReason']?.toString();
+        final draftCount = d['photoRejectionCount'];
+        _photoRejectionCount = draftCount is int
+            ? draftCount
+            : int.tryParse(draftCount?.toString() ?? '') ?? 0;
+        final draftNote = d['photoAdminCustomNote']?.toString().trim();
+        _photoAdminCustomNote = (draftNote == null || draftNote.isEmpty) ? null : draftNote;
+        _refreshPhotoReviewListeners();
         _agentCodeController.text = d['agentCode'] ?? '';
 
         _acceptChildrenStatus = d['acceptChildrenStatus'];
@@ -1008,6 +1021,8 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
 
   @override
   void dispose() {
+    _cancelPhotoReviewListeners();
+    _emailController.removeListener(_refreshPhotoReviewListeners);
     TharavaduService.instance.removeListener(_onClansUpdated);
     WidgetsBinding.instance.removeObserver(this);
     _debounceTimer?.cancel();
@@ -1332,6 +1347,12 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
           _profilePhotoError = errMsg;
         });
         _showError(errMsg);
+        ok = false;
+      } else if (!['approved', 'verified'].contains(
+          (_photoReviewStatus ?? '').toLowerCase())) {
+        _showError(
+          'അഡ്മിൻ ഫോട്ടോ പരിശോധിച്ച് അംഗീകരിച്ചാൽ മാത്രമേ അടുത്ത ഘട്ടത്തിലേക്ക് പോകാൻ കഴിയൂ.',
+        );
         ok = false;
       } else {
         ok = _formKeyStep8.currentState?.validate() ?? false;
@@ -2540,6 +2561,87 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       _idDocumentUrl,
       _profilePhotoUrl,
       _photoReviewStatus;
+  String? _photoRejectionReason;
+  int _photoRejectionCount = 0;
+  String? _photoAdminCustomNote;
+  final List<StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>>
+      _photoReviewSubscriptions = [];
+  Set<String> _photoReviewListeningIds = <String>{};
+
+  void _cancelPhotoReviewListeners() {
+    for (final sub in _photoReviewSubscriptions) {
+      sub.cancel();
+    }
+    _photoReviewSubscriptions.clear();
+    _photoReviewListeningIds = <String>{};
+  }
+
+  void _handlePhotoReviewSnapshot(
+    DocumentSnapshot<Map<String, dynamic>> snapshot,
+  ) {
+    final data = snapshot.data();
+    if (!mounted || data == null) return;
+    final status = (data['photo_review_status'] ??
+            data['photo_moderation_status'] ??
+            data['photo_status'] ??
+            '')
+        .toString()
+        .toLowerCase();
+    final rawCount = data['photo_rejection_count'] ?? data['photoRejectionCount'];
+    final parsedCount = rawCount is int
+        ? rawCount
+        : rawCount is num
+            ? rawCount.toInt()
+            : int.tryParse(rawCount?.toString() ?? '') ?? 0;
+    setState(() {
+      if (status.isNotEmpty) _photoReviewStatus = status;
+      _photoRejectionReason = data['photo_rejection_reason']?.toString();
+      _photoRejectionCount = parsedCount < 0 ? 0 : parsedCount;
+      final note = (data['photo_admin_custom_note'] ??
+              data['photoAdminCustomNote'] ??
+              data['admin_custom_note'])
+          ?.toString()
+          .trim();
+      _photoAdminCustomNote = (note == null || note.isEmpty) ? null : note;
+    });
+  }
+
+  void _refreshPhotoReviewListeners() {
+    if (!mounted) return;
+    final fbUser = FirebaseAuth.instance.currentUser;
+    final authUid = fbUser?.uid.trim() ?? '';
+    final emailFromCtrl = ProfileEmailLookupHelper.normalizeEmail(
+      _emailController.text.trim(),
+    );
+    final emailFromAuth = ProfileEmailLookupHelper.normalizeEmail(
+      fbUser?.email ?? '',
+    );
+    final cleanEmail = emailFromCtrl.isNotEmpty ? emailFromCtrl : emailFromAuth;
+
+    final targetIds = <String>{
+      if (authUid.isNotEmpty) authUid,
+      if (cleanEmail.isNotEmpty) cleanEmail,
+    };
+
+    if (setEquals(targetIds, _photoReviewListeningIds)) return;
+    _cancelPhotoReviewListeners();
+    _photoReviewListeningIds = targetIds;
+
+    for (final docId in targetIds) {
+      _photoReviewSubscriptions.add(
+        FirebaseFirestore.instance
+            .collection('kurichiyar_profiles')
+            .doc(docId)
+            .snapshots()
+            .listen(
+              _handlePhotoReviewSnapshot,
+              onError: (Object error) {
+                debugPrint('Photo review listener notice ($docId): $error');
+              },
+            ),
+      );
+    }
+  }
   Uint8List? _profilePhotoBytes;
   Uint8List? _step8RawProfilePhotoBytes;
   Uint8List? _idDocumentBytes;
@@ -2674,7 +2776,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         _profilePhotoError = null;
         _profilePhotoBytes = bytes;
         _profilePhotoLocalPath = tempFile?.path;
-        _photoReviewStatus = 'pending_review';
+        _photoRejectionReason = null;
         _isUploadingProfile = true;
       });
     }
@@ -2727,63 +2829,126 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
       if (mounted) {
         setState(() {
           _profilePhotoUrl = url;
-          _photoReviewStatus = 'pending_review';
+          _photoRejectionReason = null;
           _profilePhotoError = null;
         });
       }
 
-      if (url.isNotEmpty) {
-        final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
-          _emailController.text.trim(),
-        );
-        final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-        for (final docId in {
-          if (uid.isNotEmpty) uid,
-          if (cleanEmail.isNotEmpty) cleanEmail,
-        }) {
-          try {
-            await FirebaseFirestore.instance
-                .collection('kurichiyar_profiles')
-                .doc(docId)
-                .set({
-              'photo_url': url,
-              'photoUrl': url,
-              'profile_photo_url': url,
-              'photo_review_status': 'pending_review',
-              'photo_moderation_status': 'pending_review',
-              'photo_status': 'pending_review',
-              'updated_at': FieldValue.serverTimestamp(),
-            }, SetOptions(merge: true));
-          } catch (fsErr) {
-            debugPrint('Firestore photo sync notice: $fsErr');
-          }
-        }
-      }
-
-      _saveDraft();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('പ്രൊഫൈൽ ഫോട്ടോ വിജയകരമായി അപ്‌ലോഡ് ചെയ്തു ✓'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      }
+      await _syncStep8PhotoToFirestore(url);
     } catch (e) {
       debugPrint('Step 8 passport upload notice: $e');
       if (mounted) {
+        setState(() {
+          _photoReviewStatus = null;
+          _profilePhotoError =
+              'ഫോട്ടോ അപ്‌ലോഡ് ചെയ്യാൻ കഴിഞ്ഞില്ല ($e). ദയവായി വീണ്ടും ശ്രമിക്കുക.';
+        });
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'ഫോട്ടോ തിരഞ്ഞെടുത്തു. സബ്മിറ്റ് ചെയ്യുമ്പോൾ അപ്‌ലോഡ് ആകുന്നതാണ്.',
+              'ഫോട്ടോ അപ്‌ലോഡ് പരാജയപ്പെട്ടു: $e',
             ),
-            backgroundColor: Colors.blueGrey,
+            backgroundColor: Colors.red.shade800,
           ),
         );
       }
     } finally {
       if (mounted) {
         setState(() => _isUploadingProfile = false);
+      }
+    }
+  }
+
+  Future<void> _syncStep8PhotoToFirestore(String url) async {
+    bool syncedToFirestore = false;
+    String? lastFsErr;
+    final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(
+      _emailController.text.trim(),
+    );
+    final uid = FirebaseAuth.instance.currentUser?.uid.trim() ?? '';
+    final targetIds = <String>{
+      if (uid.isNotEmpty) uid,
+      if (cleanEmail.isNotEmpty) cleanEmail,
+    };
+
+    if (url.isNotEmpty && targetIds.isNotEmpty) {
+      for (final docId in targetIds) {
+        try {
+          await FirebaseFirestore.instance
+              .collection('kurichiyar_profiles')
+              .doc(docId)
+              .set({
+            'photo_url': url,
+            'photoUrl': url,
+            'profile_photo_url': url,
+            'photo_review_status': 'pending_review',
+            'photo_moderation_status': 'pending_review',
+            'photo_status': 'pending_review',
+            'photo_uploaded_at': FieldValue.serverTimestamp(),
+            'is_registration_photo_pending': true,
+            'photo_rejection_reason': FieldValue.delete(),
+            if (_nameController.text.trim().isNotEmpty)
+              'full_name': _nameController.text.trim(),
+            if (_nameController.text.trim().isNotEmpty)
+              'name': _nameController.text.trim(),
+            if (cleanEmail.isNotEmpty) 'email': cleanEmail,
+            if (_phoneController.text.trim().isNotEmpty)
+              'phone': _phoneController.text.trim(),
+            'updated_at': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+          syncedToFirestore = true;
+        } catch (fsErr) {
+          lastFsErr = fsErr.toString();
+          debugPrint('Firestore photo sync notice ($docId): $fsErr');
+        }
+      }
+    }
+
+    if (mounted) {
+      setState(() {
+        if (syncedToFirestore) {
+          _photoReviewStatus = 'pending_review';
+          _profilePhotoError = null;
+        } else {
+          // Do not lock the user in "Pending Review" when nothing reached Firestore.
+          _photoReviewStatus = null;
+          final reason = targetIds.isEmpty
+              ? 'Firebase അക്കൗണ്ട് ലോഗിൻ ചെയ്യപ്പെട്ടിട്ടില്ല.'
+              : (lastFsErr ?? 'Database sync failed');
+          _profilePhotoError =
+              'ഫോട്ടോ അഡ്മിൻ പരിശോധനയ്ക്ക് സമർപ്പിക്കാൻ കഴിഞ്ഞില്ല ($reason). ദയവായി സൈൻ ഇൻ ചെയ്ത് / ഇന്റർനെറ്റ് പരിശോധിച്ച് Retry അമർത്തുക.';
+        }
+      });
+    }
+
+    _refreshPhotoReviewListeners();
+    _saveDraft();
+
+    if (mounted) {
+      if (syncedToFirestore) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('പ്രൊഫൈൽ ഫോട്ടോ വിജയകരമായി അപ്‌ലോഡ് ചെയ്തു ✓'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'ഫോട്ടോ സ്റ്റോറേജിൽ അപ്‌ലോഡ് ആയി, പക്ഷേ അഡ്മിൻ പരിശോധനയ്ക്ക് സമർപ്പിക്കാൻ കഴിഞ്ഞില്ല: ${lastFsErr ?? "No signed-in user"}',
+            ),
+            backgroundColor: Colors.orange.shade900,
+            duration: const Duration(seconds: 7),
+            action: SnackBarAction(
+              label: 'Retry',
+              textColor: Colors.white,
+              onPressed: () {
+                unawaited(_syncStep8PhotoToFirestore(url));
+              },
+            ),
+          ),
+        );
       }
     }
   }

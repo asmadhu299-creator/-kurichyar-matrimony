@@ -19,6 +19,8 @@ service cloud.firestore {
         request.auth.token.get('role', '') in ['admin', 'super_admin'] ||
         (request.auth.token.email != null && (
           request.auth.token.email.lower() == 'kurichar8@gmail.com' ||
+          (request.auth.token.get('email_verified', false) == true &&
+           request.auth.token.email.lower() == 'matimonykuchiyar@gmail.com') ||
           request.auth.token.email.lower() == 'support@kurichiyar.com' ||
           request.auth.token.email.lower() == 'kurichiyarmatrimony@gmail.com' ||
           request.auth.token.email.lower() == 'kurichiyamatrimony@gmail.com'
@@ -29,7 +31,9 @@ service cloud.firestore {
         (exists(/databases/$(database)/documents/kurichiyar_profiles/$(request.auth.uid)) &&
          get(/databases/$(database)/documents/kurichiyar_profiles/$(request.auth.uid)).data.get('role', '') in ['admin', 'super_admin']) ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') in ['admin', 'super_admin'])
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') in ['admin', 'super_admin']) ||
+        (exists(/databases/$(database)/documents/admin_users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/admin_users/$(request.auth.uid)).data.get('role', 'disabled') != 'disabled')
       );
     }
 
@@ -396,6 +400,10 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAppAdmin();
     }
+    match /update_analytics/{docId} {
+      allow read: if isAppAdmin();
+      allow write: if isAppAdmin();
+    }
     match /app_configs/{docId} {
       allow read: if true;
       allow write: if isAppAdmin();
@@ -661,6 +669,12 @@ service cloud.firestore {
 
     match /calls/{callId} {
       allow read, write: if isAuthenticated();
+      match /callerCandidates/{candId} {
+        allow read, write: if isAuthenticated();
+      }
+      match /calleeCandidates/{candId} {
+        allow read, write: if isAuthenticated();
+      }
     }
     match /webrtc_calls/{callId} {
       allow read, write: if isAuthenticated();
@@ -676,6 +690,12 @@ service cloud.firestore {
     }
     match /call_sessions/{callId} {
       allow read, write: if isAuthenticated();
+      match /callerCandidates/{candId} {
+        allow read, write: if isAuthenticated();
+      }
+      match /calleeCandidates/{candId} {
+        allow read, write: if isAuthenticated();
+      }
     }
     match /call_rooms/{callId} {
       allow read, write: if isAuthenticated();
@@ -1046,7 +1066,216 @@ service cloud.firestore {
     }
 
     // ========================================================================
-    // 12. DEFAULT DENY: All unhandled collections reject access
+    // 12. ADMIN APP COLLECTIONS (Merged canonically using isAppAdmin())
+    // ========================================================================
+
+    match /pending_approvals/{docId} {
+      allow read: if isOwner(docId) || isAppAdmin();
+      allow write: if isAppAdmin();
+    }
+
+    match /matrimony_profiles/{docId} {
+      allow read: if isOwner(docId) || isAppAdmin();
+      allow write: if isAppAdmin();
+    }
+
+    match /registrations/{userId} {
+      allow read: if isOwner(userId) || isAppAdmin();
+      allow create, update: if isOwner(userId) || isAppAdmin();
+      allow delete: if isAppAdmin();
+    }
+
+    match /draft_registrations/{draftId} {
+      allow read, write: if isOwner(draftId) || isAppAdmin();
+    }
+
+    match /approved_emails/{emailId} {
+      allow read: if isAuthenticated() && (
+        isAppAdmin() ||
+        (request.auth.token.email != null && request.auth.token.email.lower() == emailId)
+      );
+      allow write: if isAppAdmin();
+    }
+
+    match /blocked_emails/{emailId} {
+      allow read: if isAuthenticated();
+      allow write: if isAppAdmin();
+    }
+
+    match /registration_leads/{leadId} {
+      allow create: if true;
+      allow read, update, delete: if isAppAdmin();
+    }
+
+    match /profile_change_requests/{requestId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.user_id == request.auth.uid ||
+        isAppAdmin()
+      );
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.user_id == request.auth.uid
+      );
+      allow update, delete: if isAppAdmin();
+    }
+
+    match /family_change_requests/{requestId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.user_id == request.auth.uid ||
+        isAppAdmin()
+      );
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.user_id == request.auth.uid
+      );
+      allow update, delete: if isAppAdmin();
+    }
+
+    match /tharavadu_change_requests/{requestId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.user_id == request.auth.uid ||
+        isAppAdmin()
+      );
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.user_id == request.auth.uid
+      );
+      allow update, delete: if isAppAdmin();
+    }
+
+    match /tharavads/{tharavadId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+
+    match /kinship_tharavadu/{tharavadId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+
+    match /kinship_rules/{ruleId} {
+      allow read: if isAuthenticated();
+      allow write: if isAppAdmin();
+    }
+
+    match /kinship_settings/{settingId} {
+      allow read: if isAuthenticated();
+      allow write: if isAppAdmin();
+    }
+
+    match /ft_notices/{noticeId} {
+      allow read: if isAuthenticated();
+      allow write: if isAppAdmin();
+    }
+
+    match /ft_ancestors/{ancestorId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && (
+        resource.data.created_by == request.auth.uid ||
+        isAppAdmin()
+      );
+      allow delete: if isAppAdmin();
+    }
+
+    match /notifications_queue/{queueId} {
+      allow create: if isAuthenticated();
+      allow read, update, delete: if isAppAdmin();
+    }
+
+    match /admin_announcements/{announcementId} {
+      allow read: if isAuthenticated();
+      allow write: if isAppAdmin();
+    }
+
+    match /admin_activity_logs/{logId} {
+      allow read, write: if isAppAdmin();
+    }
+
+    match /kurichiyar_reports/{reportId} {
+      allow read, update, delete: if isAppAdmin();
+      allow create: if isAuthenticated();
+    }
+
+    match /status_reports/{reportId} {
+      allow read, update, delete: if isAppAdmin();
+      allow create: if isAuthenticated();
+    }
+
+    match /user_statuses/{statusId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && (
+        request.resource.data.user_id == request.auth.uid ||
+        request.resource.data.userId == request.auth.uid
+      );
+      allow update, delete: if isAuthenticated() && (
+        resource.data.user_id == request.auth.uid ||
+        resource.data.userId == request.auth.uid ||
+        isAppAdmin()
+      );
+    }
+
+    match /terms_agreements/{agreementId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.user_id == request.auth.uid ||
+        isAppAdmin()
+      );
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.user_id == request.auth.uid
+      );
+      allow update, delete: if isAppAdmin();
+    }
+
+    match /interests/{interestId} {
+      allow read: if isAuthenticated() && (
+        resource.data.sender_id == request.auth.uid ||
+        resource.data.receiver_id == request.auth.uid ||
+        isAppAdmin()
+      );
+      allow create: if isAuthenticated() && (
+        request.resource.data.sender_id == request.auth.uid
+      );
+      allow update: if isAuthenticated() && (
+        resource.data.receiver_id == request.auth.uid ||
+        isAppAdmin()
+      );
+      allow delete: if isAppAdmin();
+    }
+
+    match /coin_promo_bookings/{bookingId} {
+      allow read: if isAuthenticated() && (
+        resource.data.userId == request.auth.uid ||
+        resource.data.user_id == request.auth.uid ||
+        isAppAdmin()
+      );
+      allow create: if isAuthenticated() && (
+        request.resource.data.userId == request.auth.uid ||
+        request.resource.data.user_id == request.auth.uid
+      );
+      allow update, delete: if isAppAdmin();
+    }
+
+    match /custom_ads/{adId} {
+      allow read: if true;
+      allow write: if isAppAdmin();
+    }
+
+    match /call_logs/{logId} {
+      allow read: if isAuthenticated() && (
+        resource.data.callerId == request.auth.uid ||
+        resource.data.receiverId == request.auth.uid ||
+        isAppAdmin()
+      );
+      allow write: if isAppAdmin();
+    }
+
+    // ========================================================================
+    // 13. DEFAULT DENY: All unhandled collections reject access
     // ========================================================================
     match /{document=**} {
       allow read, write: if false;

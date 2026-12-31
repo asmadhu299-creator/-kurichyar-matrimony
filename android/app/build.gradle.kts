@@ -158,10 +158,20 @@ android {
         val variantName = name
         outputs.all {
             val output = this as? com.android.build.gradle.internal.api.BaseVariantOutputImpl
+            val abiName = output?.getFilter("ABI")?.takeIf { it.isNotBlank() }
+                ?: output?.filters?.firstOrNull { it.filterType == "ABI" }?.identifier?.takeIf { it.isNotBlank() }
             if (variantName == "debug") {
-                output?.outputFileName = "app-debug.apk"
+                output?.outputFileName = if (abiName != null) {
+                    "app-$abiName-debug.apk"
+                } else {
+                    "app-debug.apk"
+                }
             } else if (variantName == "release") {
-                output?.outputFileName = "app-release.apk"
+                output?.outputFileName = if (abiName != null) {
+                    "app-$abiName-release.apk"
+                } else {
+                    "app-release.apk"
+                }
             }
         }
     }

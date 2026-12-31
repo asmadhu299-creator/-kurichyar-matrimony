@@ -36,6 +36,29 @@ mixin EditProfileStateMixin<T extends StatefulWidget>
   final additionalPhotoUrlController = TextEditingController();
   bool isUploadingAdditionalPhoto = false;
 
+  Set<String> _photoSyncDocIds() {
+    final rawEmail = emailController.text.trim().isNotEmpty
+        ? emailController.text.trim()
+        : (widget.user.email.trim().isNotEmpty
+            ? widget.user.email.trim()
+            : (FirebaseAuth.instance.currentUser?.email ?? '').trim());
+    final cleanEmail = getSafeEmail(rawEmail).trim().toLowerCase();
+    final cleanUid = widget.user.id.trim();
+    return <String>{
+      if (cleanUid.isNotEmpty) cleanUid,
+      if (cleanEmail.contains('@')) cleanEmail,
+    };
+  }
+
+  Map<String, dynamic> _pendingPhotoModerationFields() => {
+        'photo_review_status': 'pending_review',
+        'photo_moderation_status': 'pending_review',
+        'photo_status': 'pending_review',
+        'is_registration_photo_pending': true,
+        'photo_uploaded_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+      };
+
   final formKey = GlobalKey<FormState>();
 
   // Form Controllers
@@ -530,7 +553,7 @@ mixin EditProfileStateMixin<T extends StatefulWidget>
       await ref.putFile(file);
       final publicUrl = await ref.getDownloadURL();
 
-      // Bind photo directly to Firestore users/{uid} and kurichiyar_profiles/{uid} documents
+      // Bind photo directly to Firestore users/{uid} and kurichiyar_profiles/{uid|email} documents
       try {
         final photoMap = {
           'photo_url': publicUrl,
@@ -544,13 +567,16 @@ mixin EditProfileStateMixin<T extends StatefulWidget>
           'imageUrl': publicUrl,
           'profile_image': publicUrl,
           'profileImage': publicUrl,
+          ..._pendingPhotoModerationFields(),
         };
+        for (final docId in _photoSyncDocIds()) {
+          await FirebaseFirestore.instance
+              .collection('kurichiyar_profiles')
+              .doc(docId)
+              .set(photoMap, SetOptions(merge: true));
+        }
         await FirebaseFirestore.instance
             .collection('users')
-            .doc(widget.user.id)
-            .set(photoMap, SetOptions(merge: true));
-        await FirebaseFirestore.instance
-            .collection('kurichiyar_profiles')
             .doc(widget.user.id)
             .set(photoMap, SetOptions(merge: true));
       } catch (fErr) {
@@ -635,13 +661,16 @@ mixin EditProfileStateMixin<T extends StatefulWidget>
           'fullLengthPhotoUrl': publicUrl,
           'full_size_photo_url': publicUrl,
           'fullSizePhotoUrl': publicUrl,
+          ..._pendingPhotoModerationFields(),
         };
+        for (final docId in _photoSyncDocIds()) {
+          await FirebaseFirestore.instance
+              .collection('kurichiyar_profiles')
+              .doc(docId)
+              .set(fullPhotoMap, SetOptions(merge: true));
+        }
         await FirebaseFirestore.instance
             .collection('users')
-            .doc(widget.user.id)
-            .set(fullPhotoMap, SetOptions(merge: true));
-        await FirebaseFirestore.instance
-            .collection('kurichiyar_profiles')
             .doc(widget.user.id)
             .set(fullPhotoMap, SetOptions(merge: true));
       } catch (fErr) {
@@ -743,18 +772,20 @@ mixin EditProfileStateMixin<T extends StatefulWidget>
       final publicUrl = await ref.getDownloadURL();
 
       try {
+        final additionalPhotoMap = {
+          'additional_photos': FieldValue.arrayUnion([publicUrl]),
+          ..._pendingPhotoModerationFields(),
+        };
+        for (final docId in _photoSyncDocIds()) {
+          await FirebaseFirestore.instance
+              .collection('kurichiyar_profiles')
+              .doc(docId)
+              .set(additionalPhotoMap, SetOptions(merge: true));
+        }
         await FirebaseFirestore.instance
             .collection('users')
             .doc(widget.user.id)
-            .set({
-              'additional_photos': FieldValue.arrayUnion([publicUrl]),
-            }, SetOptions(merge: true));
-        await FirebaseFirestore.instance
-            .collection('kurichiyar_profiles')
-            .doc(widget.user.id)
-            .set({
-              'additional_photos': FieldValue.arrayUnion([publicUrl]),
-            }, SetOptions(merge: true));
+            .set(additionalPhotoMap, SetOptions(merge: true));
       } catch (fErr) {
         debugPrint('Firestore additional photo sync note: $fErr');
       }

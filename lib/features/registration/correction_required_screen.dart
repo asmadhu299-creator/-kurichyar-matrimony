@@ -133,6 +133,11 @@ class _CorrectionRequiredScreenState extends State<CorrectionRequiredScreen> {
             updates['imageUrl'] = url;
             updates['profile_image'] = url;
             updates['profileImage'] = url;
+            updates['photo_review_status'] = 'pending_review';
+            updates['photo_moderation_status'] = 'pending_review';
+            updates['photo_status'] = 'pending_review';
+            updates['is_registration_photo_pending'] = true;
+            updates['photo_uploaded_at'] = FieldValue.serverTimestamp();
           }
         }
       }

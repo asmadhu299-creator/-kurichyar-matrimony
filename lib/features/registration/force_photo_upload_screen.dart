@@ -131,21 +131,26 @@ class _ForcePhotoUploadScreenState extends State<ForcePhotoUploadScreen> {
         );
       }
 
-      // Update Firestore profile documents with complete aliases
+      // Update Firestore profile documents with complete aliases + moderation fields
+      final updates = {
+        'photo_url': uploadedUrl,
+        'photoUrl': uploadedUrl,
+        'profile_photo_url': uploadedUrl,
+        'profilePhotoUrl': uploadedUrl,
+        'profile_photo': uploadedUrl,
+        'profilePhoto': uploadedUrl,
+        'image_url': uploadedUrl,
+        'imageUrl': uploadedUrl,
+        'profile_image': uploadedUrl,
+        'profileImage': uploadedUrl,
+        'photo_review_status': 'pending_review',
+        'photo_moderation_status': 'pending_review',
+        'photo_status': 'pending_review',
+        'is_registration_photo_pending': true,
+        'photo_uploaded_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+      };
       try {
-        final updates = {
-          'photo_url': uploadedUrl,
-          'photoUrl': uploadedUrl,
-          'profile_photo_url': uploadedUrl,
-          'profilePhotoUrl': uploadedUrl,
-          'profile_photo': uploadedUrl,
-          'profilePhoto': uploadedUrl,
-          'image_url': uploadedUrl,
-          'imageUrl': uploadedUrl,
-          'profile_image': uploadedUrl,
-          'profileImage': uploadedUrl,
-          'updated_at': FieldValue.serverTimestamp(),
-        };
         await FirebaseFirestore.instance
             .collection('kurichiyar_profiles')
             .doc(userId)
@@ -155,7 +160,10 @@ class _ForcePhotoUploadScreenState extends State<ForcePhotoUploadScreen> {
             .doc(userId)
             .set(updates, SetOptions(merge: true));
       } catch (dbErr) {
-        debugPrint('Firestore profile table update note: $dbErr');
+        debugPrint('Firestore profile table update error: $dbErr');
+        throw Exception(
+          'ഫോട്ടോ ഡാറ്റാബേസിൽ സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല ($dbErr). ദയവായി വീണ്ടും ശ്രമിക്കുക.',
+        );
       }
 
       // Update local MockData singleton & current user state
