@@ -239,7 +239,9 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
 
       // Universal Firebase Storage upload using putData (works on Web & Mobile)
       try {
-        final fbUid = FirebaseAuth.instance.currentUser?.uid.trim() ?? '';
+        final fbUid = isProfile
+            ? (await _ensureStep8FirebaseAuth()).uid.trim()
+            : (FirebaseAuth.instance.currentUser?.uid.trim() ?? '');
         if (!isProfile && fbUid.isEmpty) {
           // User hasn't signed in yet (account created in Step 9): keep ID bytes locally for submit upload.
           _saveDraft();
@@ -268,6 +270,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
           setState(() {
             if (isProfile) {
               _profilePhotoUrl = url;
+              _photoRejectionReason = null;
               _profilePhotoError = null;
             } else {
               _idDocumentUrl = url;
@@ -275,42 +278,19 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
           });
         }
 
-        // Persist photo URL into database record for normalized email & UID
+        // Persist profile photo URL + moderation fields + live listeners via shared Step 8 sync helper
         if (isProfile && url.isNotEmpty) {
-          final cleanEmail = ProfileEmailLookupHelper.normalizeEmail(_emailController.text.trim());
-          final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-          final targetDocIds = <String>{
-            if (uid.isNotEmpty) uid,
-            if (cleanEmail.isNotEmpty) cleanEmail,
-          };
-          for (final docId in targetDocIds) {
-            try {
-              await FirebaseFirestore.instance
-                  .collection('kurichiyar_profiles')
-                  .doc(docId)
-                  .set({
-                'photo_url': url,
-                'photoUrl': url,
-                'profile_photo_url': url,
-                'updated_at': FieldValue.serverTimestamp(),
-              }, SetOptions(merge: true));
-            } catch (fsErr) {
-              debugPrint('Firestore photo sync notice: $fsErr');
-            }
+          await _syncStep8PhotoToFirestore(url);
+        } else {
+          _saveDraft();
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('തിരിച്ചറിയൽ രേഖ വിജയകരമായി അപ്‌ലോഡ് ചെയ്തു ✓'),
+                backgroundColor: Colors.green,
+              ),
+            );
           }
-        }
-
-        _saveDraft();
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(isProfile
-                  ? 'പ്രൊഫൈൽ ഫോട്ടോ വിജയകരമായി അപ്‌ലോഡ് ചെയ്തു ✓'
-                  : 'തിരിച്ചറിയൽ രേഖ വിജയകരമായി അപ്‌ലോഡ് ചെയ്തു ✓'),
-              backgroundColor: Colors.green,
-            ),
-          );
         }
       } catch (e) {
         final isTimeout =
@@ -2762,6 +2742,30 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
     }
   }
 
+  Future<User> _ensureStep8FirebaseAuth() async {
+    final existing = FirebaseAuth.instance.currentUser;
+    if (existing != null) return existing;
+    try {
+      final cred = await FirebaseAuth.instance.signInAnonymously();
+      final user = cred.user;
+      if (user == null) {
+        throw FirebaseAuthException(
+          code: 'null-user',
+          message: 'Firebase anonymous sign-in returned no user session.',
+        );
+      }
+      return user;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'operation-not-allowed' ||
+          e.code == 'admin-restricted-operation') {
+        throw Exception(
+          'Anonymous sign-in is disabled in Firebase Authentication (${e.code}). Enable the Anonymous provider in Firebase Console or continue with Google Sign-In.',
+        );
+      }
+      rethrow;
+    }
+  }
+
   Future<void> _applyAndUploadStep8PassportPhoto(
     Step8PassportEncodeResult encoded, {
     String sourceName = 'passport_profile',
@@ -2808,6 +2812,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
         }
       }
 
+      await _ensureStep8FirebaseAuth();
       final ref = FirebaseStorage.instance
           .ref()
           .child('profiles/profile_photos/$fileName');
@@ -2885,6 +2890,7 @@ mixin RegistrationStateMixin<T extends StatefulWidget>
             'photo_moderation_status': 'pending_review',
             'photo_status': 'pending_review',
             'photo_uploaded_at': FieldValue.serverTimestamp(),
+            'is_anonymous': false,
             'is_registration_photo_pending': true,
             'photo_rejection_reason': FieldValue.delete(),
             if (_nameController.text.trim().isNotEmpty)

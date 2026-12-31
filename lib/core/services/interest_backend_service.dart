@@ -300,6 +300,8 @@ class InterestBackendService {
       NotificationManager.instance.sendTargetedTestNotification(
         target: targetId,
         actorUid: currentUserId,
+        type: 'kym_ch_interest_express',
+        data: const {'channel_id': 'kym_ch_interest_express'},
         title: '🔔 $myName നിങ്ങൾക്ക് താല്പര്യം അറിയിച്ചിരിക്കുന്നു!',
         body: '$myName നിങ്ങൾക്ക് താല്പര്യം അറിയിച്ചിട്ടുണ്ട്.',
       );
@@ -313,6 +315,8 @@ class InterestBackendService {
       NotificationManager.instance.sendTargetedTestNotification(
         target: targetId,
         actorUid: currentUserId,
+        type: 'kym_ch_interest_accept',
+        data: const {'channel_id': 'kym_ch_interest_accept'},
         title: '🎉 പരസ്പര പൊരുത്തം! (Mutual Match)',
         body:
             '$myName നിങ്ങളുടെ താല്പര്യം സ്വീകരിച്ചു! ചാറ്റും കോളുകളും അൺലോക്ക് ആയി.',

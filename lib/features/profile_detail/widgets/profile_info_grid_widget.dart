@@ -3,26 +3,23 @@ import '../../../core/localization/app_strings.dart';
 import '../../../core/models/models.dart';
 import '../../../core/widgets/navigate_to_house_button.dart';
 import '../../../widgets/profile/paywall_privacy_lock_card.dart';
+import '../../../widgets/profile/locked_phone_number_widget.dart';
 
 /// Modular zero-mix profile detail grid using AppStrings.
 class ProfileInfoGridWidget extends StatelessWidget {
   final UserProfile profile;
   final bool isGuest;
   final bool isLocked;
-  final bool isPhoneRevealed;
   final bool isMutualAccepted;
   final VoidCallback onUpgrade;
-  final VoidCallback onRevealPhone;
 
   const ProfileInfoGridWidget({
     super.key,
     required this.profile,
     required this.isGuest,
     required this.isLocked,
-    required this.isPhoneRevealed,
     this.isMutualAccepted = false,
     required this.onUpgrade,
-    required this.onRevealPhone,
   });
 
   Widget _sectionHeader(IconData icon, String title, Color color) => Row(
@@ -83,7 +80,7 @@ class ProfileInfoGridWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = (String k) => AppStrings.of(context, k);
+    String t(String k) => AppStrings.of(context, k);
     final na = t('notAvailable');
     final yes = t('yes');
     final no = t('no');
@@ -99,6 +96,13 @@ class ProfileInfoGridWidget extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (profile.id.trim().isNotEmpty && profile.id != 'guest') ...[
+            LockedPhoneNumberWidget(
+              targetUserId: profile.id,
+              label: 'Contact number',
+            ),
+            const SizedBox(height: 8),
+          ],
           _sectionHeader(Icons.badge_outlined, t('personalDetails'), const Color(0xFF000080)),
           const SizedBox(height: 8),
           _row(context, 'maritalStatus', profile.maritalStatus.name.toUpperCase()),

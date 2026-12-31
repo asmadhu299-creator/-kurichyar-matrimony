@@ -17,10 +17,10 @@ service cloud.firestore {
       return isAuthenticated() && (
         request.auth.token.get('admin', false) == true ||
         request.auth.token.get('role', '') in ['admin', 'super_admin'] ||
-        (request.auth.token.email != null && (
+        (request.auth.token.email != null &&
+         request.auth.token.get('email_verified', false) == true && (
           request.auth.token.email.lower() == 'kurichar8@gmail.com' ||
-          (request.auth.token.get('email_verified', false) == true &&
-           request.auth.token.email.lower() == 'matimonykuchiyar@gmail.com') ||
+          request.auth.token.email.lower() == 'matimonykuchiyar@gmail.com' ||
           request.auth.token.email.lower() == 'support@kurichiyar.com' ||
           request.auth.token.email.lower() == 'kurichiyarmatrimony@gmail.com' ||
           request.auth.token.email.lower() == 'kurichiyamatrimony@gmail.com'
@@ -95,6 +95,45 @@ service cloud.firestore {
 
     function isTharavaduGroupAdmin() {
       return isAppAdmin();
+    }
+
+    function isClanMember(data) {
+      let p = get(/databases/$(database)/documents/kurichiyar_profiles/$(groupOwnerUid())).data;
+      let clanId = data.get('clan_id', data.get('tharavadu_id', -1));
+      let groupName = data.get('tharavad_name', data.get('tharavadu_name', '')).lower();
+      return isAppAdmin() || (
+        groupProfileExists() &&
+        (p.get('is_approved', false) == true || p.get('isApproved', false) == true ||
+         p.get('approval_status', '').lower() == 'approved' || p.get('status', '').lower() == 'approved') &&
+        p.get('is_blocked', false) != true && p.get('is_banned', false) != true &&
+        ((clanId is int && clanId > 0 &&
+          (p.get('tharavadu_id', -2) == clanId ||
+           p.get('mother_clan_id', -2) == clanId ||
+           p.get('father_clan_id', -2) == clanId ||
+           p.get('own_illam_id', -2) == clanId ||
+           p.get('mother_illam_id', -2) == clanId)) ||
+         (groupName != '' &&
+          (p.get('tharavadu_name', '').lower() == groupName ||
+           p.get('tharavadu', '').lower() == groupName ||
+           p.get('mother_tharavadu', '').lower() == groupName ||
+           p.get('mother_tharavad_name', '').lower() == groupName ||
+           p.get('mothers_tarawad', '').lower() == groupName)))
+      );
+    }
+
+    function isCallParticipant(data) {
+      return isAuthenticated() && (
+        isAppAdmin() ||
+        data.get('caller_id', '') == request.auth.uid ||
+        data.get('callerId', '') == request.auth.uid ||
+        data.get('user_id', '') == request.auth.uid ||
+        data.get('userId', '') == request.auth.uid ||
+        data.get('receiver_id', '') == request.auth.uid ||
+        data.get('receiverId', '') == request.auth.uid ||
+        data.get('target_user_id', '') == request.auth.uid ||
+        data.get('targetUserId', '') == request.auth.uid ||
+        (request.auth.uid in data.get('participants', []))
+      );
     }
 
     // Helper function to verify if user is the valid Tharavadu Admin for this clan
@@ -191,7 +230,7 @@ service cloud.firestore {
     }
 
     match /email_lookup/{emailId} {
-      allow read: if isAuthenticated() || isAppAdmin();
+      allow read: if isOwner(emailId) || isAppAdmin();
       allow create, update: if isAuthenticated() && (
         isAppAdmin() ||
         (isOwner(emailId) &&
@@ -435,13 +474,14 @@ service cloud.firestore {
 
     // Tharavadu internal chat messages
     match /tharavad_chat_messages/{messageId} {
-      allow read: if isAuthenticated() && isNotExpired(resource.data);
+      allow read: if isNotExpired(resource.data) && isClanMember(resource.data);
       
       allow create: if isAuthenticated()
                     && request.resource.data.sender_id == request.auth.uid
-                    && request.resource.data.audience_scope == 'THARAVAD_ONLY';
+                    && request.resource.data.audience_scope == 'THARAVAD_ONLY'
+                    && isClanMember(request.resource.data);
 
-      allow update: if isAuthenticated() && (
+      allow update: if isAuthenticated() && isClanMember(resource.data) && (
         !('is_pinned' in request.resource.data) ||
         request.resource.data.is_pinned == resource.data.is_pinned ||
         isTharavaduAdmin(resource.data.clan_id)
@@ -450,12 +490,18 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && (
         resource.data.sender_id == request.auth.uid ||
         isTharavaduAdmin(resource.data.clan_id) ||
-        !isNotExpired(resource.data)
+        (isAppAdmin() && !isNotExpired(resource.data))
       );
     }
 
     match /tharavad_chat_presence/{presenceId} {
-      allow read, write: if isAuthenticated();
+      allow read: if isAppAdmin() || isOwner(presenceId) || isClanMember(resource.data);
+      allow create, update: if isAppAdmin() || (
+        isAuthenticated() &&
+        (isOwner(presenceId) || request.resource.data.get('user_id', '') == request.auth.uid) &&
+        isClanMember(request.resource.data)
+      );
+      allow delete: if isAppAdmin() || isOwner(presenceId);
     }
 
     // Tharavadu feed posts (photos, 30-sec videos, text) - Public read access for guests & visitors
@@ -530,7 +576,8 @@ service cloud.firestore {
     }
 
     match /post_likes/{likeId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if isAuthenticated();
     }
 
     match /post_interactions/{interactionId} {
@@ -565,13 +612,23 @@ service cloud.firestore {
     }
 
     match /chat_messages/{messageId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && (
+        resource.data.get('sender_id', '') == request.auth.uid ||
+        resource.data.get('receiver_id', '') == request.auth.uid ||
+        (request.auth.uid in resource.data.get('participants', [])) ||
+        isAppAdmin()
+      );
       allow create: if isAuthenticated() && request.resource.data.sender_id == request.auth.uid;
       allow delete: if isAuthenticated() && (resource.data.sender_id == request.auth.uid || isAppAdmin());
     }
 
     match /messages/{messageId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated() && (
+        resource.data.get('sender_id', '') == request.auth.uid ||
+        resource.data.get('receiver_id', '') == request.auth.uid ||
+        (request.auth.uid in resource.data.get('participants', [])) ||
+        isAppAdmin()
+      );
       allow create: if isAuthenticated() && request.resource.data.sender_id == request.auth.uid;
       allow delete: if isAuthenticated() && (resource.data.sender_id == request.auth.uid || isAppAdmin());
     }
@@ -587,14 +644,21 @@ service cloud.firestore {
         resource.data.user_id == request.auth.uid ||
         resource.data.uid == request.auth.uid ||
         (resource.data.target_ids is list && request.auth.uid in resource.data.target_ids) ||
-        (request.auth.token.email != null && resource.data.email == request.auth.token.email.lower()) ||
+        (request.auth.token.get('email_verified', false) == true &&
+         request.auth.token.email != null &&
+         resource.data.email == request.auth.token.email.lower()) ||
         isAppAdmin()
       );
-      allow create: if isAuthenticated();
+      allow create: if isAppAdmin() || (
+        isAuthenticated() &&
+        request.resource.data.get('user_id', '') == request.auth.uid
+      );
       allow update: if isAuthenticated() && (
         resource.data.user_id == request.auth.uid ||
         (resource.data.target_ids is list && request.auth.uid in resource.data.target_ids) ||
-        (request.auth.token.email != null && resource.data.email == request.auth.token.email.lower()) ||
+        (request.auth.token.get('email_verified', false) == true &&
+         request.auth.token.email != null &&
+         resource.data.email == request.auth.token.email.lower()) ||
         isAppAdmin()
       );
       allow delete: if isAppAdmin();
@@ -668,38 +732,52 @@ service cloud.firestore {
     }
 
     match /calls/{callId} {
-      allow read, write: if isAuthenticated();
+      allow read, update, delete: if isCallParticipant(resource.data);
+      allow create: if isCallParticipant(request.resource.data);
       match /callerCandidates/{candId} {
-        allow read, write: if isAuthenticated();
+        allow read, write: if isCallParticipant(get(/databases/$(database)/documents/calls/$(callId)).data);
       }
       match /calleeCandidates/{candId} {
-        allow read, write: if isAuthenticated();
+        allow read, write: if isCallParticipant(get(/databases/$(database)/documents/calls/$(callId)).data);
       }
     }
     match /webrtc_calls/{callId} {
-      allow read, write: if isAuthenticated();
-      match /{sub=**} { allow read, write: if isAuthenticated(); }
+      allow read, update, delete: if isCallParticipant(resource.data);
+      allow create: if isCallParticipant(request.resource.data);
+      match /{sub=**} {
+        allow read, write: if isCallParticipant(get(/databases/$(database)/documents/webrtc_calls/$(callId)).data);
+      }
     }
     match /direct_calls/{callId} {
-      allow read, write: if isAuthenticated();
-      match /{sub=**} { allow read, write: if isAuthenticated(); }
+      allow read, update, delete: if isCallParticipant(resource.data);
+      allow create: if isCallParticipant(request.resource.data);
+      match /{sub=**} {
+        allow read, write: if isCallParticipant(get(/databases/$(database)/documents/direct_calls/$(callId)).data);
+      }
     }
     match /call_requests/{callId} {
-      allow read, write: if isAuthenticated();
-      match /{sub=**} { allow read, write: if isAuthenticated(); }
+      allow read, update, delete: if isCallParticipant(resource.data);
+      allow create: if isCallParticipant(request.resource.data);
+      match /{sub=**} {
+        allow read, write: if isCallParticipant(get(/databases/$(database)/documents/call_requests/$(callId)).data);
+      }
     }
     match /call_sessions/{callId} {
-      allow read, write: if isAuthenticated();
+      allow read, update, delete: if isCallParticipant(resource.data);
+      allow create: if isCallParticipant(request.resource.data);
       match /callerCandidates/{candId} {
-        allow read, write: if isAuthenticated();
+        allow read, write: if isCallParticipant(get(/databases/$(database)/documents/call_sessions/$(callId)).data);
       }
       match /calleeCandidates/{candId} {
-        allow read, write: if isAuthenticated();
+        allow read, write: if isCallParticipant(get(/databases/$(database)/documents/call_sessions/$(callId)).data);
       }
     }
     match /call_rooms/{callId} {
-      allow read, write: if isAuthenticated();
-      match /{sub=**} { allow read, write: if isAuthenticated(); }
+      allow read, update, delete: if isCallParticipant(resource.data);
+      allow create: if isCallParticipant(request.resource.data);
+      match /{sub=**} {
+        allow read, write: if isCallParticipant(get(/databases/$(database)/documents/call_rooms/$(callId)).data);
+      }
     }
 
     // ========================================================================
@@ -707,25 +785,29 @@ service cloud.firestore {
     // ========================================================================
 
     match /family_tree/{docId} {
-      allow read: if true;
+      allow read: if isAuthenticated();
       allow create, update: if isAuthenticated();
       allow delete: if isAppAdmin();
     }
 
     match /family_members/{docId} {
-      allow read: if true;
+      allow read: if isAuthenticated();
       allow create, update: if isAuthenticated();
       allow delete: if isAuthenticated() && (resource.data.created_by == request.auth.uid || isAppAdmin());
     }
 
     match /ft_members/{docId} {
-      allow read: if true;
+      allow read: if isAuthenticated();
       allow create, update: if isAuthenticated();
       allow delete: if isAppAdmin();
     }
 
+    match /ft_private_contacts/{memberId} {
+      allow read, write: if isOwner(memberId) || isAppAdmin();
+    }
+
     match /family_tree_members/{docId} {
-      allow read: if true;
+      allow read: if isAuthenticated();
       allow create, update: if isAuthenticated();
       allow delete: if isAppAdmin();
     }
@@ -830,7 +912,7 @@ service cloud.firestore {
 
     // Isolated Tharavadu group chat; member documents contain safe display fields only.
     match /tharavadu_groups/{slug} {
-      allow read: if true;
+      allow read: if isAuthenticated();
       allow create: if isTharavaduGroupAdmin() || approvedForTharavadu(request.resource.data);
       allow update: if isTharavaduGroupAdmin() || (approvedForTharavadu(resource.data) && (
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['last_message_preview', 'last_message_at']) &&
@@ -1098,7 +1180,11 @@ service cloud.firestore {
     }
 
     match /blocked_emails/{emailId} {
-      allow read: if isAuthenticated();
+      allow read: if isAppAdmin() || (
+        isAuthenticated() &&
+        request.auth.token.get('email_verified', false) == true &&
+        request.auth.token.get('email', '').lower() == emailId.lower()
+      );
       allow write: if isAppAdmin();
     }
 

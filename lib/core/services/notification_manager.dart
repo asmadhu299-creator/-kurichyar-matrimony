@@ -17,6 +17,7 @@ import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
+import '../../features/agent_dashboard/agent_dashboard_shell.dart';
 import '../../features/calls/incoming_call_dialog.dart';
 import '../../features/calls/services/call_accept_navigation_helper.dart';
 import '../../features/calls/webrtc_incoming_call_screen.dart';
@@ -97,6 +98,34 @@ class NotificationManager {
 
     final navState = appNavigatorKey.currentState;
     if (navState != null) {
+      if (type == 'admin_pending_review' ||
+          rawStr.toLowerCase().contains('admin_pending_review')) {
+        navState.push(
+          MaterialPageRoute(builder: (_) => const AgentDashboardShell()),
+        );
+        return;
+      }
+      final String route =
+          (combinedData['route'] ?? '').toString().trim().toLowerCase();
+      final bool isCommunityPost = type == 'community_obituary' ||
+          type == 'community_announcement' ||
+          type == 'community_post' ||
+          type == 'obituary' ||
+          type == 'admin_community_pending' ||
+          route == '/community' ||
+          rawStr.toLowerCase().contains('community_obituary') ||
+          rawStr.toLowerCase().contains('community_announcement') ||
+          rawStr.toLowerCase().contains('admin_community_pending');
+      if (isCommunityPost) {
+        navState.pushNamed(
+          '/community',
+          arguments: <String, dynamic>{
+            'payload': rawStr,
+            ...combinedData,
+          },
+        );
+        return;
+      }
       navState.pushNamed(
         '/notification_center',
         arguments: <String, dynamic>{
@@ -359,14 +388,24 @@ class NotificationManager {
         final body = message.notification?.body ?? message.data['body'] ?? '';
         final notifId = message.notification?.hashCode ?? message.hashCode;
 
+        final rawType = message.data['type']?.toString();
+        final lowerType = (rawType ?? '').trim().toLowerCase();
+        final isDirectRouteType = lowerType == 'admin_pending_review' ||
+            lowerType == 'community_obituary' ||
+            lowerType == 'community_announcement' ||
+            lowerType == 'community_post' ||
+            lowerType == 'obituary' ||
+            lowerType == 'admin_community_pending';
         showNotification(
           id: notifId,
           title: title,
           body: body,
-          type: message.data['type'],
-          payload: message.data['sender_id'] ??
-              message.data['match_id'] ??
-              message.data['userId'],
+          type: rawType,
+          payload: isDirectRouteType
+              ? lowerType
+              : (message.data['sender_id'] ??
+                  message.data['match_id'] ??
+                  message.data['userId']),
           soundName: message.data['sound_name'] ??
               message.data['sound'] ??
               message.data['tone_category'],
@@ -396,7 +435,7 @@ class NotificationManager {
 
       // Refresh token listener
       FirebaseMessaging.instance.onTokenRefresh.listen((String newToken) async {
-        debugPrint('FCM_TOKEN_REFRESHED: $newToken');
+        debugPrint('FCM_TOKEN_REFRESHED');
         await registerFCMToken('');
       }, onError: (e) {
         debugPrint('FCM_TOKEN_REFRESHED error: $e');
@@ -468,11 +507,15 @@ class NotificationManager {
   static String resolveChannelId(String? rawType) {
     final type = (rawType ?? '').trim().toLowerCase();
     switch (type) {
+      case 'admin_pending_review':
+        return 'admin_high_priority_alerts';
+
       // 1. Match Ready / Compatibility Match (ONLY CUSTOM SOUND)
       case 'match_ready':
       case 'new_match':
       case 'match_found':
       case 'compatibility_match':
+      case 'mutual_interest':
       case 'match':
         return 'kym_ch_match_ready';
 
@@ -515,6 +558,8 @@ class NotificationManager {
       // 7. Profile Approval & Status
       case 'approval':
       case 'profile_approval':
+      case 'profile_approved':
+      case 'photo_approved':
       case 'registration_approval':
       case 'new_registration':
       case 'approved':
@@ -522,6 +567,8 @@ class NotificationManager {
 
       // 8. Payments & Transactions
       case 'payment':
+      case 'payment_success':
+      case 'payment_receipt':
       case 'billing':
       case 'escrow':
       case 'receipt':
@@ -532,6 +579,7 @@ class NotificationManager {
       case 'feed':
       case 'feed_post':
       case 'tharavadu_feed':
+      case 'kym_ch_tharavadu_feed':
       case 'clan_feed':
         return 'kym_ch_tharavadu_feed';
 
@@ -539,6 +587,7 @@ class NotificationManager {
       case 'status':
       case 'story':
       case 'tharavadu_status':
+      case 'kym_ch_tharavadu_status':
         return 'kym_ch_tharavadu_status';
 
       // 11. Security Alerts
@@ -553,17 +602,22 @@ class NotificationManager {
       case 'express_interest':
       case 'interest_received':
       case 'interest_sent':
+      case 'kym_ch_interest_express':
         return 'kym_ch_interest_express';
 
       // 13. Interest Acceptance
       case 'interest_accepted':
       case 'accept_interest':
+      case 'kym_ch_interest_accept':
         return 'kym_ch_interest_accept';
 
       // 14. Call Requests
       case 'call':
       case 'call_signal':
       case 'audio_call':
+      case 'video_call':
+      case 'incoming_call':
+      case 'incoming_webrtc_call':
       case 'webrtc_call':
         return 'kym_ch_call_requests';
 
@@ -584,6 +638,7 @@ class NotificationManager {
 
       // 18. Family Tree
       case 'family_tree':
+      case 'family_link_request':
       case 'ft_member':
         return 'kym_ch_family_tree';
 
@@ -625,9 +680,20 @@ class NotificationManager {
       case 'meetup':
         return 'kym_ch_event_reminders';
 
+      // 25b. Community Announcements & Obituary Alerts
+      case 'community_obituary':
+      case 'obituary':
+        return 'kym_ch_obituary_alerts';
+      case 'community_announcement':
+      case 'community_post':
+      case 'community':
+        return 'kym_ch_community_notices';
+
       // 26. Account Corrections
       case 'correction_required':
       case 'data_correction':
+      case 'photo_rejected':
+      case 'account_correction':
         return 'kym_ch_account_corrections';
 
       // 27. Guest Hub
@@ -641,7 +707,10 @@ class NotificationManager {
       case 'bandhu_hub':
         return 'kym_ch_moiety_panthi';
 
-      // 29. Support Tickets
+      // 29. Support Tickets & Admin Support Channel
+      case 'admin_support_channel':
+      case 'support_message':
+        return 'admin_support_channel';
       case 'support_ticket':
       case 'help_desk':
       case 'customer_support':
@@ -719,13 +788,27 @@ class NotificationManager {
         ? const RawResourceAndroidNotificationSound('match_found')
         : null;
 
+    final isUrgentCommunity = channelId == 'kym_ch_obituary_alerts' ||
+        channelId == 'kym_ch_call_requests';
+    final isCommunity = channelId == 'kym_ch_community_notices' ||
+        channelId == 'admin_support_channel' ||
+        channelId == 'kym_ch_interest_express' ||
+        channelId == 'kym_ch_interest_accept' ||
+        channelId == 'kym_ch_profile_approval' ||
+        channelId == 'kym_ch_account_corrections' ||
+        channelId == 'kym_ch_payments';
+
     final AndroidNotificationDetails androidDetails =
         AndroidNotificationDetails(
       channel.id,
       channel.name,
       channelDescription: channel.description,
       importance: channel.importance,
-      priority: isMatch || isMessage ? Priority.high : Priority.defaultPriority,
+      priority: isUrgentCommunity
+          ? Priority.max
+          : (isMatch || isMessage || isCommunity
+              ? Priority.high
+              : Priority.defaultPriority),
       playSound: true,
       sound: soundResource,
       enableVibration: true,
@@ -982,7 +1065,8 @@ class NotificationManager {
             role == 'admin' ||
             role == 'super_admin';
         final email = (data['email'] ?? '').toString().toLowerCase().trim();
-        final isKnownAdmin = email == 'kurichar8@gmail.com';
+        final isKnownAdmin = email == 'kurichar8@gmail.com' ||
+            email == 'matimonykuchiyar@gmail.com';
 
         if (isAdmin || isKnownAdmin) {
           if (await NotificationRecipientGuard.isSelfNotification(
@@ -1012,7 +1096,6 @@ class NotificationManager {
         data: {
           'type': 'new_registration',
           'userId': userId,
-          'phone': userPhone,
           'sound': 'alert_sound',
           'sound_name': 'alert_sound',
           'icon': 'ic_launcher',
@@ -1217,6 +1300,8 @@ class NotificationManager {
     required String title,
     required String body,
     String? imageUrl,
+    String? type,
+    Map<String, dynamic>? data,
     String? actorUid,
     String? actorEmail,
     String? recipientEmail,
@@ -1244,6 +1329,29 @@ class NotificationManager {
       }
     } catch (e) {
       debugPrint('Direct Token Fetch failed: $e');
+    }
+
+    final mergedData = <String, dynamic>{
+      if (data != null) ...data,
+      if (type != null && type.trim().isNotEmpty) 'type': type.trim(),
+      if (imageUrl != null && imageUrl.trim().isNotEmpty) 'image_url': imageUrl.trim(),
+    };
+    if (mergedData.isNotEmpty) {
+      try {
+        await sendPush(
+          tokens: [finalToken],
+          title: title,
+          body: body,
+          data: mergedData,
+          actorUid: actorUid,
+          actorEmail: actorEmail,
+          recipientUid: target,
+          recipientEmail: recipientEmail,
+        ).timeout(const Duration(seconds: 4));
+      } catch (e) {
+        debugPrint('Targeted push dispatch error/timeout: $e');
+      }
+      return;
     }
 
     await sendTestNotification(token: finalToken, title: title, body: body);
@@ -1407,7 +1515,7 @@ class NotificationManager {
       }
 
       debugPrint('========================================');
-      debugPrint('REAL_FCM_TOKEN_REGISTERED: $token');
+      debugPrint('REAL_FCM_TOKEN_REGISTERED');
       debugPrint('========================================');
 
       await FcmTokenSyncHelper.persistFcmTokenSafely(

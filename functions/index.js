@@ -15,7 +15,67 @@ const auth = admin.auth();
 const { syncPublicProfile, resolveSourceId } = require("./public_profiles");
 exports.syncPublicProfile = functions.firestore.document("kurichiyar_profiles/{profileId}")
   .onWrite((change, context) => syncPublicProfile(db, context.params.profileId));
+const { handleNotifyAdminPendingReview } = require("./admin_pending_review");
+exports.notifyAdminPendingReview = functions.firestore.document("kurichiyar_profiles/{profileId}")
+  .onWrite((change, context) => handleNotifyAdminPendingReview({ db, auth, admin }, change, context));
+const { handleNotifyCommunityPost } = require("./community_notifications");
+exports.notifyCommunityPost = functions.firestore.document("community_posts/{postId}")
+  .onWrite((change, context) => handleNotifyCommunityPost({ db, auth, admin }, change, context));
+const {
+  handleNotifySupportMessage,
+  handleNotifyDirectCall,
+  handleNotifyReport,
+  handleNotifySupportTicket,
+  handleNotifyTharavaduChange,
+  handleNotifyChangeRequest,
+  handleNotifyPendingFtMember,
+  handleNotifyAgentApplication,
+  handleNotifyPayment,
+  handleNotifyAgentCashout,
+  handleNotifyAdminApprovalRequest,
+} = require("./admin_alerts");
+const adminDeps = { db, auth, admin };
+exports.notifyAdminSupportMessage = functions.firestore.document("support_messages/{messageId}")
+  .onCreate((snap, context) => handleNotifySupportMessage(adminDeps, snap, context));
+exports.notifyAdminDirectCall = functions.firestore.document("direct_calls/{callId}")
+  .onWrite((change, context) => handleNotifyDirectCall(adminDeps, change, context));
+exports.notifyAdminKurichiyarReport = functions.firestore.document("kurichiyar_reports/{reportId}")
+  .onCreate((snap, context) => handleNotifyReport(adminDeps, snap, context, "kurichiyar_reports"));
+exports.notifyAdminGeneralReport = functions.firestore.document("reports/{reportId}")
+  .onCreate((snap, context) => handleNotifyReport(adminDeps, snap, context, "reports"));
+exports.notifyAdminPostReport = functions.firestore.document("post_reports/{reportId}")
+  .onCreate((snap, context) => handleNotifyReport(adminDeps, snap, context, "post_reports"));
+exports.notifyAdminGroupMessageReport = functions.firestore.document("group_message_reports/{reportId}")
+  .onCreate((snap, context) => handleNotifyReport(adminDeps, snap, context, "group_message_reports"));
+exports.notifyAdminStatusReport = functions.firestore.document("status_reports/{reportId}")
+  .onCreate((snap, context) => handleNotifyReport(adminDeps, snap, context, "status_reports"));
+exports.notifyAdminSupportTicket = functions.firestore.document("support_tickets/{ticketId}")
+  .onCreate((snap, context) => handleNotifySupportTicket(adminDeps, snap, context));
+exports.notifyAdminTharavaduChange = functions.firestore.document("tharavadu_change_requests/{requestId}")
+  .onWrite((change, context) => handleNotifyTharavaduChange(adminDeps, change, context));
+exports.notifyAdminFamilyChange = functions.firestore.document("family_change_requests/{requestId}")
+  .onWrite((change, context) => handleNotifyChangeRequest(adminDeps, change, context, "family_change_requests"));
+exports.notifyAdminProfileChange = functions.firestore.document("profile_change_requests/{requestId}")
+  .onWrite((change, context) => handleNotifyChangeRequest(adminDeps, change, context, "profile_change_requests"));
+exports.notifyAdminPendingFtMember = functions.firestore.document("ft_members/{memberId}")
+  .onWrite((change, context) => handleNotifyPendingFtMember(adminDeps, change, context));
+exports.notifyAdminAgentApplication = functions.firestore.document("agents/{agentId}")
+  .onWrite((change, context) => handleNotifyAgentApplication(adminDeps, change, context));
+exports.notifyAdminUserPayment = functions.firestore.document("user_payments/{paymentId}")
+  .onWrite((change, context) => handleNotifyPayment(adminDeps, change, context, "user_payments"));
+exports.notifyAdminPayment = functions.firestore.document("payments/{paymentId}")
+  .onWrite((change, context) => handleNotifyPayment(adminDeps, change, context, "payments"));
+exports.notifyAdminManualPayment = functions.firestore.document("manual_payments/{paymentId}")
+  .onWrite((change, context) => handleNotifyPayment(adminDeps, change, context, "manual_payments"));
+exports.notifyAdminAgentCashout = functions.firestore.document("agent_cashout_requests/{requestId}")
+  .onWrite((change, context) => handleNotifyAgentCashout(adminDeps, change, context));
+exports.notifyAdminApprovalRequest = functions.firestore.document("admin_approval_requests/{requestId}")
+  .onWrite((change, context) => handleNotifyAdminApprovalRequest(adminDeps, change, context));
 const { sendMemberNotification } = require("./member_notifications");
+const {
+  notifyMemberInAppAndPush,
+  redactSensitiveText,
+} = require("./member_push_helper");
 exports.sendMemberNotification = functions.https.onRequest((req, res) =>
   cors(req, res, () => sendMemberNotification({ db, auth, admin }, req, res)));
 if (process.env.SKIP_ASK_KURICHIYAR_AI !== "true") {
@@ -33,17 +93,16 @@ if (process.env.SKIP_ASK_KURICHIYAR_AI !== "true") {
 const GMAIL_APP_PASS = defineSecret("GMAIL_APP_PASS");
 
 function createOtpTransporter() {
-  const user = String(process.env.GMAIL_USER || "").trim();
-  let pass = "";
+  const user = (process.env.GMAIL_USER || "").trim();
+  let rawPass = "";
   try {
     const secretVal = GMAIL_APP_PASS.value();
-    if (secretVal && String(secretVal).trim()) {
-      pass = String(secretVal).trim();
+    if (secretVal) {
+      rawPass = String(secretVal);
     }
   } catch (_) {}
-  if (!pass) {
-    pass = String(process.env.GMAIL_APP_PASS || "").trim();
-  }
+  const pass = (rawPass || process.env.GMAIL_APP_PASS || "").replace(/\s+/g, "");
+  console.log("[sendEmailOtp] SMTP config check:", { hasUser: Boolean(user), hasPass: Boolean(pass) });
   if (!user || !pass) {
     return null;
   }
@@ -83,7 +142,6 @@ const SUBSCRIPTION_PRODUCTS = Object.freeze({
 });
 
 const NON_SUBSCRIPTION_PRODUCTS = Object.freeze({
-  contact_unlock: { amount: OFFICIAL_PRICE_CATALOG.CONTACT_UNLOCK, purpose: "contact_unlock" },
   family_tree: { amount: OFFICIAL_PRICE_CATALOG.FAMILY_TREE, purpose: "family_tree" },
   lifetime_access: { amount: OFFICIAL_PRICE_CATALOG.LIFETIME_ACCESS, purpose: "lifetime_access" },
   kinship_scan: { amount: OFFICIAL_PRICE_CATALOG.LIFETIME_ACCESS, purpose: "kinship_scan" },
@@ -204,6 +262,9 @@ exports.createCashfreeOrder = functions.https.onRequest(async (req, res) => {
       const callerUid = decoded.uid;
       const emailUid = normalizedEmailUid(decoded);
       const productId = String(req.body?.product_id || "").trim().toLowerCase();
+      if (productId === "contact_unlock") {
+        return res.status(410).json({ error: "CONTACT_UNLOCK_RETIRED", message: "Contact access is included with an active Premium plan." });
+      }
       const subscriptionProduct = SUBSCRIPTION_PRODUCTS[productId];
       const otherProduct = NON_SUBSCRIPTION_PRODUCTS[productId];
       const registrationFeeProduct = productId === "registration_fee";
@@ -500,6 +561,7 @@ exports.cashfreeWebhook = functions.https.onRequest(async (req, res) => {
     const eventId = crypto.createHash("sha256").update(rawBody).digest("hex");
     const eventRef = db.collection("cashfree_webhook_events").doc(eventId);
 
+    let paidOrderInfo = null;
     const outcome = await db.runTransaction(async (transaction) => {
       const [orderSnap, eventSnap] = await Promise.all([
         transaction.get(orderRef),
@@ -608,8 +670,52 @@ exports.cashfreeWebhook = functions.https.onRequest(async (req, res) => {
       }, { merge: true });
       transaction.set(orderLockRef, { status: "PAID", updated_at: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
       transaction.create(eventRef, { order_id: orderId, payment_id: paymentId, result: "PAID", received_at: admin.firestore.FieldValue.serverTimestamp() });
+      paidOrderInfo = {
+        caller_uid: expectedOrder.caller_uid,
+        email_uid: expectedOrder.email_uid,
+        product_id: expectedOrder.product_id,
+        tier_id: expectedOrder.tier_id || null,
+        amount_inr: expectedOrder.amount_inr,
+        order_id: orderId,
+      };
       return "PAID";
     });
+
+    if (outcome === "PAID" && paidOrderInfo) {
+      const planLabels = {
+        gold: "Gold Membership",
+        diamond: "Diamond Membership",
+        platinum: "Platinum Membership",
+        lifetime: "Lifetime Plan",
+        contact_unlock: "Contact Unlock",
+        registration_fee: "Registration Fee",
+        coin_slot: "Coin Slot",
+        membership: "Membership",
+        guest_pass: "Guest Pass",
+        family_tree: "Family Tree Access",
+        lifetime_access: "Family Tree Access",
+        kinship_scan: "Kinship Scan",
+      };
+      const productKey = String(paidOrderInfo.tier_id || paidOrderInfo.product_id || "").toLowerCase();
+      const planName = planLabels[productKey] || "Payment";
+      const safeOrderId = String(paidOrderInfo.order_id || "").trim();
+      const amount = Number(paidOrderInfo.amount_inr || 0);
+      await notifyMemberInAppAndPush({
+        db,
+        auth,
+        admin,
+        recipientUid: paidOrderInfo.caller_uid || paidOrderInfo.email_uid,
+        candidateIds: [paidOrderInfo.caller_uid, paidOrderInfo.email_uid],
+        type: "payment_success",
+        title: "പേയ്‌മെന്റ് വിജയകരമായി പൂർത്തിയായി!",
+        body: `${planName} (₹${amount}) വിജയകരമായി സ്ഥിരീകരിച്ചു. ഓർഡർ: ${safeOrderId}`,
+        data: {
+          type: "payment_success",
+          order_id: safeOrderId,
+          product_id: productKey,
+        },
+      });
+    }
 
     if (outcome === "DUPLICATE_EVENT" || outcome === "ORDER_ALREADY_PAID") {
       return res.status(409).send("duplicate payment event");
@@ -727,7 +833,7 @@ async function verifyAdminPrivileges(userRecord, uid) {
   if (userRecord?.customClaims?.admin === true) return true;
   const email = userRecord?.emailVerified === true
     ? String(userRecord.email || "").trim().toLowerCase() : "";
-  if (email === "kurichar8@gmail.com") return true;
+  if (email === "kurichar8@gmail.com" || email === "matimonykuchiyar@gmail.com") return true;
   for (const id of [...new Set([uid, email].filter(Boolean))]) {
     const profile = await db.collection("kurichiyar_profiles").doc(id).get();
     if (profile.exists && ["admin", "super_admin"].includes(profile.data().role)) return true;
@@ -884,7 +990,7 @@ exports.unlockContact = functions.https.onRequest(async (req, res) => {
         });
       }
 
-      // 2. Verify premium only from the server-owned entitlement collection.
+      // 2. Verify Premium only from the server-owned entitlement collection.
       const entitlementSnap = await db.collection("subscription_entitlements").doc(canonicalUid).get();
       const entitlement = entitlementSnap.data() || {};
       const entitlementExpiry = entitlement.expires_at?.toDate
@@ -899,52 +1005,12 @@ exports.unlockContact = functions.https.onRequest(async (req, res) => {
         (entitlement.status === "active" && entitlementExpiry && entitlementExpiry > new Date())
       );
 
-      let isVerifiedUnlock = hasActivePremium;
-      let verifiedPayment = null;
-
-      // Contact unlocks require an unused, server-webhook-verified transaction.
-      if (!isVerifiedUnlock && paymentId) {
-        const paymentRef = db.collection("user_payments").doc(paymentId);
-        const paymentSnap = await paymentRef.get();
-        if (paymentSnap.exists) {
-          const pData = paymentSnap.data() || {};
-          const paymentOwnerMatches = pData.user_id === callerUid || pData.user_id === canonicalUid;
-          const paymentIsVerified = pData.webhook_verified === true &&
-            pData.verified_by === "SERVER_WEBHOOK" &&
-            (pData.status === "PAID" || pData.payment_status === "PAID") &&
-            String(pData.purpose || pData.payment_purpose || "").toLowerCase() === "contact_unlock" &&
-            Number(pData.amount) >= OFFICIAL_PRICE_CATALOG.CONTACT_UNLOCK &&
-            String(pData.currency || "INR").toUpperCase() === "INR";
-          const consumedTarget = pData.contact_unlock_target_id;
-          if (paymentOwnerMatches && paymentIsVerified &&
-              (!consumedTarget || consumedTarget === targetUserId)) {
-            await db.runTransaction(async (transaction) => {
-              const fresh = await transaction.get(paymentRef);
-              const freshData = fresh.data() || {};
-              if (!fresh.exists ||
-                  (freshData.contact_unlock_target_id &&
-                   freshData.contact_unlock_target_id !== targetUserId)) {
-                throw new Error("PAYMENT_ALREADY_USED");
-              }
-              transaction.set(paymentRef, {
-                contact_unlock_target_id: targetUserId,
-                contact_unlock_used_at: admin.firestore.FieldValue.serverTimestamp(),
-              }, { merge: true });
-            });
-            verifiedPayment = pData;
-            isVerifiedUnlock = true;
-          }
-        }
-      }
-
-      // If neither is present, check payment amount and require valid verified transaction
-      if (!isVerifiedUnlock) {
+      if (!hasActivePremium) {
         return res.status(402).json({
           success: false,
           unlocked: false,
-          error: "PAYMENT_REQUIRED",
-          requiredAmount: OFFICIAL_PRICE_CATALOG.CONTACT_UNLOCK,
-          message: "Please complete ₹49 contact unlock payment or upgrade to Premium."
+          error: "PREMIUM_REQUIRED",
+          message: "An active Premium plan is required to reveal contact details."
         });
       }
 
@@ -952,8 +1018,8 @@ exports.unlockContact = functions.https.onRequest(async (req, res) => {
       await db.collection("unlocked_contacts").doc(unlockDocId).set({
         user_id: callerUid,
         target_user_id: targetUserId,
-        amount: verifiedPayment ? Number(verifiedPayment.amount) : 0,
-        payment_id: paymentId || "VERIFIED_SERVER_ENTITLEMENT",
+        amount: 0,
+        payment_id: "VERIFIED_SERVER_ENTITLEMENT",
         verified_by: "SERVER_CLOUD_FUNCTION",
         unlocked_at: admin.firestore.FieldValue.serverTimestamp()
       }, { merge: true });
@@ -1044,19 +1110,50 @@ exports.getMaskedOrUnlockedContact = functions.https.onRequest(async (req, res) 
         }
       }
 
-      // Rule 3: Check unlocked_contacts collection
+      // Rule 3: Check unlocked_contacts collection (re-check target consent/active status)
       if (callerUid) {
         const unlockDocId = `${callerUid}_${targetUserId}`;
         const unlockSnap = await db.collection("unlocked_contacts").doc(unlockDocId).get();
         const legacyUnlock = targetSourceId !== targetUserId
           ? await db.collection("unlocked_contacts").doc(`${callerUid}_${targetSourceId}`).get() : null;
         if (unlockSnap.exists || legacyUnlock?.exists) {
+          if (!hasStrictApprovedConsent(targetData)) {
+            return res.status(200).json({
+              success: true,
+              isUnlocked: false,
+              unavailable: true,
+              phoneNumber: maskedPhone
+            });
+          }
           return res.status(200).json({
             success: true,
             isUnlocked: true,
             phoneNumber: realPhone
           });
         }
+      }
+
+      // Rule 4: Active Premium entitlement grants contact access directly.
+      const canonicalUid = callerEmail || callerUid;
+      const entitlementSnap = await db.collection("subscription_entitlements").doc(canonicalUid).get();
+      const entitlement = entitlementSnap.data() || {};
+      const entitlementExpiry = entitlement.expires_at?.toDate
+        ? entitlement.expires_at.toDate()
+        : (entitlement.expires_at ? new Date(entitlement.expires_at) : null);
+      const hasActivePremium = entitlementSnap.exists &&
+        entitlement.email_uid === canonicalUid &&
+        entitlement.payment_verified === true &&
+        entitlement.verified_by === "SERVER_PAYMENT_VERIFIER" &&
+        (entitlement.is_lifetime_paid === true ||
+          (entitlement.status === "active" && entitlementExpiry && entitlementExpiry > new Date()));
+      const callerProfileSnap = await db.collection("kurichiyar_profiles").doc(canonicalUid).get();
+      if (hasActivePremium && callerProfileSnap.exists && hasStrictApprovedConsent(callerProfileSnap.data())) {
+        return res.status(200).json({
+          success: true,
+          isUnlocked: true,
+          isPremium: true,
+          phoneNumber: realPhone
+        });
       }
 
       // Default: Return ONLY masked phone number
@@ -1155,13 +1252,44 @@ exports.adminReviewProfile = functions.https.onRequest(async (req, res) => {
         return res.status(403).json({ success: false, error: "Insufficient permissions for profile review" });
       }
 
-      const { targetUserId, status, rejectionReason } = req.body || {};
-      if (!targetUserId || !status) {
-        return res.status(400).json({ success: false, error: "targetUserId and status are required" });
+      const {
+        targetUserId,
+        status,
+        action,
+        rejectionReason,
+        admin_custom_note,
+        custom_note,
+      } = req.body || {};
+      const rawAction = String(action || status || "").trim().toLowerCase();
+      if (!targetUserId || !rawAction) {
+        return res.status(400).json({ success: false, error: "targetUserId and status or action are required" });
       }
 
-      const normalizedStatus = String(status).toUpperCase();
-      const isApproved = normalizedStatus === "APPROVED";
+      const isApproveAction = rawAction === "approved" || rawAction === "approve" || rawAction === "approve_photo";
+      const isRejectAction = rawAction === "rejected" || rawAction === "reject" || rawAction === "reject_photo";
+      const isNoteOnlyAction = rawAction === "update_note" ||
+        rawAction === "set_note" ||
+        rawAction === "send_note" ||
+        rawAction === "admin_note" ||
+        rawAction === "update_photo_note";
+      const isPhotoOnlyAction = rawAction === "approve_photo" || rawAction === "reject_photo";
+
+      const rawCustomNote = admin_custom_note !== undefined ? admin_custom_note : custom_note;
+      const customNote = rawCustomNote !== undefined && rawCustomNote !== null
+        ? String(rawCustomNote).trim()
+        : "";
+      if (isNoteOnlyAction && !customNote) {
+        return res.status(400).json({ success: false, error: "admin_custom_note is required for note updates" });
+      }
+
+      const normalizedStatus = isApproveAction
+        ? "APPROVED"
+        : isRejectAction
+          ? "REJECTED"
+          : isNoteOnlyAction
+            ? "NOTE_UPDATED"
+            : String(status || action).trim().toUpperCase();
+      const isApproved = isApproveAction;
 
       const targetIds = new Set([String(targetUserId).trim()]);
       let resolvedEmail = "";
@@ -1186,7 +1314,7 @@ exports.adminReviewProfile = functions.https.onRequest(async (req, res) => {
             if (lookup.data().auth_uid) targetIds.add(String(lookup.data().auth_uid).trim());
           }
         } catch (_) {}
-        if (isApproved) {
+        if (isApproved && !isPhotoOnlyAction) {
           for (const col of ["kurichiyar_profiles", "users", "profiles", "approvals", "approved_emails"]) {
             try {
               const qSnap = await db.collection(col).where("email", "==", resolvedEmail).get();
@@ -1198,7 +1326,83 @@ exports.adminReviewProfile = functions.https.onRequest(async (req, res) => {
         }
       }
 
+      if (isNoteOnlyAction) {
+        const noteUpdates = {
+          photo_admin_custom_note: customNote,
+          photo_admin_note_updated_at: admin.firestore.FieldValue.serverTimestamp(),
+          reviewed_by: reviewerUid,
+          reviewed_at: admin.firestore.FieldValue.serverTimestamp(),
+          updated_at: admin.firestore.FieldValue.serverTimestamp(),
+        };
+        const batch = db.batch();
+        for (const id of targetIds) {
+          if (!id) continue;
+          for (const col of ["kurichiyar_profiles", "users", "profiles"]) {
+            batch.set(db.collection(col).doc(id), noteUpdates, { merge: true });
+          }
+        }
+        const auditRef = db.collection("activity_logs").doc();
+        batch.set(auditRef, {
+          action: "PHOTO_ADMIN_NOTE_UPDATED",
+          target_user_id: targetUserId,
+          email_uid: resolvedEmail || null,
+          performed_by: reviewerUid,
+          timestamp: admin.firestore.FieldValue.serverTimestamp(),
+          metadata: { hasCustomNote: true },
+        });
+        await batch.commit();
+        const noteRecipientIds = Array.from(targetIds).filter(Boolean);
+        await notifyMemberInAppAndPush({
+          db,
+          auth,
+          admin,
+          recipientUid: noteRecipientIds[0] || String(targetUserId).trim(),
+          candidateIds: noteRecipientIds,
+          type: "account_correction",
+          title: "അഡ്മിനിൽ നിന്ന് പുതിയ നിർദ്ദേശം ലഭിച്ചു",
+          body: redactSensitiveText(customNote).slice(0, 200),
+          data: { type: "account_correction" },
+        });
+        return res.status(200).json({
+          success: true,
+          message: `Admin photo note updated for ${targetUserId}.`,
+        });
+      }
+
+      let targetProfile = null;
+      try {
+        const targetSnap = await db.collection("kurichiyar_profiles")
+          .doc(String(targetUserId).trim()).get();
+        if (targetSnap.exists) targetProfile = targetSnap.data() || {};
+      } catch (_) {}
+      const isRegistrationDraft = targetProfile &&
+        (targetProfile.is_registration_photo_pending === true ||
+         String(targetProfile.verification_status || "").toLowerCase() === "draft");
+      const keepDraftFields = isRegistrationDraft || isPhotoOnlyAction;
+      const photoStatus = isApproved ? "approved" : "rejected";
+
       const updates = {
+        photo_review_status: photoStatus,
+        photo_moderation_status: photoStatus,
+        photo_status: photoStatus,
+        is_registration_photo_pending: false,
+        ...(isApproved ? {
+          photo_rejection_reason: admin.firestore.FieldValue.delete(),
+          photo_admin_custom_note: admin.firestore.FieldValue.delete(),
+          photo_admin_note_updated_at: admin.firestore.FieldValue.delete(),
+        } : isRejectAction ? {
+          photo_rejection_reason: String(rejectionReason || "").trim() || "ഫോട്ടോ അംഗീകരിച്ചില്ല.",
+          photo_rejection_count: admin.firestore.FieldValue.increment(1),
+          ...(customNote ? {
+            photo_admin_custom_note: customNote,
+            photo_admin_note_updated_at: admin.firestore.FieldValue.serverTimestamp(),
+          } : {}),
+        } : {
+          photo_rejection_reason: String(rejectionReason || "").trim() || "ഫോട്ടോ അംഗീകരിച്ചില്ല.",
+        }),
+        ...(keepDraftFields ? {
+          verification_status: (targetProfile && targetProfile.verification_status) || "draft",
+        } : {
         approval_status: normalizedStatus,
         account_status: normalizedStatus,
         registration_status: normalizedStatus,
@@ -1224,6 +1428,7 @@ exports.adminReviewProfile = functions.https.onRequest(async (req, res) => {
           mode: admin.firestore.FieldValue.delete(),
           user_mode: admin.firestore.FieldValue.delete(),
         } : {}),
+        }),
         reviewed_by: reviewerUid,
         reviewed_at: admin.firestore.FieldValue.serverTimestamp(),
         updated_at: admin.firestore.FieldValue.serverTimestamp()
@@ -1233,7 +1438,7 @@ exports.adminReviewProfile = functions.https.onRequest(async (req, res) => {
         updates.email_uid = resolvedEmail;
       }
 
-      if (rejectionReason) {
+      if (rejectionReason && !isApproved) {
         updates.rejection_reason = rejectionReason;
       }
 
@@ -1244,7 +1449,7 @@ exports.adminReviewProfile = functions.https.onRequest(async (req, res) => {
           batch.set(db.collection(col).doc(id), updates, { merge: true });
         }
       }
-      if (resolvedEmail) {
+      if (resolvedEmail && !keepDraftFields) {
         batch.set(db.collection("email_lookup").doc(resolvedEmail), {
           email: resolvedEmail,
           email_uid: resolvedEmail,
@@ -1263,13 +1468,58 @@ exports.adminReviewProfile = functions.https.onRequest(async (req, res) => {
         email_uid: resolvedEmail || null,
         performed_by: reviewerUid,
         timestamp: admin.firestore.FieldValue.serverTimestamp(),
-        metadata: { status: normalizedStatus, rejectionReason: rejectionReason || null }
+        metadata: {
+          status: normalizedStatus,
+          action: rawAction,
+          rejectionReason: rejectionReason || null,
+          hasCustomNote: Boolean(customNote),
+        }
       });
 
       await batch.commit();
 
+      const memberCandidateIds = Array.from(targetIds).filter(Boolean);
+      const primaryRecipient = memberCandidateIds[0] || String(targetUserId).trim();
+      if (isApproved) {
+        const approveType = keepDraftFields ? "photo_approved" : "profile_approved";
+        await notifyMemberInAppAndPush({
+          db,
+          auth,
+          admin,
+          recipientUid: primaryRecipient,
+          candidateIds: memberCandidateIds,
+          type: approveType,
+          title: keepDraftFields
+            ? "നിങ്ങളുടെ ഫോട്ടോ അംഗീകരിച്ചു!"
+            : "നിങ്ങളുടെ പ്രൊഫൈൽ അംഗീകരിച്ചു!",
+          body: keepDraftFields
+            ? "Step 8 ഫോട്ടോ പരിശോധന പൂർത്തിയായി. ഇനി അടുത്ത ഘട്ടത്തിലേക്ക് പോകാം."
+            : "അഭിനന്ദനങ്ങൾ! നിങ്ങളുടെ കുറിച്ച്യർ മാട്രിമോണി പ്രൊഫൈൽ സജീവമായി.",
+          data: { type: approveType },
+        });
+      } else if (isRejectAction) {
+        const userReason = redactSensitiveText(
+          String(rejectionReason || "").trim() || "ഫോട്ടോ / പ്രൊഫൈൽ തിരുത്തൽ ആവശ്യമാണ്."
+        ).slice(0, 160);
+        const noteSuffix = customNote
+          ? ` — ${redactSensitiveText(customNote).slice(0, 120)}`
+          : "";
+        await notifyMemberInAppAndPush({
+          db,
+          auth,
+          admin,
+          recipientUid: primaryRecipient,
+          candidateIds: memberCandidateIds,
+          type: "photo_rejected",
+          title: "ഫോട്ടോ / പ്രൊഫൈൽ തിരുത്തൽ ആവശ്യമാണ്",
+          body: `${userReason}${noteSuffix}`,
+          data: { type: "photo_rejected" },
+        });
+      }
+
       return res.status(200).json({
         success: true,
+        photo_review_status: photoStatus,
         message: `Profile ${targetUserId} status updated to ${normalizedStatus}.`
       });
     } catch (error) {
@@ -1846,6 +2096,104 @@ exports.dispatchAiToolCall = functions.https.onRequest(async (req, res) => {
       }
     } catch (error) {
       console.error("[dispatchAiToolCall] Fatal Error:", error);
+      return res.status(500).json({ success: false, error: error.message });
+    }
+  });
+});
+
+exports.getAdminUserStats = functions.https.onRequest((req, res) => {
+  return cors(req, res, async () => {
+    try {
+      if (req.method === "OPTIONS") {
+        return res.status(204).send("");
+      }
+
+      const authHeader = req.headers.authorization || "";
+      if (!authHeader.startsWith("Bearer ")) {
+        return res.status(401).json({ success: false, error: "Unauthorized: Missing token" });
+      }
+
+      const idToken = authHeader.split("Bearer ")[1];
+      const decodedToken = await admin.auth().verifyIdToken(idToken);
+      const email = String(decodedToken.email || "").toLowerCase().trim();
+      const isAdmin = decodedToken.admin === true ||
+        decodedToken.role === "admin" ||
+        decodedToken.role === "super_admin" ||
+        email === "kurichar8@gmail.com" ||
+        email === "support@kurichiyar.com";
+
+      if (!isAdmin) {
+        return res.status(403).json({ success: false, error: "Forbidden: Admin access required" });
+      }
+
+      let totalAuthUsers = 0;
+      let registeredUsers = 0;
+      let anonymousGuests = 0;
+      let activeToday = 0;
+
+      const todayStr = new Date().toISOString().split("T")[0];
+
+      let pageToken;
+      do {
+        const listResult = await admin.auth().listUsers(1000, pageToken);
+        for (const user of listResult.users) {
+          totalAuthUsers++;
+
+          const hasEmail = Boolean(user.email && user.email.trim());
+          const hasPhone = Boolean(user.phoneNumber && user.phoneNumber.trim());
+          const hasProviders = Array.isArray(user.providerData) && user.providerData.length > 0;
+
+          if (hasEmail || hasPhone || hasProviders) {
+            registeredUsers++;
+          } else {
+            anonymousGuests++;
+          }
+
+          if (user.metadata && user.metadata.lastSignInTime) {
+            const lastSignInStr = new Date(user.metadata.lastSignInTime).toISOString().split("T")[0];
+            if (lastSignInStr === todayStr) {
+              activeToday++;
+            }
+          }
+        }
+        pageToken = listResult.pageToken;
+      } while (pageToken);
+
+      let totalProfiles = 0;
+      let approvedProfiles = 0;
+      let totalVisitors = 0;
+
+      try {
+        const profSnap = await admin.firestore().collection("kurichiyar_profiles").count().get();
+        totalProfiles = profSnap.data().count;
+      } catch (_) {}
+
+      try {
+        const apprSnap = await admin.firestore().collection("kurichiyar_profiles")
+          .where("status", "==", "approved").count().get();
+        approvedProfiles = apprSnap.data().count;
+      } catch (_) {}
+
+      try {
+        const visSnap = await admin.firestore().collection("visitors").count().get();
+        totalVisitors = visSnap.data().count;
+      } catch (_) {}
+
+      return res.status(200).json({
+        success: true,
+        stats: {
+          totalAuthUsers: totalAuthUsers,
+          registeredUsers: registeredUsers,
+          anonymousGuests: anonymousGuests,
+          activeToday: activeToday,
+          totalProfiles: totalProfiles,
+          approvedProfiles: approvedProfiles,
+          totalVisitors: totalVisitors,
+        },
+        timestamp: new Date().toISOString(),
+      });
+    } catch (error) {
+      console.error("[getAdminUserStats] Error:", error);
       return res.status(500).json({ success: false, error: error.message });
     }
   });

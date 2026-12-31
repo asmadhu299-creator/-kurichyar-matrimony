@@ -202,6 +202,7 @@ class TharavaduElectionService {
         title: AppStrings.byLang(activeAppLang(), 'notifElectionRunoffTitle'),
         body: AppStrings.byLang(activeAppLang(), 'notifElectionRunoffBody',
             args: {'clan': currentElection.clanName}),
+        type: 'kym_ch_tharavadu_feed',
       );
       return;
     }
@@ -299,6 +300,7 @@ class TharavaduElectionService {
       title: AppStrings.byLang(activeAppLang(), 'notifElectionWinnerTitle'),
       body: AppStrings.byLang(activeAppLang(), 'notifElectionWinnerBody',
           args: {'clan': election.clanName, 'winner': winner.name}),
+      type: 'kym_ch_tharavadu_feed',
     );
   }
 

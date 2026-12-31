@@ -85,7 +85,9 @@ class _MyAppState extends State<MyApp> {
         ChangeNotifierProvider(create: (_) => AppConfigProvider()),
         ChangeNotifierProvider.value(value: FeatureToggleService.instance),
         ChangeNotifierProvider(create: (_) => NotificationProvider()..init()),
-        ChangeNotifierProvider(create: (_) => UnlockedContactsProvider()),
+        ChangeNotifierProvider(
+          create: (_) => UnlockedContactsProvider()..initializeForAuth(),
+        ),
       ],
       child: const KurichiyarMatrimonyApp(),
     );

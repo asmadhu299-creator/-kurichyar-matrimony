@@ -488,7 +488,18 @@ class PaymentService {
         // Success SDK return
         (String returnOrderId) async {
           debugPrint('[PaymentService] SDK Return for order $returnOrderId. Verifying on server...');
-          final isVerified = await verifyOrderStatus(returnOrderId, cleanId);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Confirming payment…'),
+                duration: Duration(seconds: 16),
+              ),
+            );
+          }
+          final isVerified = await verifyOrderStatusWithRetry(returnOrderId, cleanId);
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          }
           if (isVerified) {
             final result = context.mounted
                 ? await _handleSuccess(
@@ -509,7 +520,7 @@ class PaymentService {
               _activePaymentCompleter!.complete(result);
             }
           } else {
-            final msg = 'Payment could not be verified on the server. Transaction status pending or failed.';
+            final msg = 'Payment confirmation is still pending. Check your Premium status before trying again.';
             if (context.mounted) {
               _handleFailure(context, params, returnOrderId, serverEnforcedAmount, msg);
             } else {
@@ -832,6 +843,20 @@ class PaymentService {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Allows the Cashfree webhook a short bounded window to record the paid
+  /// state before treating the SDK return as unconfirmed.
+  Future<bool> verifyOrderStatusWithRetry(
+    String orderId, [
+    String? userId,
+    String? planType,
+  ]) async {
+    for (var attempt = 0; attempt < 7; attempt++) {
+      if (await verifyOrderStatus(orderId, userId, planType)) return true;
+      if (attempt < 6) await Future<void>.delayed(const Duration(seconds: 2));
+    }
+    return false;
   }
 
   /// Internal handler when payment is successfully confirmed.
@@ -1222,144 +1247,22 @@ class PaymentService {
   // Backward-Compatible Convenience APIs
   // ---------------------------------------------------------------------------
 
-  /// Initiates contact unlock workflow with Cashfree gateway checkout for ₹49.
-  /// Strictly verifies payment status and updates [UnlockedContactsProvider] upon success.
+  /// Legacy entry point retained for source compatibility. Contact access is
+  /// Premium-only and must never start a per-contact payment.
   Future<bool> unlockContact({
     required BuildContext context,
     required String targetUserId,
     String? targetPhoneNumber,
     double amount = 49.0,
   }) async {
-    final currentAuthUser = Firebase.apps.isNotEmpty
-        ? FirebaseAuth.instance.currentUser
-        : null;
-
-    if (currentAuthUser == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please log in to unlock contact numbers.'),
-          backgroundColor: Colors.redAccent,
-        ),
-      );
-      return false;
-    }
-
-    final currentUserId = currentAuthUser.uid;
-    final unlockedProvider = Provider.of<UnlockedContactsProvider>(
-      context,
-      listen: false,
-    );
-
-    // 1. Prevent duplicate unlock charges
-    if (unlockedProvider.isUnlocked(targetUserId)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Contact is already unlocked!'),
-          backgroundColor: Colors.green,
-        ),
-      );
-      return true;
-    }
-
-    // 2. Show confirmation dialog
-    final bool? proceed = await showDialog<bool>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
-          children: [
-            Icon(Icons.phone_locked, color: Color(0xFF000080)),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Unlock Contact Details',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Unlock direct phone number & contact access for this profile permanently.',
-                style: TextStyle(fontSize: 14),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.amber.shade50,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.amber.shade300),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Contact Unlock Fee:', style: TextStyle(fontWeight: FontWeight.w600)),
-                    Text(
-                      '₹${amount.toStringAsFixed(0)}',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF000080)),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                '• One-time payment per profile\n• Instant full access with direct Call & Copy',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx, false),
-            child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
-          ),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF000080),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () => Navigator.pop(dialogCtx, true),
-            icon: const Icon(Icons.payment, size: 18),
-            label: Text('Pay ₹${amount.toStringAsFixed(0)} Now'),
-          ),
-        ],
-      ),
-    );
-
-    if (proceed != true) return false;
     if (!context.mounted) return false;
-
-    // 3. Trigger unified payment workflow
-    final result = await processPayment(
-      context,
-      PaymentParams(
-        amount: amount,
-        purpose: 'Contact Unlock (Target: $targetUserId)',
-        userId: currentUserId,
-        orderIdPrefix: 'UNLOCK',
-        planTier: 'contact_unlock',
-        showSuccessDialog: true,
-        successTitle: 'Contact Unlocked!',
-        successSubtitle: 'Payment verified successfully. Full contact details are now unlocked permanently!',
-        onSuccess: (res) async {
-          await unlockedProvider.unlockContact(
-            currentUserId: currentUserId,
-            targetUserId: targetUserId,
-            amount: amount,
-            paymentId: res.orderId,
-          );
-        },
-      ),
+    final authUser = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser;
+    if (authUser == null || authUser.isAnonymous) return false;
+    final unlockedProvider = Provider.of<UnlockedContactsProvider>(context, listen: false);
+    return unlockedProvider.unlockContact(
+      currentUserId: authUser.uid,
+      targetUserId: targetUserId,
     );
-
-    return result.isSuccess;
   }
 
   /// Opens drop checkout with an existing session ID.

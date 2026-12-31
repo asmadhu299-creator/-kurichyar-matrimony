@@ -1,4 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/cloud_functions_service.dart';
 
@@ -8,6 +11,27 @@ class UnlockedContactsProvider extends ChangeNotifier {
   final Set<String> _unlockedUserIds = {};
   bool _isLoading = false;
   String? _currentUserId;
+  final Set<String> _unlockRequestsInFlight = <String>{};
+  StreamSubscription<User?>? _authSubscription;
+
+  bool _isWatchingAuth = false;
+
+  void initializeForAuth() {
+    if (_isWatchingAuth) return;
+    if (Firebase.apps.isEmpty) return;
+    _isWatchingAuth = true;
+    _authSubscription = FirebaseAuth.instance.authStateChanges().listen((user) {
+      if (user == null || user.isAnonymous) {
+        clear();
+      } else {
+        unawaited(fetchUnlockedContacts(user.uid));
+      }
+    });
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null && !user.isAnonymous) {
+      unawaited(fetchUnlockedContacts(user.uid));
+    }
+  }
 
   Set<String> get unlockedUserIds => Set.unmodifiable(_unlockedUserIds);
   bool get isLoading => _isLoading;
@@ -49,7 +73,7 @@ class UnlockedContactsProvider extends ChangeNotifier {
     }
   }
 
-  /// Locally marks [targetUserId] as unlocked immediately for reactive UI updates.
+  /// Marks [targetUserId] unlocked only after server confirmation.
   void markUnlockedLocal(String targetUserId) {
     if (targetUserId.isNotEmpty && !_unlockedUserIds.contains(targetUserId)) {
       _unlockedUserIds.add(targetUserId);
@@ -65,9 +89,7 @@ class UnlockedContactsProvider extends ChangeNotifier {
     String? paymentId,
   }) async {
     if (currentUserId.isEmpty || targetUserId.isEmpty) return false;
-
-    // Immediately update local state so UI updates without delay
-    markUnlockedLocal(targetUserId);
+    if (!_unlockRequestsInFlight.add(targetUserId)) return false;
 
     try {
       // 1. Invoke secure server-side Cloud Function
@@ -78,38 +100,22 @@ class UnlockedContactsProvider extends ChangeNotifier {
       );
 
       if (result['unlocked'] == true) {
+        markUnlockedLocal(targetUserId);
+        await fetchUnlockedContacts(currentUserId);
         debugPrint(
           '[UnlockedContactsProvider] Contact $targetUserId successfully unlocked via Cloud Function',
         );
         return true;
       }
+      return false;
     } catch (e) {
       debugPrint(
-        '[UnlockedContactsProvider] Cloud function unlock failed ($e), attempting direct fallback...',
+        '[UnlockedContactsProvider] Cloud function unlock failed: $e',
       );
+    } finally {
+      _unlockRequestsInFlight.remove(targetUserId);
     }
-
-    try {
-      final docId = '${currentUserId}_$targetUserId';
-      await FirebaseFirestore.instance.collection('unlocked_contacts').doc(docId).set({
-        'user_id': currentUserId,
-        'target_user_id': targetUserId,
-        'amount': amount,
-        'payment_id':
-            paymentId ?? 'CF_${DateTime.now().millisecondsSinceEpoch}',
-        'unlocked_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-
-      debugPrint(
-        '[UnlockedContactsProvider] Contact $targetUserId persisted to Firestore for user $currentUserId',
-      );
-      return true;
-    } catch (e) {
-      debugPrint(
-        '[UnlockedContactsProvider] Firestore write completed or blocked by rules: $e',
-      );
-      return true;
-    }
+    return false;
   }
 
   /// Resets state on logout
@@ -118,5 +124,11 @@ class UnlockedContactsProvider extends ChangeNotifier {
     _currentUserId = null;
     _isLoading = false;
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    super.dispose();
   }
 }

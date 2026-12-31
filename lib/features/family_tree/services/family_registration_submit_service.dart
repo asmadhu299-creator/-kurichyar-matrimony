@@ -92,18 +92,13 @@ class FamilyRegistrationSubmitService {
     for (int i = 0; i < childrenList.length; i++) {
       final c = childrenList[i];
       final cController = c['name_controller'] as TextEditingController?;
-      final cPhoneController =
-          c['phone_controller'] as TextEditingController?;
       final cName = cController?.text.trim() ?? '';
-      final cPhone = cPhoneController?.text.trim() ?? '';
       final cDob = c['dob'] as DateTime?;
       final cTime = c['time'] as TimeOfDay?;
       final cTimeString = cTime?.format(context);
 
       serializedChildren.add({
         'name': cName,
-        'phone': cPhone.isNotEmpty ? cPhone : null,
-        'phone_clean': cPhone.isNotEmpty ? cleanPhoneNumber(cPhone) : null,
         'gender': c['gender'] ?? 'Male',
         'is_deceased': c['is_deceased'] == true,
         'isDeceased': c['is_deceased'] == true,
@@ -391,10 +386,6 @@ class FamilyRegistrationSubmitService {
       'name': name,
       'nickname': nickname,
       'gender': gender,
-      'email': email,
-      'phone': phoneRaw,
-      'phone_clean': phoneClean,
-      'house_name': houseName,
       'father_id': resolvedFatherId,
       'fatherId': resolvedFatherId,
       'father_uid': resolvedFatherId,
@@ -449,7 +440,6 @@ class FamilyRegistrationSubmitService {
         'is_deceased': motherIsDeceased,
         'isDeceased': motherIsDeceased,
       },
-      if (password.isNotEmpty) 'password': password,
       'panthi_tharavadu': fatherCat == 'Panthi'
           ? fatherTharavaduName
           : (motherCat == 'Panthi'
@@ -506,10 +496,6 @@ class FamilyRegistrationSubmitService {
       'husband_uid': isFemale ? linkedHusbandUid : null,
       'wife_uid': !isFemale ? linkedHusbandUid : null,
       'wife_name': (isMarried && !isFemale) ? wifeName : null,
-      'wife_phone': (isMarried && !isFemale && wifePhoneRaw.isNotEmpty)
-          ? wifePhoneRaw
-          : null,
-      'wife_phone_clean': (isMarried && !isFemale) ? wifePhoneClean : null,
       'wife_tharavadu_id': (isMarried &&
               !isFemale &&
               selectedWifeTharavadu != null)
@@ -557,11 +543,35 @@ class FamilyRegistrationSubmitService {
         FirebaseFirestore.instance.collection('ft_members').doc(uid);
     batch.set(selfRef, memberMap, SetOptions(merge: true));
 
-    // Also sync to users collection
+    // Store private contact details ONLY in owner/admin-restricted collection.
+    final privateContactsRef =
+        FirebaseFirestore.instance.collection('ft_private_contacts').doc(uid);
+    batch.set(
+      privateContactsRef,
+      {
+        'uid': uid,
+        if (email.trim().isNotEmpty) 'email': email.trim(),
+        if (phoneRaw.trim().isNotEmpty) 'phone': phoneRaw.trim(),
+        if (phoneClean.trim().isNotEmpty) 'phone_clean': phoneClean.trim(),
+        if (houseName.trim().isNotEmpty) 'house_name': houseName.trim(),
+        if (isMarried && !isFemale && wifePhoneRaw.trim().isNotEmpty)
+          'wife_phone': wifePhoneRaw.trim(),
+        if (isMarried && !isFemale && wifePhoneClean != null && wifePhoneClean.isNotEmpty)
+          'wife_phone_clean': wifePhoneClean,
+        'updated_at': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true),
+    );
+
+    // Also sync to users collection (owner/admin readable only; never store plaintext password)
     final userRef =
         FirebaseFirestore.instance.collection('users').doc(uid);
     batch.set(userRef, {
       ...memberMap,
+      if (email.trim().isNotEmpty) 'email': email.trim(),
+      if (phoneRaw.trim().isNotEmpty) 'phone': phoneRaw.trim(),
+      if (phoneClean.trim().isNotEmpty) 'phone_clean': phoneClean.trim(),
+      if (houseName.trim().isNotEmpty) 'house_name': houseName.trim(),
       'father_name': fatherName,
       'fatherName': fatherName,
       'father_full_name': fatherName,
@@ -625,8 +635,6 @@ class FamilyRegistrationSubmitService {
             'wife_uid': uid,
             'linked_spouse_uid': uid,
             'is_spouse_linked': true,
-            'wife_phone': phoneRaw.isNotEmpty ? phoneRaw : null,
-            'wife_phone_clean': phoneClean.isNotEmpty ? phoneClean : null,
             'spouse_linked_at': FieldValue.serverTimestamp(),
           },
           SetOptions(merge: true));

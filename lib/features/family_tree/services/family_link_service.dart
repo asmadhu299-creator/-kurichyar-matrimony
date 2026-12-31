@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../../core/data/tharavadu_data.dart';
+import '../../clan_feed/tharavadu_list.dart';
 import '../../../core/services/support_contact_service.dart';
 import '../../../core/services/notification_recipient_guard.dart';
 
@@ -406,7 +406,7 @@ class FamilyLinkService {
   static String? _resolveTharavaduNameFromId(String? id) {
     if (id == null || id.trim().isEmpty) return null;
     final intId = int.tryParse(id.trim());
-    for (final item in TharavaduData.baselineList) {
+    for (final item in TharavaduService.tharavadList) {
       if (intId != null && item['id'] == intId) {
         return item['name_ml']?.toString() ?? item['name']?.toString();
       }
@@ -1984,11 +1984,7 @@ class FamilyLinkService {
                 'message': 'Cannot send a family link request to the same account.',
               };
             }
-            await _firestore
-                .collection('users')
-                .doc(targetUid)
-                .collection('notifications')
-                .add({
+            final linkNotifData = <String, dynamic>{
               'title': 'കുടുംബബന്ധ ലിങ്കിംഗ് അഭ്യർത്ഥന',
               'body': '$senderName ($senderTharavadu) താങ്കളെ കുടുംബവൃക്ഷത്തിൽ $sibRoleTitle ആയി ബന്ധിപ്പിക്കാൻ ആഗ്രഹിക്കുന്നു. നിങ്ങൾ ആങ്ങളയാണോ പെങ്ങളാണോ എന്ന് സ്ഥിരീകരിക്കുക.',
               'type': 'family_link_request',
@@ -1996,6 +1992,15 @@ class FamilyLinkService {
               'sender_uid': senderUid,
               'created_at': FieldValue.serverTimestamp(),
               'is_read': false,
+            };
+            await _firestore
+                .collection('users')
+                .doc(targetUid)
+                .collection('notifications')
+                .add(linkNotifData);
+            await _firestore.collection('notifications').add({
+              'user_id': targetUid,
+              ...linkNotifData,
             });
           } catch (_) {}
         }

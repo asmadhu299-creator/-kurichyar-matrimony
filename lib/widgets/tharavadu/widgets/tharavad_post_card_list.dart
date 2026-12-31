@@ -13,6 +13,7 @@ import '../../../core/services/compatibility_filter_service.dart';
 import '../../../core/services/matching_service.dart';
 import '../../../core/services/tharavadu_likes_sync_service.dart';
 import '../../../core/services/notification_manager.dart';
+import '../../../core/services/public_contact_sanitizer.dart';
 import '../../../core/localization/app_lang.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../core/services/tharavadu_presence_service.dart';
@@ -567,6 +568,7 @@ class _TharavadPostCardListState extends State<TharavadPostCardList> {
             'clan': widget.clan.name,
             'likes': '$maxLikes',
           }),
+          type: 'kym_ch_tharavadu_feed',
         );
       }
     }
@@ -783,7 +785,7 @@ class _TharavadPostCardListState extends State<TharavadPostCardList> {
                   IconButton(
                     icon: const Icon(Icons.send, color: Color(0xFF000080)),
                     onPressed: () async {
-                      final text = commentController.text.trim();
+                      final text = PublicContactSanitizer.redact(commentController.text.trim());
                       if (text.isNotEmpty) {
                         setState(() {
                           comments.add(text);

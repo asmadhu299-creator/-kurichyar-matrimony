@@ -18,7 +18,7 @@ class WhatsAppService {
       final otp = (100000 + Random().nextInt(900000)).toString();
       _lastGeneratedOtp = otp;
       _lastPhone = phoneNumber;
-      debugPrint('Support OTP generated for $phoneNumber: $otp');
+      debugPrint('Support OTP generated.');
       await Future.delayed(const Duration(milliseconds: 500));
       return true;
     } catch (e) {
@@ -27,13 +27,13 @@ class WhatsAppService {
     }
   }
 
-  /// Verifies the OTP entered by the user.
+  /// Verifies the OTP entered by the user. Fails closed without hardcoded bypasses.
   bool verifyOTP(String phoneNumber, String otp) {
-    if (_lastPhone == phoneNumber &&
-        (_lastGeneratedOtp == otp || otp == '123456')) {
-      return true;
+    final expected = _lastGeneratedOtp;
+    if (expected == null || expected.isEmpty || phoneNumber.trim().isEmpty) {
+      return false;
     }
-    return false;
+    return _lastPhone == phoneNumber && expected == otp.trim();
   }
 
   /// Opens the In-App Admin Support Chat screen instead of WhatsApp.

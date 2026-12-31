@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../../core/localization/app_strings.dart';
-import '../../../core/backend/canonical_identity.dart';
 import '../../../core/models/models.dart';
 import '../../../core/services/matching_service.dart';
 import '../../../core/widgets/watermarked_image.dart';
 import '../../../core/widgets/fullscreen_image_viewer.dart';
 import '../../../core/security/guest_security_service.dart';
-import '../../../core/services/profile_email_lookup_helper.dart';
 import '../../../core/utils/photo_helper.dart';
 
 
@@ -200,13 +198,13 @@ class ProfileHeaderWidget extends StatelessWidget {
               const SizedBox(height: 4),
               Builder(
                 builder: (_) {
-                  final displayId = CanonicalIdentity.resolveEmailUid(
-                    email: profile.email,
-                    fallbackUid: profile.id,
-                    rawData: profile.rawProfileData,
-                  );
+                  final rawId = profile.id.trim();
+                  final isEmailLike = rawId.contains('@');
+                  final displayCode = isEmailLike || rawId.isEmpty
+                      ? 'KYM-${rawId.codeUnits.fold<int>(0, (a, b) => (a * 31 + b) & 0x7FFFFFFF).toRadixString(16).toUpperCase().padLeft(8, '0')}'
+                      : 'KYM-${rawId.length > 8 ? rawId.substring(0, 8).toUpperCase() : rawId.toUpperCase()}';
                   return Text(
-                    'Profile ID: $displayId',
+                    'Profile ID: $displayCode',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,

@@ -3,6 +3,7 @@ import '../models/models.dart';
 import '../utils/mock_data.dart';
 import '../security/guest_security_service.dart';
 import '../services/match_status_security_service.dart';
+import '../services/verified_entitlement_registry.dart';
 
 /// Conditional "Navigate to House (Google Maps)" Button Widget
 ///
@@ -65,7 +66,20 @@ class _NavigateToHouseButtonState extends State<NavigateToHouseButton> {
       return;
     }
 
-    // 2. Check Match Status (Firestore matchStatus == 'mutual_accepted' and approved)
+    // 2. Require active server-verified entitlement AND mutual acceptance
+    // before revealing any house coordinates or DIGIPIN navigation button.
+    final bool hasVerifiedAccess = VerifiedEntitlementRegistry.isActiveFor(me);
+    if (!hasVerifiedAccess) {
+      if (mounted) {
+        setState(() {
+          _isChecking = false;
+          _canShow = false;
+          _coords = null;
+        });
+      }
+      return;
+    }
+
     bool isMutual = widget.isMutualAcceptedOverride ?? false;
 
     if (!isMutual) {

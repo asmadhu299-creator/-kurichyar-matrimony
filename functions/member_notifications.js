@@ -1,5 +1,9 @@
 const crypto = require("node:crypto");
 const { publicProfile } = require("./public_profiles");
+const {
+  redactSensitiveText,
+  sendMemberFcmPush,
+} = require("./member_push_helper");
 
 const hash = (value) => crypto.createHash("sha256").update(value).digest("hex");
 const validId = (value) => typeof value === "string" && value.length > 0 &&
@@ -33,7 +37,7 @@ async function sendMemberNotification({ db, auth, admin }, req, res) {
     if (!sender || !target || sender.id === target.id || !publicProfile(target.data, "check")) {
       return res.status(403).json({ error: "INVALID_RECIPIENT" });
     }
-    const name = String(sender.data.name || "ഒരു ഉപയോക്താവ്").slice(0, 80);
+    const name = redactSensitiveText(sender.data.name || "ഒരു ഉപയോക്താവ്").slice(0, 80) || "ഒരു ഉപയോക്താവ്";
     let title, body, data;
     if (type === "interest") {
       title = "🔔 പുതിയ താല്പര്യം ലഭിച്ചു!";
@@ -67,8 +71,9 @@ async function sendMemberNotification({ db, auth, admin }, req, res) {
             (id) => id === target.id || id === targetId))) {
         return res.status(403).json({ error: "INVALID_STORY" });
       }
+      const safeReply = redactSensitiveText(reply.trim()).slice(0, 240);
       title = "സ്റ്റാറ്റസ് മറുപടി";
-      body = `${name} replied to your status: "${reply.trim()}"`;
+      body = `${name} replied to your status: "${safeReply}"`;
     }
     const eventKey = (a, b, kind) => hash(JSON.stringify([a, b, kind]));
     const limit = db.collection("notification_rate_limits").doc(eventKey(sender.id, target.id, type));
@@ -95,6 +100,16 @@ async function sendMemberNotification({ db, auth, admin }, req, res) {
       return "OK";
     });
     if (result !== "OK") return res.status(result === "RATE_LIMITED" ? 429 : 403).json({ error: result });
+    await sendMemberFcmPush({
+      db,
+      auth,
+      admin,
+      candidateIds: [recipientUid, target.id, targetId],
+      type,
+      title,
+      body,
+      data: { type, ...(data || {}) },
+    });
     return res.status(200).json({ success: true });
   } catch (error) {
     console.error("[sendMemberNotification]", error);

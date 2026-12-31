@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/story_model.dart';
 import '../services/notification_manager.dart';
 import '../services/notification_recipient_guard.dart';
+import '../services/public_contact_sanitizer.dart';
 
 class EphemeralStoryService {
   static final EphemeralStoryService instance = EphemeralStoryService._();
@@ -232,7 +233,7 @@ class EphemeralStoryService {
         'expires_at': Timestamp.fromDate(expirationDateTime.toUtc()),
       };
 
-      if (caption != null) payload['caption'] = caption;
+      if (caption != null) payload['caption'] = PublicContactSanitizer.redact(caption);
       if (targetRoute != null) payload['target_route'] = targetRoute;
       if (privacyWhitelist != null) {
         payload['privacy_whitelist'] = privacyWhitelist;
@@ -275,6 +276,10 @@ class EphemeralStoryService {
               tokens: tokens,
               title: 'New Status',
               body: '$userName പുതിയൊരു സ്റ്റാറ്റസ് പങ്കുവെച്ചു!',
+              data: const {
+                'type': 'kym_ch_tharavadu_status',
+                'channel_id': 'kym_ch_tharavadu_status',
+              },
               actorUid: userId,
             );
           }

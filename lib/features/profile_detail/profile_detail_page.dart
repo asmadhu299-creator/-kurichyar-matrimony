@@ -36,7 +36,6 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> with RouteAware {
   UserProfile? _profile;
   Map<String, dynamic>? _rawProfileData;
   bool _loading = true,
-      _isPhoneRevealed = false,
       _isShortlisted = false,
       _isMutualMatch = false;
   String? _error, _actionFetchError;
@@ -183,52 +182,56 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> with RouteAware {
       } catch (e) {
         debugPrint('Public profile fetch error: $e');
       }
-      if (!isPublicView) try {
-        kpDoc = await FirebaseFirestore.instance
-            .collection('kurichiyar_profiles')
-            .doc(widget.profileId)
-            .get(const GetOptions(source: Source.serverAndCache));
-        if (!kpDoc.exists) {
-          final querySnap = await FirebaseFirestore.instance
+      if (!isPublicView) {
+        try {
+          kpDoc = await FirebaseFirestore.instance
               .collection('kurichiyar_profiles')
-              .where(Filter.or(
-                Filter('uid', isEqualTo: widget.profileId),
-                Filter('id', isEqualTo: widget.profileId),
-                Filter('user_id', isEqualTo: widget.profileId),
-              ))
-              .limit(1)
+              .doc(widget.profileId)
               .get(const GetOptions(source: Source.serverAndCache));
-          if (querySnap.docs.isNotEmpty) {
-            kpDoc = querySnap.docs.first;
+          if (!kpDoc.exists) {
+            final querySnap = await FirebaseFirestore.instance
+                .collection('kurichiyar_profiles')
+                .where(Filter.or(
+                  Filter('uid', isEqualTo: widget.profileId),
+                  Filter('id', isEqualTo: widget.profileId),
+                  Filter('user_id', isEqualTo: widget.profileId),
+                ))
+                .limit(1)
+                .get(const GetOptions(source: Source.serverAndCache));
+            if (querySnap.docs.isNotEmpty) {
+              kpDoc = querySnap.docs.first;
+            }
           }
+        } catch (e) {
+          debugPrint('Optional kurichiyar_profiles fetch error: $e');
         }
-      } catch (e) {
-        debugPrint('Optional kurichiyar_profiles fetch error: $e');
       }
 
       // 2. Fetch from users collection to merge any additional registered data (with fallback query)
       DocumentSnapshot<Map<String, dynamic>>? userDoc;
-      if (!isPublicView) try {
-        userDoc = await FirebaseFirestore.instance
-            .collection('users')
-            .doc(widget.profileId)
-            .get(const GetOptions(source: Source.serverAndCache));
-        if (!userDoc.exists) {
-          final userQuery = await FirebaseFirestore.instance
+      if (!isPublicView) {
+        try {
+          userDoc = await FirebaseFirestore.instance
               .collection('users')
-              .where(Filter.or(
-                Filter('uid', isEqualTo: widget.profileId),
-                Filter('id', isEqualTo: widget.profileId),
-                Filter('user_id', isEqualTo: widget.profileId),
-              ))
-              .limit(1)
-              .get();
-          if (userQuery.docs.isNotEmpty) {
-            userDoc = userQuery.docs.first;
+              .doc(widget.profileId)
+              .get(const GetOptions(source: Source.serverAndCache));
+          if (!userDoc.exists) {
+            final userQuery = await FirebaseFirestore.instance
+                .collection('users')
+                .where(Filter.or(
+                  Filter('uid', isEqualTo: widget.profileId),
+                  Filter('id', isEqualTo: widget.profileId),
+                  Filter('user_id', isEqualTo: widget.profileId),
+                ))
+                .limit(1)
+                .get();
+            if (userQuery.docs.isNotEmpty) {
+              userDoc = userQuery.docs.first;
+            }
           }
+        } catch (e) {
+          debugPrint('Optional users doc fetch failed: $e');
         }
-      } catch (e) {
-        debugPrint('Optional users doc fetch failed: $e');
       }
 
       Map<String, dynamic> merged = {};
@@ -985,10 +988,8 @@ class _ProfileDetailPageState extends State<ProfileDetailPage> with RouteAware {
                   profile: profile,
                   isGuest: isGuest,
                   isLocked: isLocked,
-                  isPhoneRevealed: _isPhoneRevealed,
                   isMutualAccepted: _isMutualMatch,
                   onUpgrade: _showUpgradeDialog,
-                  onRevealPhone: () => setState(() => _isPhoneRevealed = true),
                 ),
                 const SizedBox(height: 16),
                 if (GlobalFeaturesService.instance.compatibilityQuiz)

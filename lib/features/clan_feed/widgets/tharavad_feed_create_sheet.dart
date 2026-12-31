@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../../../core/models/models.dart';
+import '../../../core/services/public_contact_sanitizer.dart';
 import '../../../core/utils/mock_data.dart';
 import 'tharavad_feed_options.dart';
 
@@ -57,7 +58,7 @@ class TharavadFeedCreateSheet {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(backgroundColor: Colors.indigo, foregroundColor: Colors.white),
                     onPressed: () async {
-                      final text = textCtrl.text.trim();
+                      final text = PublicContactSanitizer.redact(textCtrl.text.trim());
                       if (text.isEmpty) return;
                       Navigator.pop(ctx);
                       final me = currentUser ?? MockData().currentUser;

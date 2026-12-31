@@ -155,7 +155,7 @@ class CallService {
             await NotificationManager.instance.getUserFcmToken(targetUserId);
         if (recipientToken != null && recipientToken.isNotEmpty) {
           debugPrint(
-            '[CALL_SERVICE] Found recipient token ($recipientToken). Sending high-priority FCM push...',
+            '[CALL_SERVICE] Found recipient token. Sending high-priority FCM push...',
           );
           await NotificationManager.instance.sendPush(
             tokens: [recipientToken],

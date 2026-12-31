@@ -14,6 +14,7 @@ import '../../../../core/models/status_category.dart';
 import '../../../../core/services/status_service.dart';
 import '../../../../core/services/supabase_story_service.dart';
 import '../../../../core/services/app_image_picker.dart';
+import '../../../../core/services/public_contact_sanitizer.dart';
 import '../../../../core/utils/mock_data.dart';
 import '../../../clan_feed/tharavadu_list.dart';
 
@@ -394,9 +395,9 @@ class _CreateTharavaduStatusSheetState extends State<CreateTharavaduStatusSheet>
         'tharavad_id': effectiveClanId,
         'clan_name': effectiveClanName,
         'tharavadu_name': effectiveClanName,
-        'content': text,
-        'text_content': text,
-        'caption': text,
+        'content': PublicContactSanitizer.redact(text),
+        'text_content': PublicContactSanitizer.redact(text),
+        'caption': PublicContactSanitizer.redact(text),
         'media_url': uploadedMediaUrl ?? newStatusPost.imageUrl,
         'feed_photo_url': uploadedMediaUrl ?? newStatusPost.feedPhotoUrl,
         'post_type': postType.name,

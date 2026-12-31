@@ -11,7 +11,15 @@ service firebase.storage {
     function isAppAdmin() {
       return isAuthenticated() && (
         (request.auth.token.admin == true) ||
-        (request.auth.token.role in ['admin', 'super_admin'])
+        (request.auth.token.role in ['admin', 'super_admin']) ||
+        (request.auth.token.email != null &&
+         (request.auth.token.get('email_verified', false) == true || request.auth.token.email_verified == true) && (
+          request.auth.token.email.lower() == 'kurichar8@gmail.com' ||
+          request.auth.token.email.lower() == 'matimonykuchiyar@gmail.com' ||
+          request.auth.token.email.lower() == 'support@kurichiyar.com' ||
+          request.auth.token.email.lower() == 'kurichiyarmatrimony@gmail.com' ||
+          request.auth.token.email.lower() == 'kurichiyamatrimony@gmail.com'
+        ))
       );
     }
 
@@ -85,22 +93,22 @@ service firebase.storage {
                    && request.resource.size < 10 * 1024 * 1024;
     }
 
-    match /users/{userId}/id_document.jpg {
-      allow read: if isOwner(userId) || isAppAdmin();
+    match /users/{userId}/profile_photo.jpg {
+      allow read: if true;
       allow write: if (isOwner(userId) || isAppAdmin())
                    && request.resource.contentType.matches('image/.*')
                    && request.resource.size < 10 * 1024 * 1024;
     }
 
     match /users/{userId}/{allPaths=**} {
-      allow read: if true;
+      allow read: if isOwner(userId) || isAppAdmin();
       allow write: if (isOwner(userId) || isAppAdmin())
                    && request.resource.contentType.matches('image/.*')
                    && request.resource.size < 10 * 1024 * 1024;
     }
 
     match /{userId}/{allPaths=**} {
-      allow read: if true;
+      allow read: if isOwner(userId) || isAppAdmin();
       allow write: if (isOwner(userId) || isAppAdmin())
                    && request.resource.contentType.matches('image/.*')
                    && request.resource.size < 10 * 1024 * 1024;
@@ -288,7 +296,7 @@ service firebase.storage {
     match /app_releases/{allPaths=**} {
       allow read: if true;
       allow write: if isAppAdmin()
-                   && request.resource.size < 250 * 1024 * 1024;
+                   && request.resource.size < 500 * 1024 * 1024;
       allow delete: if isAppAdmin();
     }
 

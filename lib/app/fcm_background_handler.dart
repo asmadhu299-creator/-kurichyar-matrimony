@@ -14,9 +14,25 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await setupLocalNotifications();
+  final rawType = message.data['type']?.toString();
+  final lowerType = (rawType ?? '').trim().toLowerCase();
+  final isDirectRouteType = lowerType == 'admin_pending_review' ||
+      lowerType == 'community_obituary' ||
+      lowerType == 'community_announcement' ||
+      lowerType == 'community_post' ||
+      lowerType == 'obituary' ||
+      lowerType == 'admin_community_pending';
   await NotificationManager.showNotification(
     title: message.notification?.title ?? message.data['title'] ?? 'Notification',
     body: message.notification?.body ?? message.data['body'] ?? '',
+    type: rawType,
+    payload: isDirectRouteType
+        ? lowerType
+        : (message.data['sender_id']?.toString() ??
+            message.data['match_id']?.toString() ??
+            message.data['userId']?.toString()),
+    soundName: message.data['sound_name']?.toString() ??
+        message.data['sound']?.toString(),
   );
 }
 

@@ -66,7 +66,7 @@ class LockedProfilePersistenceService {
         }
       }
 
-      debugPrint('[LockedProfile] Saved profile locally for email: $cleanEmail, id: ${profile.id}');
+      debugPrint('[LockedProfile] Saved profile locally (id: ${profile.id}).');
     } catch (e, stack) {
       debugPrint('[LockedProfile] Save error: $e\n$stack');
     }

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/services/public_contact_sanitizer.dart';
 import '../models/community_post.dart';
 import '../widgets/community_photo_uploader.dart';
 
@@ -34,12 +35,15 @@ class CommunityPostService {
     final urls = photos.isEmpty
         ? <String>[]
         : await CommunityPhotoUploader.uploadPhotos(doc.id, photos);
+    final safeTitle = PublicContactSanitizer.redact(title);
+    final safeBody = PublicContactSanitizer.redact(body);
+    final safeVenue = PublicContactSanitizer.redact(venue);
     final batch = FirebaseFirestore.instance.batch();
     batch.set(doc, {
       'category': category,
-      'title': title,
-      'body': body,
-      'venue': venue,
+      'title': safeTitle,
+      'body': safeBody,
+      'venue': safeVenue,
       'photo_url': urls.isNotEmpty ? urls.first : '',
       'photo_urls': urls,
       'start_at': Timestamp.fromDate(startAt),
